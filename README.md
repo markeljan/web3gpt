@@ -40,6 +40,7 @@ agent through a public HTTP skill API.
 | --- | --- | --- | --- |
 | Polygon | 137 | ✅ (metered, see [Limits](#limits)) | — |
 | Polygon Amoy | 80002 | ✅ | ✅ |
+| Monad Testnet | 10143 | ✅ | ✅ |
 | Ethereum Sepolia | 11155111 | ✅ | ✅ |
 | Base Sepolia | 84532 | ✅ | ✅ |
 | Arbitrum Sepolia | 421614 | ✅ | ✅ |

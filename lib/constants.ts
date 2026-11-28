@@ -6,6 +6,7 @@ import {
   celoSepolia,
   mantleSepoliaTestnet,
   metisSepolia,
+  monadTestnet,
   optimismSepolia,
   polygon,
   polygonAmoy,
@@ -67,6 +68,9 @@ export const RPC_URLS: Record<number, string> = {
   [celoSepolia.id]: `https://celo-sepolia.g.alchemy.com/v2/${process.env.NEXT_PUBLIC_ALCHEMY_API_KEY}`,
   [mantleSepoliaTestnet.id]: `https://mantle-sepolia.gateway.tenderly.co/${process.env.NEXT_PUBLIC_TENDERLY_API_KEY}`,
   [metisSepolia.id]: `https://metis-sepolia.gateway.tenderly.co/${process.env.NEXT_PUBLIC_TENDERLY_API_KEY}`,
+  [monadTestnet.id]: process.env.NEXT_PUBLIC_ALCHEMY_API_KEY
+    ? `https://monad-testnet.g.alchemy.com/v2/${process.env.NEXT_PUBLIC_ALCHEMY_API_KEY}`
+    : monadTestnet.rpcUrls.default.http[0],
 }
 
 const metisSepoliaWithIcon = {
@@ -128,6 +132,19 @@ const celoSepoliaWithIcon = {
   name: "Celo Sepolia",
 }
 
+const monadTestnetWithIcon = {
+  ...monadTestnet,
+  blockExplorers: {
+    default: {
+      apiUrl: "https://api.etherscan.io/v2/api?chainid=10143",
+      name: "Monadscan",
+      url: "https://testnet.monadscan.com",
+    },
+  },
+  iconBackground: "#836EF9",
+  iconUrl: "/assets/chains/monad-logo.png",
+}
+
 const sepoliaWithIcon = {
   ...sepolia,
   iconBackground: "#FFFFFF10",
@@ -136,6 +153,7 @@ const sepoliaWithIcon = {
 
 export const SUPPORTED_CHAINS: [ChainWithIcon, ...ChainWithIcon[]] = [
   polygonAmoyWithIcon,
+  monadTestnetWithIcon,
   metisSepoliaWithIcon,
   mantleSepoliaWithIcon,
   baseSepoliaWithIcon,

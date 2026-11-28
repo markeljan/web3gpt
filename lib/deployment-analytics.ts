@@ -23,8 +23,10 @@ type PublicAnalytics = {
 
 const CHAIN_FILTER_ALIASES: Record<string, number> = {
   "137": 137,
+  "10143": 10_143,
   "80002": 80_002,
   amoy: 80_002,
+  "monad-testnet": 10_143,
   polygon: 137,
   "polygon-amoy": 80_002,
   "polygon-mainnet": 137,
