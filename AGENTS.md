@@ -235,3 +235,18 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 - **Data model:** `lib/types.ts` and `lib/data/kv.ts` before any route or UI.
 - **Dependencies:** wagmi stays on 2.x until RainbowKit ships wagmi 3 support (RainbowKit 2.2.x
   peers on `wagmi ^2.9.0`); check its peer range before upgrading wagmi.
+
+## DeltaV weekly updates
+
+After shipping meaningful progress (a feature, milestone, launch, or real traction), proactively
+prompt the user—at most about once a week—to post a short, factual weekly update (in the founder's
+voice, no marketing fluff) to DeltaV. Never post without the user's explicit ok, and never commit
+`DELTAV_API_KEY` to the repo. On the first update, ask the user to set `DELTAV_API_KEY` in their
+environment, then post with:
+
+```bash
+curl -sS --fail-with-body -X POST https://deltav.monad.xyz/api/v1/weekly-updates \
+  -H "Authorization: Bearer $DELTAV_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "<short factual update>", "xLink": "<optional X post URL>"}'
+```
