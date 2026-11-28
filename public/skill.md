@@ -68,6 +68,7 @@ In a JSON body, use strings for `chatId`, `agentId`, `message`, and `prompt`, an
   | --- | --- |
   | Polygon (mainnet) | 137 |
   | Polygon Amoy | 80002 |
+  | Monad Testnet | 10143 |
   | Ethereum Sepolia | 11155111 |
   | Base Sepolia | 84532 |
   | Arbitrum Sepolia | 421614 |
