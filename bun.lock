@@ -22,7 +22,7 @@
         "@scalar/nextjs-api-reference": "0.12.10",
         "@tanstack/react-query": "^5.104.2",
         "@unstoppabledomains/resolution": "^9.3.3",
-        "@upstash/redis": "^1.39.0",
+        "@upstash/redis": "^1.41.1",
         "@vercel/analytics": "^2.0.1",
         "ai": "^7.0.140",
         "better-auth": "^1.7.7",
@@ -680,7 +680,7 @@
 
     "@unstoppabledomains/resolution": ["@unstoppabledomains/resolution@9.3.3", "", { "dependencies": { "@ensdomains/address-encoder": "^0.2.22", "@ethersproject/abi": "^5.0.1", "bip44-constants": "^8.0.103", "bn.js": "^4.4.0", "content-hash": "^2.5.2", "cross-fetch": "4.0.0", "crypto-js": "^4.1.1", "elliptic": "^6.5.4", "js-sha256": "^0.9.0", "js-sha3": "^0.8.0" } }, "sha512-h/YerVUW7qYFZdac3VQ7CYSkYMX5tAremkENWbig0n+p18OljogW4D1uT1aD/ridrj7827NsvGDjEwLiU4LQ3g=="],
 
-    "@upstash/redis": ["@upstash/redis@1.41.0", "", { "dependencies": { "uncrypto": "^0.1.3" } }, "sha512-TIu9C1B0ToXQLXt2M1LQuGZ6nkMjOZPIdJyU0GGWKZToa/MvJF8x2IRDOPMIAw2BLGXGhi1aZr5AnhlXu4YLXg=="],
+    "@upstash/redis": ["@upstash/redis@1.41.1", "", { "dependencies": { "uncrypto": "^0.1.3" } }, "sha512-HT5ixMRbylOM058GETYbh1DKV0Q5qL5bRf7YpOzpp3VR2YZNoYqsWznPvFWNFQEBTPcGANWoCDvA1+M2f6ub4w=="],
 
     "@vanilla-extract/css": ["@vanilla-extract/css@1.20.1", "", { "dependencies": { "@emotion/hash": "^0.9.0", "@vanilla-extract/private": "^1.0.9", "css-what": "^6.1.0", "csstype": "^3.2.3", "dedent": "^1.5.3", "deep-object-diff": "^1.1.9", "deepmerge": "^4.2.2", "lru-cache": "^10.4.3", "media-query-parser": "^2.0.2", "modern-ahocorasick": "^1.0.0", "picocolors": "^1.0.0" } }, "sha512-5I9RNo5uZW9tsBnqrWzJqELegOqTHBrZyDFnES0gR9gJJHBB9dom1N0bwITM9tKwBcfKrTX4a6DHVeQdJ2ubQA=="],
 

@@ -37,7 +37,7 @@
     "@scalar/nextjs-api-reference": "0.12.10",
     "@tanstack/react-query": "^5.104.2",
     "@unstoppabledomains/resolution": "^9.3.3",
-    "@upstash/redis": "^1.39.0",
+    "@upstash/redis": "^1.41.1",
     "@vercel/analytics": "^2.0.1",
     "ai": "^7.0.140",
     "better-auth": "^1.7.7",
