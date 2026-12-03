@@ -34,8 +34,8 @@ bun run format       # ultracite fix
 bun run build        # no environment variables required
 ```
 
-CI (`.github/workflows/ci.yml`) runs `bun install --frozen-lockfile`, typecheck, test and lint
-on every PR and on pushes to `main`. It does not run `next build`. The build needs no environment
+CI (`.github/workflows/ci.yml`) runs `bun install --frozen-lockfile`, typecheck, test, lint and
+`next build` on every PR and on pushes to `main`. The build needs no environment
 variables; the runtime app still requires configuration (see `.env.example`).
 Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before each commit.
 
