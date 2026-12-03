@@ -48,6 +48,7 @@
     "next": "^16.4.5",
     "next-themes": "^0.4.6",
     "pinata": "^2.5.6",
+    "posthog-js": "^1.457.5",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-lottie-player": "^2.1.0",

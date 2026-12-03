@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <InfoPage title="Privacy policy" updated="November 4, 2026">
+    <InfoPage title="Privacy policy" updated="December 3, 2026">
       <p>
         Web3GPT keeps only what it needs to run the app and the public API. This page lists what that is. Anything you
         deploy to a blockchain or publish is public and permanent; treat it that way.
@@ -51,6 +51,10 @@ export default function PrivacyPage() {
           <li>Pinata pins contract artifacts to public IPFS.</li>
           <li>Etherscan and Blockscout receive contract sources for verification.</li>
           <li>Vercel hosts the app and provides Vercel Web Analytics (aggregate page views, no cookies).</li>
+          <li>
+            PostHog (when enabled) records aggregate page views and page leaves without cookies, local storage,
+            autocapture or session recordings, and respects Do Not Track.
+          </li>
           <li>WalletConnect (Reown) relays connections when you connect a wallet.</li>
           <li>GitHub handles sign-in.</li>
         </ul>
@@ -60,7 +64,8 @@ export default function PrivacyPage() {
       <InfoSection title="Cookies and local storage">
         <p>
           A session cookie keeps you signed in, and a cookie remembers your wallet connection. Your theme and a few UI
-          preferences are kept in your browser&apos;s local storage.
+          preferences are kept in your browser&apos;s local storage. Web analytics (Vercel Web Analytics and optional
+          PostHog) do not use cookies or local storage.
         </p>
       </InfoSection>
 

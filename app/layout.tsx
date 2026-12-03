@@ -7,6 +7,7 @@ import { ThemeProvider } from "next-themes"
 import type { ReactNode } from "react"
 import { Header } from "@/components/header/header"
 import { MiniAppInitializer } from "@/components/miniapp-initializer"
+import { PostHogProvider } from "@/components/providers/posthog-provider"
 import { Web3Provider } from "@/components/providers/web3-provider"
 import { PermanentSidebar } from "@/components/sidebar/permanent-sidebar"
 import { SidebarContent } from "@/components/sidebar/sidebar-content"
@@ -142,6 +143,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
           </TooltipProvider>
         </ThemeProvider>
         <Analytics />
+        <PostHogProvider />
       </body>
     </html>
   )
