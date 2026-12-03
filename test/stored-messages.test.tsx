@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test"
-import { simulateReadableStream, type UIMessage, validateUIMessages } from "ai"
+import type { UIMessage } from "ai"
+import { simulateReadableStream, validateUIMessages } from "ai"
 import { MockLanguageModelV4 } from "ai/test"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { LegacyMessage } from "@/lib/types"

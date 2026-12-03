@@ -6,7 +6,7 @@ import { oAuthProxy } from "better-auth/plugins"
 import { headers } from "next/headers"
 import { VERCEL_ENV } from "vercel-url"
 import { APP_URL, PRODUCTION_URL } from "@/lib/config"
-import { storeUser } from "@/lib/data/kv"
+import { storeUser } from "@/lib/data/users"
 
 const THIRTY_DAYS_IN_SECONDS = 60 * 60 * 24 * 30
 const ONE_DAY_IN_SECONDS = 60 * 60 * 24

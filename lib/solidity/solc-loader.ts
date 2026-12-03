@@ -2,14 +2,15 @@ import "server-only"
 import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 import { runInThisContext } from "node:vm"
-import solc, { type Solc } from "solc"
+import type { Solc } from "solc"
+import solc from "solc"
+import type { SolcRelease } from "@/lib/solidity/compiler-version"
 import {
   BUNDLED_RELEASE,
   CompilerVersionError,
   collectVersionConstraints,
   getBundledIfSatisfied,
   parseReleaseList,
-  type SolcRelease,
   selectCompilerVersion,
 } from "@/lib/solidity/compiler-version"
 

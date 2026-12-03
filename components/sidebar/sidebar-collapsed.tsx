@@ -8,7 +8,8 @@ import { UserMenu } from "@/components/header/user-menu"
 import { NAVIGATION_ITEMS } from "@/components/sidebar/constants"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { type AuthUser, signIn } from "@/lib/auth-client"
+import type { AuthUser } from "@/lib/auth-client"
+import { signIn } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
 
 type SidebarCollapsedProps = {

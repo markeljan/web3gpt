@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og"
-import { type NextRequest, NextResponse } from "next/server"
+import type { NextRequest } from "next/server"
+import { NextResponse } from "next/server"
 import { APP_URL } from "@/lib/config"
 import { getPublishedChat } from "@/lib/data/kv"
 

@@ -1,4 +1,5 @@
-import { type ClassValue, clsx } from "clsx"
+import type { ClassValue } from "clsx"
+import { clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
 import type { Chain, Hash } from "viem"
 import { getChainDetails } from "@/lib/config"

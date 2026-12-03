@@ -1,12 +1,7 @@
-import {
-  consumeStream,
-  createUIMessageStreamResponse,
-  generateId,
-  safeValidateUIMessages,
-  toUIMessageStream,
-  type UIMessage,
-} from "ai"
-import { type NextRequest, NextResponse } from "next/server"
+import type { UIMessage } from "ai"
+import { consumeStream, createUIMessageStreamResponse, generateId, safeValidateUIMessages, toUIMessageStream } from "ai"
+import type { NextRequest } from "next/server"
+import { NextResponse } from "next/server"
 import { streamAgentReply } from "@/lib/agent-chat"
 import { MODEL_QUOTA_ERROR_MESSAGE } from "@/lib/ai-model"
 import { getSession } from "@/lib/auth"
@@ -43,7 +38,7 @@ const readChatBody = async (body: ReadableStream<Uint8Array> | null): Promise<st
   let bytes = 0
   let raw = ""
   try {
-    for (;;) {
+    while (true) {
       // biome-ignore lint/performance/noAwaitInLoops: check each chunk before pulling the next one
       const { done, value } = await reader.read()
       if (done) {

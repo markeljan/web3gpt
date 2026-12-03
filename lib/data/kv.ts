@@ -28,16 +28,6 @@ export const withUser =
     return action(data, userId)
   }
 
-export async function storeUser(user: { id: string } & Record<string, unknown>) {
-  const userKey = `user:details:${user.id}`
-  // KV rejects undefined values, and the auth profile has optional fields.
-  const details = Object.fromEntries(Object.entries(user).filter(([, value]) => value !== undefined))
-
-  await redis.hmset(userKey, details)
-
-  await redis.sadd("users:list", user.id)
-}
-
 // Read live rather than through `unstable_cache`.
 //
 // This was cached for an hour behind a global "chat-list" tag, but the write

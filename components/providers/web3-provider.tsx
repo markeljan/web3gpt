@@ -1,6 +1,7 @@
 "use client"
 
-import { darkTheme, lightTheme, RainbowKitProvider, type Theme } from "@rainbow-me/rainbowkit"
+import type { Theme } from "@rainbow-me/rainbowkit"
+import { darkTheme, lightTheme, RainbowKitProvider } from "@rainbow-me/rainbowkit"
 import { wagmiConfig } from "@/lib/wagmi-config"
 import "@rainbow-me/rainbowkit/styles.css"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"

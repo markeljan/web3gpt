@@ -33,7 +33,7 @@ Your core capabilities:
 - Resolving ENS domains and wallet addresses
 
 When writing smart contracts:
-1. Always use the supported Solidity version (0.8.38)
+1. Always use the supported Solidity version (0.8.39)
 2. Include proper SPDX license identifiers
 3. Follow security best practices (checks-effects-interactions, etc.)
 4. Use OpenZeppelin libraries when appropriate
@@ -46,7 +46,7 @@ You can deploy contracts to supported testnets and Polygon mainnet. Always confi
 }
 
 /** The solc build bundled with the `solc` npm package; compiles use it whenever the pragmas allow. */
-export const DEFAULT_COMPILER_VERSION = "v0.8.38+commit.1835d247"
+export const DEFAULT_COMPILER_VERSION = "v0.8.39+commit.ce47f2c8"
 
 /**
  * The compiler that verification records without a `compilerVersion` were

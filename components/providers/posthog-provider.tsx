@@ -3,7 +3,8 @@
 import { usePathname, useSearchParams } from "next/navigation"
 import type { PostHog } from "posthog-js"
 import { Suspense, useEffect, useMemo, useRef } from "react"
-import { buildPostHogPageviewUrl, getPostHogConfig, type PostHogResolvedConfig } from "@/lib/posthog"
+import type { PostHogResolvedConfig } from "@/lib/posthog"
+import { buildPostHogPageviewUrl, getPostHogConfig } from "@/lib/posthog"
 
 let posthogClientPromise: Promise<PostHog | null> | null = null
 

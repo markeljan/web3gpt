@@ -1,7 +1,8 @@
 "use client"
 
 import { ArrowUp, Square, X } from "lucide-react"
-import { type ChangeEvent, useCallback, useEffect, useRef, useState } from "react"
+import type { ChangeEvent } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Textarea from "react-textarea-autosize"
 import { IconPlus } from "@/components/icons"
 import { Button } from "@/components/ui/button"

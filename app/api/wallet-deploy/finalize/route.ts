@@ -1,6 +1,7 @@
 import { track } from "@vercel/analytics/server"
 import { NextResponse } from "next/server"
-import { createPublicClient, type Hash, isHash } from "viem"
+import type { Hash } from "viem"
+import { createPublicClient, isHash } from "viem"
 import { getSession } from "@/lib/auth"
 import { getChainById } from "@/lib/config"
 import { ipfsUploadDir } from "@/lib/data/ipfs"
@@ -15,11 +16,8 @@ import {
 import { getClientIp, hitRateLimit, LIMITS, rateLimitHeaders } from "@/lib/rate-limit"
 import { getDeploymentTransport } from "@/lib/solidity/deployment-transport"
 import { getContractFileName } from "@/lib/solidity/utils"
-import {
-  type VerifiedWalletDeployment,
-  verifyWalletDeployment,
-  WalletDeploymentMismatchError,
-} from "@/lib/solidity/wallet-deployment"
+import type { VerifiedWalletDeployment } from "@/lib/solidity/wallet-deployment"
+import { verifyWalletDeployment, WalletDeploymentMismatchError } from "@/lib/solidity/wallet-deployment"
 import type { ChainWithIcon, VerifyContractParams, WalletDeployArtifact } from "@/lib/types"
 import { getExplorerUrl, getIpfsUrl } from "@/lib/utils"
 

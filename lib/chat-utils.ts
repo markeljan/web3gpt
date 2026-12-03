@@ -1,4 +1,5 @@
-import { generateId, type UIMessage } from "ai"
+import type { UIMessage } from "ai"
+import { generateId } from "ai"
 import type { LegacyMessage, SkillChatHistoryItem } from "@/lib/types"
 
 const MAX_TITLE_LENGTH = 50

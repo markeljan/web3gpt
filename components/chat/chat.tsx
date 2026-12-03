@@ -1,6 +1,7 @@
 "use client"
 
-import { type UIMessage, useChat } from "@ai-sdk/react"
+import type { UIMessage } from "@ai-sdk/react"
+import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport, generateId } from "ai"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"

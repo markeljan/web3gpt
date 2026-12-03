@@ -1,6 +1,7 @@
 import { useCallback } from "react"
 import { toast } from "sonner"
-import { type Abi, encodeDeployData, type Hash, publicActions } from "viem"
+import type { Abi, Hash } from "viem"
+import { encodeDeployData, publicActions } from "viem"
 import { useAccount, useWalletClient } from "wagmi"
 import { useGlobalStore } from "@/app/state/global-store"
 import type { LastDeploymentData, VerifyContractParams } from "@/lib/types"
