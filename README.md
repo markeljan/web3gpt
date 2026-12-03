@@ -144,6 +144,13 @@ Recommended:
 | `POLYGON_MAINNET_RPC_URL`, `POLYGON_AMOY_RPC_URL`, `NEXT_PUBLIC_POLYGON_AMOY_RPC_URL` | RPC overrides |
 | `AI_MODEL` | Run agents on a different OpenAI model, e.g. `gpt-6-luna` for ~10x lower cost, or `gpt-6.1-sol` for the hardest contracts at higher cost |
 
+Optional:
+
+| Variable | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_POSTHOG_KEY` | Enables optional cookieless PostHog pageview analytics when set (no cookies, no localStorage, no autocapture, respects DNT; disabled when unset) |
+| `NEXT_PUBLIC_POSTHOG_HOST` | PostHog ingestion host override (default: `https://us.i.posthog.com`) |
+
 Optional limit overrides, with defaults in `lib/rate-limit.ts`:
 `MAINNET_DEPLOY_DAILY_LIMIT`, `MAINNET_DEPLOY_DAILY_LIMIT_PER_CALLER`,
 `TESTNET_DEPLOY_HOURLY_LIMIT_PER_CALLER`, `RATE_LIMIT_CHAT_ANON`, `RATE_LIMIT_CHAT_USER`,
