@@ -2,7 +2,7 @@ import { generateId } from "ai"
 import type { NextRequest } from "next/server"
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { generateAgentReply } from "@/lib/agent-chat"
+import { generateAgentReply, isTurnTimeoutError } from "@/lib/agent-chat"
 import { MODEL_QUOTA_ERROR_MESSAGE } from "@/lib/ai-model"
 import {
   buildChatTitle,
@@ -118,10 +118,20 @@ const json = (body: unknown, init?: ResponseInit) => {
 
 const internalError = { code: "internal_error", error: "Failed to complete skill request" }
 
-const skillFailure = (error: unknown) =>
-  isModelQuotaError(error)
-    ? { code: "model_quota_exhausted", error: MODEL_QUOTA_ERROR_MESSAGE, status: 503 }
-    : { ...internalError, status: 500 }
+const replyTimeout = {
+  code: "reply_timeout",
+  error: "The agent took too long to answer. Check existing deployments before resending a deployment request.",
+}
+
+const skillFailure = (error: unknown) => {
+  if (isModelQuotaError(error)) {
+    return { code: "model_quota_exhausted", error: MODEL_QUOTA_ERROR_MESSAGE, status: 503 }
+  }
+  if (isTurnTimeoutError(error)) {
+    return { ...replyTimeout, status: 504 }
+  }
+  return { ...internalError, status: 500 }
+}
 
 async function handleSkillRequest(request: NextRequest) {
   let payload: Awaited<ReturnType<typeof getRequestPayload>>

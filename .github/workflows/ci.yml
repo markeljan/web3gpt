@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   check:
+    # This name is the required status check in the "Require CI on main" ruleset.
+    # Renaming it blocks merges until the ruleset is updated.
     name: Typecheck, test, lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -37,3 +39,8 @@ jobs:
 
       - name: Lint
         run: bun run lint
+
+      - name: Build
+        run: bun run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1

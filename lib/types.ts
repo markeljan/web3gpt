@@ -73,6 +73,8 @@ export type DeployContractParams = {
   sourceCode: string
   constructorArgs: Array<string | string[]>
   imports?: Record<string, string>
+  /** Epoch ms after which the transaction must not be sent (see `lib/solidity/deploy-deadline.ts`). */
+  sendBy?: number
 }
 
 export type DeployContractResult = {

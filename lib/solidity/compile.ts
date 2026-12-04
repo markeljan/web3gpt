@@ -19,12 +19,15 @@ export async function compileContractSource({
   contractName,
   sourceCode,
   sources: additionalSources,
+  signal,
 }: {
   contractName: string
   sourceCode: string
   sources?: Record<string, string>
+  /** Aborts fetching remote imports. */
+  signal?: AbortSignal
 }): Promise<CompiledContract> {
-  const sources = await prepareContractSources(contractName, sourceCode, additionalSources)
+  const sources = await prepareContractSources(contractName, sourceCode, additionalSources, { signal })
   const release = await resolveCompilerRelease(sources)
   const solc = await getCompiler(release)
   const evmVersion = getEvmVersion(release)

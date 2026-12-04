@@ -110,16 +110,17 @@ The endpoint is public, so usage is metered:
 
 Every error is JSON: `{ "code": "...", "error": "..." }`, plus `chatId` when one is known.
 
-| Status | `code`                  | Meaning                                                                                                                                                                 |
-| ------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `invalid_body`          | The `POST` body is malformed JSON, a non-object JSON value, or contains a known field with the wrong type                                                               |
-| `400`  | `invalid_chat_id`       | Invalid `chatId`                                                                                                                                                        |
-| `404`  | `agent_not_found`       | `agentId` names no agent                                                                                                                                                |
-| `404`  | `not_found`             | No API route at that path                                                                                                                                               |
-| `413`  | `message_too_long`      | `message` longer than 50,000 characters                                                                                                                                 |
-| `429`  | `rate_limited`          | Rate limited; see `Retry-After`                                                                                                                                         |
-| `500`  | `internal_error`        | The agent failed to answer. If you had asked for a deployment, check `https://w3gpt.ai/contracts` (or ask in the same chat) before retrying, so you don't deploy twice. |
-| `503`  | `model_quota_exhausted` | Web3GPT has reached its model provider's usage quota. Wait for service quota to be restored. Check existing deployments before resending a deployment request.          |
+| Status | `code`                  | Meaning                                                                                                                                                                                                                                                   |
+| ------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `invalid_body`          | The `POST` body is malformed JSON, a non-object JSON value, or contains a known field with the wrong type                                                                                                                                                 |
+| `400`  | `invalid_chat_id`       | Invalid `chatId`                                                                                                                                                                                                                                          |
+| `404`  | `agent_not_found`       | `agentId` names no agent                                                                                                                                                                                                                                  |
+| `404`  | `not_found`             | No API route at that path                                                                                                                                                                                                                                 |
+| `413`  | `message_too_long`      | `message` longer than 50,000 characters                                                                                                                                                                                                                   |
+| `429`  | `rate_limited`          | Rate limited; see `Retry-After`                                                                                                                                                                                                                           |
+| `500`  | `internal_error`        | The agent failed to answer. If you had asked for a deployment, check `https://w3gpt.ai/contracts` (or ask in the same chat) before retrying, so you don't deploy twice.                                                                                   |
+| `503`  | `model_quota_exhausted` | Web3GPT has reached its model provider's usage quota. Wait for service quota to be restored. Check existing deployments before resending a deployment request.                                                                                            |
+| `504`  | `reply_timeout`         | The agent's turn took longer than its time limit (about 4.5 minutes) and was stopped. A deployment is never stopped after its transaction is sent, but check `https://w3gpt.ai/contracts` (or ask in the same chat) before retrying a deployment request. |
 
 ## Versioning
 

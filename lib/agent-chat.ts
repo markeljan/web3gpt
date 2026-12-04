@@ -6,6 +6,7 @@ import { AI_REASONING_EFFORT, getAiModel } from "@/lib/ai-model"
 import { AGENT_DEPLOY_CHAINS, DEFAULT_AGENT, DEFAULT_COMPILER_VERSION, DEFAULT_TOOL_NAMES } from "@/lib/constants"
 import { getAgentById } from "@/lib/data/agents"
 import { modelQuotaMiddleware } from "@/lib/model-quota"
+import { POST_SEND_BUDGET_MS } from "@/lib/solidity/deploy-deadline"
 import { getTools } from "@/lib/tools"
 
 type AgentChatParams = {
@@ -45,6 +46,29 @@ export const toModelWindow = (messages: UIMessage[]): UIMessage[] => {
   return conversation.length > MAX_MODEL_MESSAGES ? conversation.slice(-MAX_MODEL_MESSAGES) : conversation
 }
 
+/**
+ * A turn's time limit. The chat and skill routes have 300s (`maxDuration`);
+ * without a limit of our own, a slow tool ran until the platform killed the
+ * function, so the reply was cut off, nothing was stored, and the client kept a
+ * tool call with no result. Ending the turn here leaves time to store it.
+ */
+export const TURN_TIMEOUT_MS = 270_000
+
+/** True for the error `generateText` throws when a turn hits `TURN_TIMEOUT_MS`. */
+export const isTurnTimeoutError = (error: unknown): boolean => error instanceof Error && error.name === "TimeoutError"
+
+/** Latest time in a turn that `deployContract` may still send a transaction. */
+export const DEPLOY_SEND_BY_MS = TURN_TIMEOUT_MS - POST_SEND_BUDGET_MS
+
+/**
+ * Converts the model window to model messages. A turn that was cut off (a
+ * timeout, a closed tab) can leave a tool call with no result in the client's
+ * history; the provider rejects that, which used to fail every later turn of
+ * the chat. Those calls are dropped from what the model sees.
+ */
+export const toModelMessages = (messages: UIMessage[]) =>
+  convertToModelMessages(toModelWindow(messages), { ignoreIncompleteToolCalls: true })
+
 const availableChainsText = AGENT_DEPLOY_CHAINS.map((chain) => `${chain.name} (chainId: ${chain.id})`).join(", ")
 
 export const buildAgentSystemPrompt = (instructions: string): string => `${instructions || DEFAULT_AGENT.instructions}
@@ -54,10 +78,11 @@ Current Settings:
 - Available Chains: ${availableChainsText}`
 
 const getAgentRuntime = async ({ agentId, userId, callerId }: Omit<AgentChatParams, "messages">) => {
+  const deploySendBy = Date.now() + DEPLOY_SEND_BY_MS
   const agent = await getAgentById(agentId)
   // KV-stored agents are untyped at runtime and older records lack toolNames.
   // biome-ignore lint/suspicious/noUnnecessaryConditions: runtime data can be missing the field
-  const tools = getTools(agent.toolNames ?? DEFAULT_TOOL_NAMES, { callerId, userId })
+  const tools = getTools(agent.toolNames ?? DEFAULT_TOOL_NAMES, { callerId, deploySendBy, userId })
 
   return {
     agent,
@@ -71,10 +96,11 @@ export const generateAgentReply = async ({ agentId, messages, userId, callerId }
 
   const result = await generateText({
     instructions: systemPrompt,
-    messages: await convertToModelMessages(toModelWindow(messages)),
+    messages: await toModelMessages(messages),
     model: getAgentModel(),
     providerOptions,
     stopWhen: isStepCount(5),
+    timeout: { totalMs: TURN_TIMEOUT_MS },
     tools,
   })
 
@@ -86,10 +112,11 @@ export const streamAgentReply = async ({ agentId, messages, userId, callerId }: 
 
   const result = streamText({
     instructions: systemPrompt,
-    messages: await convertToModelMessages(toModelWindow(messages)),
+    messages: await toModelMessages(messages),
     model: getAgentModel(),
     providerOptions,
     stopWhen: isStepCount(5),
+    timeout: { totalMs: TURN_TIMEOUT_MS },
     tools,
   })
 

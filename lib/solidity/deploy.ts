@@ -6,6 +6,7 @@ import { compileContract } from "@/lib/actions/deploy-contract"
 import { storeDeploymentAction, storeVerificationAction } from "@/lib/actions/verification"
 import { getChainById } from "@/lib/config"
 import { ipfsUploadDir } from "@/lib/data/ipfs"
+import { assertTimeToSend, signalUntil } from "@/lib/solidity/deploy-deadline"
 import { getDeployedContractAddress } from "@/lib/solidity/deployment-receipt"
 import { getDeploymentTransport } from "@/lib/solidity/deployment-transport"
 import { getContractFileName } from "@/lib/solidity/utils"
@@ -35,6 +36,7 @@ export const deployContract = async ({
   sourceCode,
   constructorArgs,
   imports,
+  sendBy,
 }: DeployContractParams): Promise<DeployContractResult> => {
   const deployerAccount = getDeployerAccount()
   const viemChain = getChainById(Number(chainId))
@@ -45,6 +47,7 @@ export const deployContract = async ({
 
   const { abi, bytecode, compilerVersion, standardJsonInput, sources } = await compileContract({
     contractName,
+    signal: signalUntil(sendBy),
     sourceCode,
     sources: imports,
   })
@@ -68,6 +71,8 @@ export const deployContract = async ({
     bytecode,
   })
 
+  // Last point where giving up is safe: after this the contract may exist.
+  assertTimeToSend(sendBy)
   const deployHash = await walletClient.deployContract({
     abi,
     account: deployerAccount,
