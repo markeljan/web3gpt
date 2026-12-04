@@ -75,6 +75,8 @@ export type ToolContext = {
   userId?: string
   /** Who is driving the conversation, for deployment limits: `user:<id>` or `ip:<addr>`. */
   callerId?: string
+  /** Epoch ms after which `deployContract` must not send a transaction, so the turn can finish recording it. */
+  deploySendBy?: number
 }
 
 // Tool definitions factory - creates tool with execute function
@@ -124,6 +126,7 @@ const createToolDefinitions = (context: ToolContext = {}) => ({
         chainId,
         constructorArgs,
         contractName,
+        sendBy: context.deploySendBy,
         sourceCode,
       })
       return formatDeploymentToolResult(deployResult)

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
 import solc from "solc"
 import {
   findImports,
+  MAX_CONCURRENT_IMPORT_FETCHES,
   MAX_REMOTE_IMPORTS,
   prepareContractSources,
   resolveImports,
@@ -218,10 +220,12 @@ describe("remote source resolution", () => {
       "Main.sol"
     )
 
-    expect(requested).toEqual([
-      "https://unpkg.com/solmate/src/tokens/ERC20.sol",
-      "https://unpkg.com/solmate/src/auth/Owned.sol",
+    // Sibling imports are fetched in parallel, so only the first request's position is fixed.
+    expect(requested[0]).toBe("https://unpkg.com/solmate/src/tokens/ERC20.sol")
+    expect([...requested].sort()).toEqual([
       "https://unpkg.com/forge-std/src/console.sol",
+      "https://unpkg.com/solmate/src/auth/Owned.sol",
+      "https://unpkg.com/solmate/src/tokens/ERC20.sol",
     ])
     const [erc20, console] = findImports(sourceCode)
     const [owned] = findImports(sources[erc20.path].content)
@@ -309,5 +313,91 @@ import "${firstUrl}" as Local;`,
     await expect(resolveImports(sourceCode, "Main.sol")).rejects.toThrow(`limit ${MAX_REMOTE_IMPORTS}`)
     expect(requested).toHaveLength(MAX_REMOTE_IMPORTS)
     expect(requested.at(-1)).toBe(`${base}/@openzeppelin/contracts/security/Pausable.sol`)
+  })
+})
+
+describe("remote fetch scheduling", () => {
+  const base = "https://unpkg.com/pkg"
+
+  // Each fetch waits for `release` (or the request's abort signal) and records how many overlap.
+  const slowRegistry = (files: Record<string, string>) => {
+    const requested: string[] = []
+    let active = 0
+    let peak = 0
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const spy = spyOn(globalThis, "fetch").mockImplementation(((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      requested.push(url)
+      active += 1
+      peak = Math.max(peak, active)
+      return new Promise<Response>((resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
+        gate.then(() => {
+          active -= 1
+          const file = files[url]
+          resolve(file === undefined ? new Response("not found", { status: 404 }) : new Response(file))
+        })
+      })
+    }) as typeof fetch)
+    spies.push(spy)
+    return { peak: () => peak, release: () => release(), requested }
+  }
+
+  test("fetches sibling imports in parallel, up to the concurrency cap", async () => {
+    const count = MAX_CONCURRENT_IMPORT_FETCHES + 4
+    const paths = Array.from({ length: count }, (_, index) => `pkg/Unit${index}.sol`)
+    const registry = slowRegistry(Object.fromEntries(paths.map((path) => [`https://unpkg.com/${path}`, ""])))
+    const pending = resolveImports(paths.map((path) => `import "${path}";`).join("\n"), "Main.sol")
+
+    await sleep(10)
+    expect(registry.requested).toHaveLength(MAX_CONCURRENT_IMPORT_FETCHES)
+    registry.release()
+    const { sources } = await pending
+
+    expect(registry.peak()).toBe(MAX_CONCURRENT_IMPORT_FETCHES)
+    expect(registry.requested).toHaveLength(count)
+    expect(Object.keys(sources)).toHaveLength(count)
+  })
+
+  test("a dependency shared by parallel siblings is fetched and registered once", async () => {
+    const registry = slowRegistry({
+      [`${base}/A.sol`]: 'import "./Shared.sol"; library A {}',
+      [`${base}/B.sol`]: 'import "./Shared.sol"; library B {}',
+      [`${base}/Shared.sol`]: "library Shared {}",
+    })
+    const pending = resolveImports('import "pkg/A.sol"; import "pkg/B.sol";', "Main.sol")
+    registry.release()
+    const { sourceCode, sources } = await pending
+
+    expect(registry.requested.filter((url) => url === `${base}/Shared.sol`)).toHaveLength(1)
+    const [a, b] = findImports(sourceCode)
+    expect(findImports(sources[a.path].content)[0].path).toBe(findImports(sources[b.path].content)[0].path)
+    expect(Object.keys(sources)).toHaveLength(3)
+  })
+
+  test("resolves circular remote imports without waiting on itself", async () => {
+    const registry = slowRegistry({
+      [`${base}/A.sol`]: 'import "./B.sol"; library A {}',
+      [`${base}/B.sol`]: 'import "./A.sol"; library B {}',
+    })
+    const pending = resolveImports('import "pkg/A.sol"; import "pkg/B.sol";', "Main.sol")
+    registry.release()
+    const { sources } = await pending
+
+    expect(registry.requested).toHaveLength(2)
+    expect(Object.keys(sources)).toHaveLength(2)
+  })
+
+  test("gives up on imports when the caller's signal aborts", async () => {
+    const registry = slowRegistry({})
+    const started = Date.now()
+    await expect(
+      prepareContractSources("Main", 'import "pkg/Slow.sol";', undefined, { signal: AbortSignal.timeout(50) })
+    ).rejects.toThrow("took too long")
+    expect(Date.now() - started).toBeLessThan(2000)
+    registry.release()
   })
 })

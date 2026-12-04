@@ -180,7 +180,8 @@
               "rate_limited",
               "not_found",
               "internal_error",
-              "model_quota_exhausted"
+              "model_quota_exhausted",
+              "reply_timeout"
             ]
           },
           "error": {
@@ -326,6 +327,16 @@
                 }
               }
             }
+          },
+          "504": {
+            "description": "The agent's turn hit its time limit and was stopped. Check existing deployments before resending a deployment request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -424,6 +435,16 @@
           },
           "503": {
             "description": "The service has reached its model provider's usage quota. Wait for the quota to be restored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The agent's turn hit its time limit and was stopped. Check existing deployments before resending a deployment request.",
             "content": {
               "application/json": {
                 "schema": {

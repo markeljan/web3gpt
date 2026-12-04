@@ -116,6 +116,11 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 
 - A server-side deployment is reported and recorded only after a successful contract-creation
   receipt (`getDeployedContractAddress`).
+- Chat and skill turns end at `TURN_TIMEOUT_MS` (270s, under the 300s `maxDuration`), so a
+  slow tool can't run until the platform kills the function. `deployContract` checks its
+  send-by time (`lib/solidity/deploy-deadline.ts`) only *before* sending; after the transaction
+  is sent nothing may abort it. Everything after the send (receipt, IPFS, records) must fit in
+  `POST_SEND_BUDGET_MS`, so give any new post-send step a timeout and budget for it.
 - `/api/wallet-deploy/finalize` records only what the chain reports. It re-reads the transaction
   and receipt, requires the creation input to start with the bytecode the server compiled, and
   derives address, deployer and constructor args from the chain. A Redis lock prevents
@@ -167,6 +172,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   `toUIMessages` (`lib/chat-utils.ts`) converts them.
 - `/api/skill` builds its reply from `result.responseMessages` (all steps), not
   `result.response.messages`, which in v7 covers only the final step.
+- History is converted with `toModelMessages` (`ignoreIncompleteToolCalls`): a turn that was cut
+  off leaves a tool call without a result in the client's history, and passing it to the model
+  fails every later turn of that chat.
 - Only signed-in users with a `chatId` are persisted in the browser flow. Skill chats are stored
   by `chatId` regardless.
 
