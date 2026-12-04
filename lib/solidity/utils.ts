@@ -57,6 +57,12 @@ export const rewriteImports = (source: string, rename: (importPath: string) => s
 
 export const ALLOWED_IMPORT_HOSTS = new Set(["unpkg.com", "cdn.jsdelivr.net", "raw.githubusercontent.com"])
 const IMPORT_FETCH_TIMEOUT_MS = 10_000
+// Imports used to be fetched one at a time with only a per-fetch timeout, so a
+// contract with many imports on a slow CDN could run past the function's limit
+// before the deployment transaction was ever sent. Resolution as a whole now
+// has a deadline, and independent imports are fetched in parallel.
+export const IMPORT_RESOLUTION_TIMEOUT_MS = 60_000
+export const MAX_CONCURRENT_IMPORT_FETCHES = 8
 const MAX_IMPORT_BYTES = 1_000_000
 export const MAX_REMOTE_IMPORTS = 200
 
@@ -83,22 +89,21 @@ export const assertAllowedImportUrl = (url: string): URL => {
 
 type ImportBudget = { remaining: number }
 
-const fetchRemoteSource = async (url: URL, budget: ImportBudget): Promise<Response> => {
-  budget.remaining -= 1
-  if (budget.remaining < 0) {
-    throw new ImportNotAllowedError(`Too many remote imports (limit ${MAX_REMOTE_IMPORTS})`)
-  }
+type FetchSlots = { active: number; waiting: (() => void)[] }
 
-  const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(IMPORT_FETCH_TIMEOUT_MS) })
-  // unpkg redirects to versioned paths; make sure a redirect didn't leave the allowlist.
-  if (response.url) {
-    assertAllowedImportUrl(response.url)
+type RemoteFile = { ok: true; text: string } | { ok: false; status: number }
+
+const acquireFetchSlot = async (slots: FetchSlots) => {
+  while (slots.active >= MAX_CONCURRENT_IMPORT_FETCHES) {
+    // biome-ignore lint/performance/noAwaitInLoops: wait for a free slot, then re-check
+    await new Promise<void>((resolve) => slots.waiting.push(resolve))
   }
-  const declaredLength = Number(response.headers.get("content-length") ?? 0)
-  if (declaredLength > MAX_IMPORT_BYTES) {
-    throw new ImportNotAllowedError(`Import ${url} is too large`)
-  }
-  return response
+  slots.active += 1
+}
+
+const releaseFetchSlot = (slots: FetchSlots) => {
+  slots.active -= 1
+  slots.waiting.shift()?.()
 }
 
 const readLimitedText = async (response: Response, url: string): Promise<string> => {
@@ -109,13 +114,64 @@ const readLimitedText = async (response: Response, url: string): Promise<string>
   return text
 }
 
+const loadRemoteFile = async (url: URL, resolution: ImportResolution): Promise<RemoteFile> => {
+  // Spend the budget synchronously, in the order imports are discovered.
+  resolution.budget.remaining -= 1
+  if (resolution.budget.remaining < 0) {
+    throw new ImportNotAllowedError(`Too many remote imports (limit ${MAX_REMOTE_IMPORTS})`)
+  }
+
+  await acquireFetchSlot(resolution.slots)
+  try {
+    resolution.signal.throwIfAborted()
+    const response = await fetch(url, {
+      redirect: "follow",
+      signal: AbortSignal.any([AbortSignal.timeout(IMPORT_FETCH_TIMEOUT_MS), resolution.signal]),
+    })
+    // unpkg redirects to versioned paths; make sure a redirect didn't leave the allowlist.
+    if (response.url) {
+      assertAllowedImportUrl(response.url)
+    }
+    if (!response.ok) {
+      return { ok: false, status: response.status }
+    }
+    const declaredLength = Number(response.headers.get("content-length") ?? 0)
+    if (declaredLength > MAX_IMPORT_BYTES) {
+      throw new ImportNotAllowedError(`Import ${url} is too large`)
+    }
+    return { ok: true, text: await readLimitedText(response, url.href) }
+  } catch (error) {
+    if (resolution.signal.aborted && !(error instanceof ImportNotAllowedError)) {
+      throw new Error("Fetching the contract's imports took too long. Try again, or use fewer imports.", {
+        cause: error,
+      })
+    }
+    throw error
+  } finally {
+    releaseFetchSlot(resolution.slots)
+  }
+}
+
+/** Fetches each URL at most once per resolution, however many units import it. */
+const fetchRemoteFile = (url: URL, resolution: ImportResolution): Promise<RemoteFile> => {
+  let file = resolution.fetches.get(url.href)
+  if (!file) {
+    file = loadRemoteFile(url, resolution)
+    resolution.fetches.set(url.href, file)
+  }
+  return file
+}
+
 type ImportResolution = {
   budget: ImportBudget
+  fetches: Map<string, Promise<RemoteFile>>
   generatedDirectory: string
   localPaths: Set<string>
   localSources: Record<string, string>
   localUnits: Map<string, string>
   remoteUnits: Map<string, string>
+  signal: AbortSignal
+  slots: FetchSlots
   sources: Map<string, { content: string }>
 }
 
@@ -145,7 +201,17 @@ function generatedSourceUnit(resolution: ImportResolution, identity: string, pat
   return `${resolution.generatedDirectory}/${digest}/${fileName}`
 }
 
-export async function resolveImports(sourceCode: string, sourcePath = "", localSources: Record<string, string> = {}) {
+export type ResolveImportsOptions = {
+  /** Aborts remote fetches. Resolution also stops after `IMPORT_RESOLUTION_TIMEOUT_MS`. */
+  signal?: AbortSignal
+}
+
+export async function resolveImports(
+  sourceCode: string,
+  sourcePath = "",
+  localSources: Record<string, string> = {},
+  { signal }: ResolveImportsOptions = {}
+) {
   const localPaths = new Set([...ARTIFACT_FILES, ...Object.keys(localSources)])
   if (sourcePath) {
     localPaths.add(sourcePath)
@@ -155,14 +221,18 @@ export async function resolveImports(sourceCode: string, sourcePath = "", localS
   while (rootSegments.has(generatedDirectory)) {
     generatedDirectory = `_${generatedDirectory}`
   }
+  const deadline = AbortSignal.timeout(IMPORT_RESOLUTION_TIMEOUT_MS)
   const resolution: ImportResolution = {
     budget: { remaining: MAX_REMOTE_IMPORTS },
+    fetches: new Map(),
     generatedDirectory,
     localPaths,
     localSources,
     // Register the entry point first so imports can refer to it without overwriting it.
     localUnits: new Map(sourcePath ? [[sourcePath, sourcePath]] : []),
     remoteUnits: new Map(),
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+    slots: { active: 0, waiting: [] },
     sources: new Map(),
   }
   const rewritten = await rewriteResolvedImports(sourceCode, sourcePath, resolution)
@@ -170,13 +240,11 @@ export async function resolveImports(sourceCode: string, sourcePath = "", localS
 }
 
 async function rewriteResolvedImports(sourceCode: string, sourcePath: string | URL, resolution: ImportResolution) {
-  const importPaths = new Set(findImports(sourceCode).map(({ path }) => path))
-  const renamed = new Map<string, string>()
-  for (const importPath of importPaths) {
-    // biome-ignore lint/performance/noAwaitInLoops: resolve in order against one source registry and fetch budget
-    const name = await resolveImport(importPath, sourcePath, resolution)
-    renamed.set(importPath, name)
-  }
+  const importPaths = [...new Set(findImports(sourceCode).map(({ path }) => path))]
+  // Units are registered before their own imports are resolved, so shared and
+  // circular imports resolve to one name even when siblings run concurrently.
+  const names = await Promise.all(importPaths.map((importPath) => resolveImport(importPath, sourcePath, resolution)))
+  const renamed = new Map(importPaths.map((importPath, index) => [importPath, names[index]]))
   return rewriteImports(sourceCode, (importPath) => renamed.get(importPath))
 }
 
@@ -212,23 +280,27 @@ async function resolveImport(
       return remoteUnit
     }
     // biome-ignore lint/performance/noAwaitInLoops: fallbacks are tried in order, stopping at the first that exists
-    const response = await fetchRemoteSource(url, resolution.budget)
+    const file = await fetchRemoteFile(url, resolution)
 
-    if (!response.ok) {
-      lastError = new Error(`HTTP error! status: ${response.status} while fetching ${importCandidate}`)
+    if (!file.ok) {
+      lastError = new Error(`HTTP error! status: ${file.status} while fetching ${importCandidate}`)
       continue
     }
 
-    return resolveRemoteImport(response, url, resolution)
+    return resolveRemoteImport(file.text, url, resolution)
   }
 
   throw lastError || new Error(`Unable to resolve import: ${importPath}`)
 }
 
-async function resolveRemoteImport(response: Response, url: URL, resolution: ImportResolution) {
+async function resolveRemoteImport(sourceCode: string, url: URL, resolution: ImportResolution) {
+  // Another branch may have registered this unit while the fetch was pending.
+  const registered = resolution.remoteUnits.get(url.href)
+  if (registered !== undefined) {
+    return registered
+  }
   const name = generatedSourceUnit(resolution, `remote:${url.href}`, url.pathname)
   resolution.remoteUnits.set(url.href, name)
-  const sourceCode = await readLimitedText(response, url.href)
   // Keep relative imports based on the requested location, including fallback paths.
   const content = await rewriteResolvedImports(sourceCode, url, resolution)
   resolution.sources.set(name, { content })
@@ -310,11 +382,12 @@ export const getContractFileName = (contractName: string): string =>
 export async function prepareContractSources(
   contractName: string,
   sourceCode: string,
-  localSources?: Record<string, string>
+  localSources?: Record<string, string>,
+  options?: ResolveImportsOptions
 ) {
   const fileName = getContractFileName(contractName)
 
-  const resolved = await resolveImports(sourceCode, fileName, localSources)
+  const resolved = await resolveImports(sourceCode, fileName, localSources, options)
   return {
     [fileName]: {
       content: resolved.sourceCode,

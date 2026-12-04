@@ -17,7 +17,11 @@ const generateAgentReply = mock(() =>
 )
 
 mock.module("server-only", () => ({}))
-mock.module("@/lib/agent-chat", () => ({ generateAgentReply }))
+mock.module("@/lib/agent-chat", () => ({
+  generateAgentReply,
+  // Same check as the real module; test/turn-timeout.test.ts ties it to the SDK's error.
+  isTurnTimeoutError: (error: unknown) => error instanceof Error && error.name === "TimeoutError",
+}))
 mock.module("@/lib/redis", () => ({ redis: { expire: () => Promise.resolve(1), incr: increment } }))
 mock.module("@/lib/data/agents", () => ({
   // Mirrors the real lookup: unknown ids fall back to the default agent.
@@ -165,5 +169,15 @@ describe("unknown /api routes", () => {
     expect(response.status).toBe(404)
     expect(response.headers.get("content-type")).toContain("application/json")
     expect(await response.json()).toMatchObject({ code: "not_found" })
+  })
+})
+
+describe("turn timeouts", () => {
+  test("a turn that hits its time limit is a 504 with a stable code", async () => {
+    generateAgentReply.mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"))
+    const response = await post(JSON.stringify({ message: "Deploy a token" }), "?chatId=fixture-timeout")
+    expect(response.status).toBe(504)
+    expect(await response.json()).toMatchObject({ chatId: "fixture-timeout", code: "reply_timeout" })
+    expect(saved).toHaveLength(0)
   })
 })

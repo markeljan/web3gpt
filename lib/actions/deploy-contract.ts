@@ -8,13 +8,16 @@ export async function compileContract({
   contractName,
   sourceCode,
   sources: additionalSources,
+  signal,
 }: {
   contractName: string
   sourceCode: string
   sources?: Record<string, string>
+  signal?: AbortSignal
 }) {
   return await compileContractSource({
     contractName,
+    signal,
     sourceCode,
     sources: additionalSources,
   })
