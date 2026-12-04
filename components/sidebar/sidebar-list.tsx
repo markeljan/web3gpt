@@ -17,7 +17,7 @@ export function SidebarList({ chatList }: SidebarListProps) {
     <div className="scrollbar-thumb-muted h-full scrollbar-thin scrollbar-track-transparent overflow-y-auto">
       {chatList?.length ? (
         <div className="space-y-1 px-2 pb-2">
-          {chatList?.map((chat) => (
+          {chatList.map((chat) => (
             <SidebarItem chat={chat} isActive={chat.id === activeChatId} key={chat.id}>
               <SidebarActions chat={chat} />
             </SidebarItem>

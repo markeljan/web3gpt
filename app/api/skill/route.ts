@@ -1,5 +1,6 @@
 import { generateId } from "ai"
-import { type NextRequest, NextResponse } from "next/server"
+import type { NextRequest } from "next/server"
+import { NextResponse } from "next/server"
 import { z } from "zod"
 import { generateAgentReply, isTurnTimeoutError } from "@/lib/agent-chat"
 import { MODEL_QUOTA_ERROR_MESSAGE } from "@/lib/ai-model"

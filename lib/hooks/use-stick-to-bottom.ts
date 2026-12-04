@@ -1,6 +1,7 @@
 "use client"
 
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
+import type { RefObject } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 // How close to the bottom still counts as "at the bottom".
 const BOTTOM_THRESHOLD_PX = 80

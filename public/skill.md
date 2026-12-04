@@ -39,43 +39,43 @@ Endpoint: `https://w3gpt.ai/api/skill` (`GET` or `POST`; CORS is open). Pin
 
 Pass these as JSON body fields (`POST`) or query parameters.
 
-| Name | Description |
-| --- | --- |
-| `chatId` | Continue this conversation. 1–64 characters of `A-Z a-z 0-9 _ -`. Omit it to start a new chat. |
-| `message` | Your message (alias: `prompt`). Up to 50,000 characters. Omit it to just create or read a chat. |
+| Name      | Description                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `chatId`  | Continue this conversation. 1–64 characters of `A-Z a-z 0-9 _ -`. Omit it to start a new chat.                                                         |
+| `message` | Your message (alias: `prompt`). Up to 50,000 characters. Omit it to just create or read a chat.                                                        |
 | `agentId` | Use a different Web3GPT agent for a new chat (e.g. a custom agent from `w3gpt.ai/?a=<agentId>`). An unknown id is a `404`. Ignored for existing chats. |
-| `history` | `true` to include the whole conversation as `history: [{ id, role, text }]` (alias: `full`). The strings `"true"` and `"1"` also enable it. |
+| `history` | `true` to include the whole conversation as `history: [{ id, role, text }]` (alias: `full`). The strings `"true"` and `"1"` also enable it.            |
 
 In a JSON body, use strings for `chatId`, `agentId`, `message`, and `prompt`, and booleans or strings for `history` and `full`. A `null` value acts like an omitted field.
 
 ## Response
 
-| Field | Description |
-| --- | --- |
-| `chatId` | The conversation id. |
-| `agentId` | The agent serving this chat. |
-| `response` | The agent's latest reply as text, or `null` if there isn't one yet. |
-| `history` | Present when `history=true`. |
-| `error` | Present on failure, with a non-2xx status: a human-readable message. |
-| `code` | Present on failure: a stable error code (see below). |
+| Field      | Description                                                          |
+| ---------- | -------------------------------------------------------------------- |
+| `chatId`   | The conversation id.                                                 |
+| `agentId`  | The agent serving this chat.                                         |
+| `response` | The agent's latest reply as text, or `null` if there isn't one yet.  |
+| `history`  | Present when `history=true`.                                         |
+| `error`    | Present on failure, with a non-2xx status: a human-readable message. |
+| `code`     | Present on failure: a stable error code (see below).                 |
 
 ## Deploying contracts
 
 - Say which chain to use. Agent deployments are paid for by Web3GPT, and these chains are
   available:
 
-  | Chain | Chain ID |
-  | --- | --- |
-  | Polygon (mainnet) | 137 |
-  | Polygon Amoy | 80002 |
-  | Monad Testnet | 10143 |
-  | Ethereum Sepolia | 11155111 |
-  | Base Sepolia | 84532 |
-  | Arbitrum Sepolia | 421614 |
-  | OP Sepolia | 11155420 |
-  | Mantle Sepolia | 5003 |
-  | Metis Sepolia | 59902 |
-  | Celo Sepolia | 11142220 |
+  | Chain             | Chain ID |
+  | ----------------- | -------- |
+  | Polygon (mainnet) | 137      |
+  | Polygon Amoy      | 80002    |
+  | Monad Testnet     | 10143    |
+  | Ethereum Sepolia  | 11155111 |
+  | Base Sepolia      | 84532    |
+  | Arbitrum Sepolia  | 421614   |
+  | OP Sepolia        | 11155420 |
+  | Mantle Sepolia    | 5003     |
+  | Metis Sepolia     | 59902    |
+  | Celo Sepolia      | 11142220 |
 
 - You can give the full source, or describe the contract and let the agent write it.
   OpenZeppelin and other npm or GitHub imports work. The Solidity version is chosen from the
@@ -91,12 +91,12 @@ In a JSON body, use strings for `chatId`, `agentId`, `message`, and `prompt`, an
 
 The endpoint is public, so usage is metered:
 
-| What | Limit |
-| --- | --- |
-| Messages to the agent | 20 per IP and 30 per chat, every 10 minutes |
-| Calls without `message` (create or read a chat) | 120 per IP every 10 minutes |
-| Testnet deployments | 10 per caller per hour |
-| Polygon mainnet deployments | 2 per caller per day, within a shared daily budget |
+| What                                            | Limit                                              |
+| ----------------------------------------------- | -------------------------------------------------- |
+| Messages to the agent                           | 20 per IP and 30 per chat, every 10 minutes        |
+| Calls without `message` (create or read a chat) | 120 per IP every 10 minutes                        |
+| Testnet deployments                             | 10 per caller per hour                             |
+| Polygon mainnet deployments                     | 2 per caller per day, within a shared daily budget |
 
 - **Every response** carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`
   (seconds until the window resets), also sent as `X-RateLimit-*`. They describe the limit
@@ -110,17 +110,17 @@ The endpoint is public, so usage is metered:
 
 Every error is JSON: `{ "code": "...", "error": "..." }`, plus `chatId` when one is known.
 
-| Status | `code` | Meaning |
-| --- | --- | --- |
-| `400` | `invalid_body` | The `POST` body is malformed JSON, a non-object JSON value, or contains a known field with the wrong type |
-| `400` | `invalid_chat_id` | Invalid `chatId` |
-| `404` | `agent_not_found` | `agentId` names no agent |
-| `404` | `not_found` | No API route at that path |
-| `413` | `message_too_long` | `message` longer than 50,000 characters |
-| `429` | `rate_limited` | Rate limited; see `Retry-After` |
-| `500` | `internal_error` | The agent failed to answer. If you had asked for a deployment, check `https://w3gpt.ai/contracts` (or ask in the same chat) before retrying, so you don't deploy twice. |
-| `503` | `model_quota_exhausted` | Web3GPT has reached its model provider's usage quota. Wait for service quota to be restored. Check existing deployments before resending a deployment request. |
-| `504` | `reply_timeout` | The agent's turn took longer than its time limit (about 4.5 minutes) and was stopped. A deployment is never stopped after its transaction is sent, but check `https://w3gpt.ai/contracts` (or ask in the same chat) before retrying a deployment request. |
+| Status | `code`                  | Meaning                                                                                                                                                                                                                                                   |
+| ------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `invalid_body`          | The `POST` body is malformed JSON, a non-object JSON value, or contains a known field with the wrong type                                                                                                                                                 |
+| `400`  | `invalid_chat_id`       | Invalid `chatId`                                                                                                                                                                                                                                          |
+| `404`  | `agent_not_found`       | `agentId` names no agent                                                                                                                                                                                                                                  |
+| `404`  | `not_found`             | No API route at that path                                                                                                                                                                                                                                 |
+| `413`  | `message_too_long`      | `message` longer than 50,000 characters                                                                                                                                                                                                                   |
+| `429`  | `rate_limited`          | Rate limited; see `Retry-After`                                                                                                                                                                                                                           |
+| `500`  | `internal_error`        | The agent failed to answer. If you had asked for a deployment, check `https://w3gpt.ai/contracts` (or ask in the same chat) before retrying, so you don't deploy twice.                                                                                   |
+| `503`  | `model_quota_exhausted` | Web3GPT has reached its model provider's usage quota. Wait for service quota to be restored. Check existing deployments before resending a deployment request.                                                                                            |
+| `504`  | `reply_timeout`         | The agent's turn took longer than its time limit (about 4.5 minutes) and was stopped. A deployment is never stopped after its transaction is sent, but check `https://w3gpt.ai/contracts` (or ask in the same chat) before retrying a deployment request. |
 
 ## Versioning
 

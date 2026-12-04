@@ -17,6 +17,7 @@ test.each(["etherscan", "blockscout"])("%s submits bundled, stored and legacy co
     })
   )
   for (const [compilerVersion, expected] of [
+    ["v0.8.39+commit.ce47f2c8", "v0.8.39+commit.ce47f2c8"],
     ["v0.8.38+commit.1835d247", "v0.8.38+commit.1835d247"],
     ["v0.8.37+commit.f401782d", "v0.8.37+commit.f401782d"],
     [undefined, "v0.8.29+commit.ab55807c"],

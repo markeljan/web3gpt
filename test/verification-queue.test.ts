@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
+import type { VerificationQueueEntry } from "@/lib/solidity/verification-queue"
 import {
   getRetryDelayMs,
   MAX_VERIFICATION_ATTEMPTS,
   RETRY_MAX_DELAY_MS,
   selectVerifications,
-  type VerificationQueueEntry,
 } from "@/lib/solidity/verification-queue"
 
 const NOW = 1_800_000_000_000

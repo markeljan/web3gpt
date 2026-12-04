@@ -1,4 +1,5 @@
-import { type Chain, fallback, http, type Transport } from "viem"
+import type { Chain, Transport } from "viem"
+import { fallback, http } from "viem"
 import { polygon, polygonAmoy } from "viem/chains"
 import { POLYGON_AMOY_PUBLIC_RPC_URL, POLYGON_MAINNET_PUBLIC_RPC_URL, RPC_URLS } from "@/lib/constants"
 

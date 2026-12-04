@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from "bun:test"
 import { setTimeout as sleep } from "node:timers/promises"
-import { convertToModelMessages, generateText, type UIMessage } from "ai"
+import type { UIMessage } from "ai"
+import { convertToModelMessages, generateText } from "ai"
 import { MockLanguageModelV4 } from "ai/test"
 
 // /api/chat hit Vercel's 300s limit (issue #124): a tool ran with no deadline,

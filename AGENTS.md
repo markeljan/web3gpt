@@ -10,17 +10,17 @@ Web3GPT is a single Next.js 16 (App Router) app. AI agents write, compile, deplo
 Solidity contracts. People use it in the browser at w3gpt.ai, and other agents use it through
 the public skill API (`/api/skill`).
 
-| Concern | Choice |
-| --- | --- |
-| Runtime / package manager | Bun (`bun.lock` is committed) |
-| Framework | Next.js 16 App Router, React 19, TypeScript (strict) |
-| UI | Tailwind CSS 4 (configured in `app/globals.css`), Radix UI, shadcn-style primitives in `components/ui/` |
-| AI | Vercel AI SDK 7 (`ai`, `@ai-sdk/react`, `@ai-sdk/openai`), OpenAI Responses API, model from `lib/ai-model.ts` |
-| Auth | Better Auth, GitHub provider, stateless cookie sessions |
-| Web3 | viem, wagmi 2 + RainbowKit (wallet deploys), `solc` (compiles) |
-| Storage | Upstash Redis over REST (`@upstash/redis`; shared client in `lib/redis.ts`) |
-| Files | Pinata (public IPFS) |
-| Lint / format | Ultracite (Biome) |
+| Concern                   | Choice                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Runtime / package manager | Bun (`bun.lock` is committed)                                                                                 |
+| Framework                 | Next.js 16 App Router, React 19, TypeScript (strict)                                                          |
+| UI                        | Tailwind CSS 4 (configured in `app/globals.css`), Radix UI, shadcn-style primitives in `components/ui/`       |
+| AI                        | Vercel AI SDK 7 (`ai`, `@ai-sdk/react`, `@ai-sdk/openai`), OpenAI Responses API, model from `lib/ai-model.ts` |
+| Auth                      | Better Auth, GitHub provider, stateless cookie sessions                                                       |
+| Web3                      | viem, wagmi 2 + RainbowKit (wallet deploys), `solc` (compiles)                                                |
+| Storage                   | Upstash Redis over REST (`@upstash/redis`; shared client in `lib/redis.ts`)                                   |
+| Files                     | Pinata (public IPFS)                                                                                          |
+| Lint / format             | Ultracite (Biome)                                                                                             |
 
 ## Commands
 
@@ -118,7 +118,7 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   receipt (`getDeployedContractAddress`).
 - Chat and skill turns end at `TURN_TIMEOUT_MS` (270s, under the 300s `maxDuration`), so a
   slow tool can't run until the platform kills the function. `deployContract` checks its
-  send-by time (`lib/solidity/deploy-deadline.ts`) only *before* sending; after the transaction
+  send-by time (`lib/solidity/deploy-deadline.ts`) only _before_ sending; after the transaction
   is sent nothing may abort it. Everything after the send (receipt, IPFS, records) must fit in
   `POST_SEND_BUDGET_MS`, so give any new post-send step a timeout and budget for it.
 - `/api/wallet-deploy/finalize` records only what the chain reports. It re-reads the transaction
@@ -141,7 +141,7 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   import to its resolved source-unit name changes only the path literal. Bare npm
   paths (`solmate/…`, `forge-std/…`) resolve through unpkg.
 - The compiler is chosen from every `pragma solidity` in the contract and its imports. The
-  bundled `solc` 0.8.38 (`DEFAULT_COMPILER_VERSION`) is used when it satisfies them. Otherwise
+  bundled `solc` 0.8.39 (`DEFAULT_COMPILER_VERSION`) is used when it satisfies them. Otherwise
   the newest satisfying release is downloaded from binaries.soliditylang.org, checked against its
   published sha256 (refused without one), and cached per version. Versions before 0.4.11 are
   refused.

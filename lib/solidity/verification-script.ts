@@ -1,11 +1,7 @@
 import { deleteVerification, getVerifications, retireVerification, updateVerification } from "@/lib/data/kv"
 import { checkVerifyStatus, verifyContract } from "@/lib/solidity/verification"
-import {
-  formatVerificationSummary,
-  type QueuedVerification,
-  selectVerifications,
-  type VerificationRunSummary,
-} from "@/lib/solidity/verification-queue"
+import type { QueuedVerification, VerificationRunSummary } from "@/lib/solidity/verification-queue"
+import { formatVerificationSummary, selectVerifications } from "@/lib/solidity/verification-queue"
 
 const PASS_MESSAGE = "Pass - Verified"
 const ALREADY_VERIFIED_MESSAGES = ["Smart-contract already verified.", "Contract source code already verified"]

@@ -36,18 +36,18 @@ agent through a public HTTP skill API.
 
 ## Supported chains
 
-| Chain | Chain ID | Agent deploys | Wallet deploys |
-| --- | --- | --- | --- |
-| Polygon | 137 | ✅ (metered, see [Limits](#limits)) | — |
-| Polygon Amoy | 80002 | ✅ | ✅ |
-| Monad Testnet | 10143 | ✅ | ✅ |
-| Ethereum Sepolia | 11155111 | ✅ | ✅ |
-| Base Sepolia | 84532 | ✅ | ✅ |
-| Arbitrum Sepolia | 421614 | ✅ | ✅ |
-| OP Sepolia | 11155420 | ✅ | ✅ |
-| Mantle Sepolia | 5003 | ✅ | ✅ |
-| Metis Sepolia | 59902 | ✅ | ✅ |
-| Celo Sepolia | 11142220 | ✅ | ✅ |
+| Chain            | Chain ID | Agent deploys                       | Wallet deploys |
+| ---------------- | -------- | ----------------------------------- | -------------- |
+| Polygon          | 137      | ✅ (metered, see [Limits](#limits)) | —              |
+| Polygon Amoy     | 80002    | ✅                                  | ✅             |
+| Monad Testnet    | 10143    | ✅                                  | ✅             |
+| Ethereum Sepolia | 11155111 | ✅                                  | ✅             |
+| Base Sepolia     | 84532    | ✅                                  | ✅             |
+| Arbitrum Sepolia | 421614   | ✅                                  | ✅             |
+| OP Sepolia       | 11155420 | ✅                                  | ✅             |
+| Mantle Sepolia   | 5003     | ✅                                  | ✅             |
+| Metis Sepolia    | 59902    | ✅                                  | ✅             |
+| Celo Sepolia     | 11142220 | ✅                                  | ✅             |
 
 Polygon mainnet is intentionally available to agents only, not to wallet connectors. Retired testnets
 (e.g. Celo Alfajores) can no longer be deployed to, but their past deployments still appear on the
@@ -71,7 +71,11 @@ curl -X POST "https://w3gpt.ai/api/skill?chatId=<chatId>" \
 ```
 
 ```json
-{ "agentId": "agent_web3gpt", "chatId": "<chatId>", "response": "Deployed Demo at 0x… (tx 0x…) …" }
+{
+  "agentId": "agent_web3gpt",
+  "chatId": "<chatId>",
+  "response": "Deployed Demo at 0x… (tx 0x…) …"
+}
 ```
 
 Add `history=true` to get the whole conversation back. The agent may ask you to confirm before
@@ -122,34 +126,34 @@ production callback proxy only applies to this project's own OAuth app.
 
 Required:
 
-| Variable | Purpose |
-| --- | --- |
-| `OPENAI_API_KEY` | Model provider (agents run on `gpt-6.1-terra` at medium reasoning effort by default) |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Redis REST endpoint for chats, agents, deployments, rate limits. The legacy Vercel KV names `KV_REST_API_URL` / `KV_REST_API_TOKEN` also work. |
-| `DEPLOYER_PRIVATE_KEY` | Hex key (no `0x`) of the wallet that pays for agent deployments |
-| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `AUTH_SECRET` | GitHub sign-in (Better Auth) |
-| `PINATA_JWT` | IPFS uploads |
-| `NEXT_PUBLIC_IPFS_GATEWAY` | Public gateway used in links, with protocol (e.g. `https://ipfs.example.com`) |
-| `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | RainbowKit / WalletConnect ([Reown dashboard](https://dashboard.reown.com)) |
-| `CRON_SECRET` | Authenticates the Vercel cron that runs contract verification |
+| Variable                                              | Purpose                                                                                                                                        |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`                                      | Model provider (agents run on `gpt-6.1-terra` at medium reasoning effort by default)                                                           |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`  | Redis REST endpoint for chats, agents, deployments, rate limits. The legacy Vercel KV names `KV_REST_API_URL` / `KV_REST_API_TOKEN` also work. |
+| `DEPLOYER_PRIVATE_KEY`                                | Hex key (no `0x`) of the wallet that pays for agent deployments                                                                                |
+| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `AUTH_SECRET` | GitHub sign-in (Better Auth)                                                                                                                   |
+| `PINATA_JWT`                                          | IPFS uploads                                                                                                                                   |
+| `NEXT_PUBLIC_IPFS_GATEWAY`                            | Public gateway used in links, with protocol (e.g. `https://ipfs.example.com`)                                                                  |
+| `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`                | RainbowKit / WalletConnect ([Reown dashboard](https://dashboard.reown.com))                                                                    |
+| `CRON_SECRET`                                         | Authenticates the Vercel cron that runs contract verification                                                                                  |
 
 Recommended:
 
-| Variable | Purpose |
-| --- | --- |
-| `NEXT_PUBLIC_ALCHEMY_API_KEY` | Reliable RPC for most chains (public RPCs are the fallback) |
-| `ETHERSCAN_API_KEY`, `BLOCKSCOUT_API_KEY` | Contract verification |
-| `INFURA_API_KEY` | ENS / Unstoppable Domains resolution tools |
-| `NEXT_PUBLIC_TENDERLY_API_KEY` | Tenderly RPC for chains that use it |
-| `POLYGON_MAINNET_RPC_URL`, `POLYGON_AMOY_RPC_URL`, `NEXT_PUBLIC_POLYGON_AMOY_RPC_URL` | RPC overrides |
-| `AI_MODEL` | Run agents on a different OpenAI model, e.g. `gpt-6-luna` for ~10x lower cost, or `gpt-6.1-sol` for the hardest contracts at higher cost |
+| Variable                                                                              | Purpose                                                                                                                                  |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_ALCHEMY_API_KEY`                                                         | Reliable RPC for most chains (public RPCs are the fallback)                                                                              |
+| `ETHERSCAN_API_KEY`, `BLOCKSCOUT_API_KEY`                                             | Contract verification                                                                                                                    |
+| `INFURA_API_KEY`                                                                      | ENS / Unstoppable Domains resolution tools                                                                                               |
+| `NEXT_PUBLIC_TENDERLY_API_KEY`                                                        | Tenderly RPC for chains that use it                                                                                                      |
+| `POLYGON_MAINNET_RPC_URL`, `POLYGON_AMOY_RPC_URL`, `NEXT_PUBLIC_POLYGON_AMOY_RPC_URL` | RPC overrides                                                                                                                            |
+| `AI_MODEL`                                                                            | Run agents on a different OpenAI model, e.g. `gpt-6-luna` for ~10x lower cost, or `gpt-6.1-sol` for the hardest contracts at higher cost |
 
 Optional:
 
-| Variable | Purpose |
-| --- | --- |
-| `NEXT_PUBLIC_POSTHOG_KEY` | Enables optional cookieless PostHog pageview analytics when set (no cookies, no localStorage, no autocapture, respects DNT; disabled when unset) |
-| `NEXT_PUBLIC_POSTHOG_HOST` | PostHog ingestion host override (default: `https://us.i.posthog.com`) |
+| Variable                   | Purpose                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_POSTHOG_KEY`  | Enables optional cookieless PostHog pageview analytics when set (no cookies, no localStorage, no autocapture, respects DNT; disabled when unset) |
+| `NEXT_PUBLIC_POSTHOG_HOST` | PostHog ingestion host override (default: `https://us.i.posthog.com`)                                                                            |
 
 Optional limit overrides, with defaults in `lib/rate-limit.ts`:
 `MAINNET_DEPLOY_DAILY_LIMIT`, `MAINNET_DEPLOY_DAILY_LIMIT_PER_CALLER`,
@@ -230,18 +234,18 @@ unrelated Solana ws 8.22.2 remain intact. These versions, ws 8.21.0,
 zod 4.6.7 and uuid 14.0.3 are outside the respective reported affected ranges.
 Remove overrides when upstream dependency ranges resolve fixed versions naturally.
 
-| Package | Severity | Advisory | Affected resolution / upstream follow-up |
-| --- | --- | --- | --- |
-| decode-uri-component | high | [GHSA-qr28-fpjm-wq7f](https://github.com/advisories/GHSA-qr28-fpjm-wq7f) | 0.2.2; WalletConnect → query-string 7.1.3 (^0.2.2); fixed 0.5.1 is outside its range |
-| decode-uri-component | moderate | [GHSA-vcc3-ghjq-m6fr](https://github.com/advisories/GHSA-vcc3-ghjq-m6fr) | 0.2.2; WalletConnect → query-string 7.1.3 (^0.2.2); fixed 0.5.1 is outside its range |
-| deepmerge | low | [GHSA-gcqx-w48m-w2h4](https://github.com/advisories/GHSA-gcqx-w48m-w2h4) | 4.3.1; ultracite / @vanilla-extract/css; await a patched compatible release |
-| elliptic | low | [GHSA-848j-6mx2-7j84](https://github.com/advisories/GHSA-848j-6mx2-7j84) | 6.6.1; @unstoppabledomains/resolution; await upstream cryptography replacement |
-| katex | low | [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7) | 0.16.47; remark-math; fixed 0.18.2 requires upstream compatibility update |
-| stream-json | moderate | [GHSA-hqr4-qq8f-hg3x](https://github.com/advisories/GHSA-hqr4-qq8f-hg3x) | 1.9.1; @solana/web3.js → jayson (^1.9.1); fixed 3.6.0 requires upstream major migration |
-| stream-json | moderate | [GHSA-mjw6-4jj6-33hc](https://github.com/advisories/GHSA-mjw6-4jj6-33hc) | 1.9.1; @solana/web3.js → jayson (^1.9.1); fixed 3.6.0 requires upstream major migration |
-| stream-json | moderate | [GHSA-528h-pc64-c93x](https://github.com/advisories/GHSA-528h-pc64-c93x) | 1.9.1; @solana/web3.js → jayson (^1.9.1); fixed 3.6.0 requires upstream major migration |
-| uuid | moderate | [GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq) | 8.3.2 / 9.0.1; jayson / MetaMask utilities; fixed 11.1.1 requires upstream major migration |
-| zod | high | [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) | 3.22.4 / 3.25.76; Reown / Coinbase / Farcaster and other v3 consumers; fixed 4.6.6 requires upstream major migration |
+| Package              | Severity | Advisory                                                                 | Affected resolution / upstream follow-up                                                                             |
+| -------------------- | -------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| decode-uri-component | high     | [GHSA-qr28-fpjm-wq7f](https://github.com/advisories/GHSA-qr28-fpjm-wq7f) | 0.2.2; WalletConnect → query-string 7.1.3 (^0.2.2); fixed 0.5.1 is outside its range                                 |
+| decode-uri-component | moderate | [GHSA-vcc3-ghjq-m6fr](https://github.com/advisories/GHSA-vcc3-ghjq-m6fr) | 0.2.2; WalletConnect → query-string 7.1.3 (^0.2.2); fixed 0.5.1 is outside its range                                 |
+| deepmerge            | low      | [GHSA-gcqx-w48m-w2h4](https://github.com/advisories/GHSA-gcqx-w48m-w2h4) | 4.3.1; ultracite / @vanilla-extract/css; await a patched compatible release                                          |
+| elliptic             | low      | [GHSA-848j-6mx2-7j84](https://github.com/advisories/GHSA-848j-6mx2-7j84) | 6.6.1; @unstoppabledomains/resolution; await upstream cryptography replacement                                       |
+| katex                | low      | [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7) | 0.16.47; remark-math; fixed 0.18.2 requires upstream compatibility update                                            |
+| stream-json          | moderate | [GHSA-hqr4-qq8f-hg3x](https://github.com/advisories/GHSA-hqr4-qq8f-hg3x) | 1.9.1; @solana/web3.js → jayson (^1.9.1); fixed 3.6.0 requires upstream major migration                              |
+| stream-json          | moderate | [GHSA-mjw6-4jj6-33hc](https://github.com/advisories/GHSA-mjw6-4jj6-33hc) | 1.9.1; @solana/web3.js → jayson (^1.9.1); fixed 3.6.0 requires upstream major migration                              |
+| stream-json          | moderate | [GHSA-528h-pc64-c93x](https://github.com/advisories/GHSA-528h-pc64-c93x) | 1.9.1; @solana/web3.js → jayson (^1.9.1); fixed 3.6.0 requires upstream major migration                              |
+| uuid                 | moderate | [GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq) | 8.3.2 / 9.0.1; jayson / MetaMask utilities; fixed 11.1.1 requires upstream major migration                           |
+| zod                  | high     | [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) | 3.22.4 / 3.25.76; Reown / Coinbase / Farcaster and other v3 consumers; fixed 4.6.6 requires upstream major migration |
 
 ## License
 

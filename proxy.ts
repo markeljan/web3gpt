@@ -1,4 +1,5 @@
-import { type NextRequest, NextResponse } from "next/server"
+import type { NextRequest } from "next/server"
+import { NextResponse } from "next/server"
 import { prefersMarkdown } from "@/lib/accept"
 import { isUnknownPage } from "@/lib/not-found-markdown"
 

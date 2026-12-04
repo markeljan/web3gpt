@@ -1,6 +1,7 @@
 import "server-only"
 import { getChainById } from "@/lib/config"
-import { hitRateLimit, LIMITS, type RateLimitResult } from "@/lib/rate-limit"
+import type { RateLimitResult } from "@/lib/rate-limit"
+import { hitRateLimit, LIMITS } from "@/lib/rate-limit"
 
 export type DeployAllowance = { ok: true } | { ok: false; reason: string }
 
