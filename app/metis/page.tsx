@@ -24,7 +24,7 @@ const STEPS = [
     title: "Chat with an agent",
   },
   {
-    body: "You sign the deployment, so the contract belongs to your wallet from its first block.",
+    body: "You sign the deployment with your own wallet. Web3GPT never holds a key to it.",
     title: "Deploy from your wallet",
   },
   {
@@ -51,12 +51,10 @@ export default async function MetisOverviewPage({ searchParams }: PageProps) {
     <div className="flex flex-col gap-14">
       <section className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-12">
         <div className="flex flex-col gap-6">
-          <h1 className="font-display text-4xl leading-[1.05] font-bold tracking-tight text-balance sm:text-5xl">
-            Agents write the contract.
-            <br />
-            Your wallet launches it.
-            <br />
-            Metis keeps the record.
+          <h1 className="font-display text-4xl leading-[1.05] font-bold tracking-tight sm:text-5xl">
+            <span className="block text-balance">Agents write the contract.</span>
+            <span className="block text-balance">Your wallet launches it.</span>
+            <span className="block text-balance">Metis keeps the record.</span>
           </h1>
           <p className="text-mf-muted max-w-prose text-base leading-relaxed">
             Describe a contract to an AI agent and deploy it on {chain.name} from your own wallet. Each launch is

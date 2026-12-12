@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import type { Address } from "viem"
 import { isAddressEqual } from "viem"
 import { useWriteContract } from "wagmi"
@@ -31,12 +32,17 @@ export function RateLaunch({
 }) {
   const { writeContractAsync } = useWriteContract()
   const { address, isPending, run } = useHubWrite(chainId)
+  // The score this wallet just gave, shown until the page has re-read the hub.
+  const [given, setGiven] = useState<number | null>(null)
+  if (given !== null) {
+    return <span className="text-mf-signal">rated {given} of 100</span>
+  }
   if (!(address && isAddressEqual(address, launcher))) {
     return null
   }
 
-  const rate = (score: number) =>
-    run(
+  const rate = async (score: number) => {
+    const receipt = await run(
       () =>
         writeContractAsync({
           abi: agentHubAbi,
@@ -48,6 +54,10 @@ export function RateLaunch({
         }),
       { success: "Rating recorded" }
     )
+    if (receipt) {
+      setGiven(score)
+    }
+  }
 
   return (
     <span className="text-mf-ink flex items-center gap-1.5">

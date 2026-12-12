@@ -69,6 +69,12 @@ export const AGENT_HUB_CHAIN_IDS: number[] = Object.keys(CANONICAL_AGENT_HUBS).m
 /** The mainnet the agents platform (metis.fun) runs on. */
 export const AGENT_PLATFORM_CHAIN_ID: number = metis.id
 
+/**
+ * How long the server keeps one read of the hub. A page shows a change that
+ * was just confirmed at most this much later.
+ */
+export const HUB_SNAPSHOT_TTL_SECONDS = 20
+
 /** The hub for a chain, or undefined when the chain has none. */
 export const getAgentHub = (chainId: number | undefined): AgentHubDeployment | undefined => {
   const deployment = chainId === undefined ? undefined : CANONICAL_AGENT_HUBS[chainId]

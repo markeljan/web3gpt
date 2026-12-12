@@ -4,7 +4,7 @@ import { zeroAddress } from "viem"
 import { agentHubAbi } from "@/lib/agent-hub/abi"
 import { getAgentHubStatus, getHubChainClient } from "@/lib/agent-hub/client"
 import type { AgentHubDeployment } from "@/lib/agent-hub/config"
-import { getAgentHub, NO_AGENT } from "@/lib/agent-hub/config"
+import { getAgentHub, HUB_SNAPSHOT_TTL_SECONDS, NO_AGENT } from "@/lib/agent-hub/config"
 import { redis } from "@/lib/redis"
 import { withTimeout } from "@/lib/with-timeout"
 
@@ -58,7 +58,6 @@ export type HubSnapshot = {
 
 export const MAX_AGENTS = 200
 export const MAX_LAUNCHES = 100
-const SNAPSHOT_TTL_SECONDS = 20
 const READ_TIMEOUT_MS = 8000
 
 type AgentViewResult = {
@@ -174,7 +173,7 @@ export const getHubSnapshot = async (chainId: number): Promise<HubSnapshot | nul
   }
   try {
     const snapshot = await withTimeout(readSnapshot(hub, client), READ_TIMEOUT_MS, "Timed out reading the hub")
-    await redis.set(key, snapshot, { ex: SNAPSHOT_TTL_SECONDS }).catch(() => undefined)
+    await redis.set(key, snapshot, { ex: HUB_SNAPSHOT_TTL_SECONDS }).catch(() => undefined)
     return snapshot
   } catch (error) {
     console.error(`could not read the W3GPT Agent Hub on chain ${chainId}`, error)

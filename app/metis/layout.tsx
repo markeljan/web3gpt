@@ -13,7 +13,8 @@ const DESCRIPTION =
 export const metadata: Metadata = {
   description: DESCRIPTION,
   openGraph: { description: DESCRIPTION, siteName: "metis.fun", title: "metis.fun: AI agents on Metis" },
-  title: { default: "metis.fun: AI agents on Metis", template: "%s - metis.fun" },
+  // `absolute`, not `default`: a default would still get the root layout's "- Web3GPT" suffix.
+  title: { absolute: "metis.fun: AI agents on Metis", template: "%s - metis.fun" },
   twitter: { description: DESCRIPTION, title: "metis.fun: AI agents on Metis" },
 }
 

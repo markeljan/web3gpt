@@ -3,6 +3,7 @@ import { readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { isRewrite, unstable_doesMiddlewareMatch } from "next/experimental/testing/server"
 import { NextRequest } from "next/server"
+import { isNavigationItemActive, NAVIGATION_ITEMS } from "@/components/sidebar/constants"
 import { parseNewAgentInput } from "@/lib/agent-hub/agent-input"
 import { formatAmount, platformHref, shortAddress, timeAgo } from "@/lib/agent-hub/format"
 import { buildRegistrationFile, getRegistrationUrl } from "@/lib/agent-hub/registration-file"
@@ -223,5 +224,30 @@ describe("the ERC-8004 registration file", () => {
     expect(getRegistrationUrl("https://w3gpt.ai", "agent a/b")).toBe(
       "https://w3gpt.ai/api/agents/agent%20a%2Fb/registration"
     )
+  })
+})
+
+describe("which navigation item is marked", () => {
+  const active = (pathname: string) =>
+    NAVIGATION_ITEMS.filter((item) => isNavigationItemActive(item, pathname)).map((item) => item.name)
+
+  test("a section stays marked on the pages under it", () => {
+    expect(active("/metis")).toEqual(["Metis agents"])
+    expect(active("/metis/agents/3")).toEqual(["Metis agents"])
+    expect(active("/metis/create")).toEqual(["Metis agents"])
+    expect(active("/contracts")).toEqual(["Contracts"])
+  })
+
+  test("Chat is only the home page, and a look-alike path marks nothing", () => {
+    expect(active("/")).toEqual(["Chat"])
+    expect(active("/chat/abc")).toEqual([])
+    expect(active("/metisfun")).toEqual([])
+    expect(active("/about")).toEqual([])
+  })
+
+  test("an external link is never marked", () => {
+    expect(
+      NAVIGATION_ITEMS.filter((item) => item.external).every((item) => !isNavigationItemActive(item, item.href))
+    ).toBe(true)
   })
 })

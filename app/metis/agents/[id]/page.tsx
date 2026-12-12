@@ -136,6 +136,7 @@ export default async function MetisAgentPage(props: PageProps) {
                 : "No launches with this agent yet. Open the chat, ask for a contract, and deploy it with your wallet."
             }
             launches={launches}
+            showAgent={false}
           />
         </section>
 

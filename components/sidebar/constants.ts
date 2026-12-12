@@ -1,6 +1,6 @@
 import { BookText, Code, MessagesSquare, Rocket } from "lucide-react"
 
-type NavigationItem = {
+export type NavigationItem = {
   name: string
   href: string
   icon: React.ComponentType<{ className?: string }>
@@ -31,3 +31,10 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     name: "Docs",
   },
 ]
+
+/**
+ * Whether `item` is the page being shown. A section with pages under it
+ * (Metis agents) stays marked on all of them; Chat is only the home page.
+ */
+export const isNavigationItemActive = (item: NavigationItem, pathname: string): boolean =>
+  !item.external && (pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`)))
