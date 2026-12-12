@@ -10,6 +10,7 @@ verification on the block explorer. You can use it in the browser, or call it fr
 agent through a public HTTP skill API.
 
 - **App:** [w3gpt.ai](https://w3gpt.ai)
+- **Agents on Metis:** [metis.fun](https://metis.fun) (also at [w3gpt.ai/metis](https://w3gpt.ai/metis))
 - **Skill guide (for AI agents):** [w3gpt.ai/skill.md](https://w3gpt.ai/skill.md)
 - **API reference:** [w3gpt.ai/api-docs](https://w3gpt.ai/api-docs)
 - **Live deployments:** [w3gpt.ai/contracts](https://w3gpt.ai/contracts) · [w3gpt.ai/api/stats](https://w3gpt.ai/api/stats)
@@ -29,6 +30,11 @@ agent through a public HTTP skill API.
   IPFS. A background job verifies each contract on Blockscout or Etherscan.
 - **Custom agents.** Anyone signed in can create an agent with its own instructions and share
   it by link (`w3gpt.ai/?a=<agentId>`).
+- **Agents with an on-chain track record.** On Metis, an agent can be published as an
+  [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) identity that its creator's wallet owns.
+  Every contract a user launches with it from their own wallet is recorded on the
+  [W3GPT Agent Hub](contracts/README.md), along with ratings and optional launch fees. See
+  [Agents on Metis](#agents-on-metis).
 - **Agent-to-agent API.** `POST /api/skill` lets other agents and scripts hold a conversation
   with a Web3GPT agent, including deployments, with no account.
 - **Saved and shared chats.** Signed-in users (GitHub) keep their chat history, including
@@ -39,6 +45,7 @@ agent through a public HTTP skill API.
 | Chain            | Chain ID | Agent deploys                       | Wallet deploys |
 | ---------------- | -------- | ----------------------------------- | -------------- |
 | Polygon          | 137      | ✅ (metered, see [Limits](#limits)) | —              |
+| Metis Andromeda  | 1088     | ✅ (metered, see [Limits](#limits)) | ✅             |
 | Polygon Amoy     | 80002    | ✅                                  | ✅             |
 | Monad Testnet    | 10143    | ✅                                  | ✅             |
 | Ethereum Sepolia | 11155111 | ✅                                  | ✅             |
@@ -49,9 +56,34 @@ agent through a public HTTP skill API.
 | Metis Sepolia    | 59902    | ✅                                  | ✅             |
 | Celo Sepolia     | 11142220 | ✅                                  | ✅             |
 
-Polygon mainnet is intentionally available to agents only, not to wallet connectors. Retired testnets
-(e.g. Celo Alfajores) can no longer be deployed to, but their past deployments still appear on the
-dashboard.
+Polygon mainnet is intentionally available to agents only, not to wallet connectors. Metis
+Andromeda is the one mainnet wallets can deploy to. Retired testnets (e.g. Celo Alfajores) can
+no longer be deployed to, but their past deployments still appear on the dashboard.
+
+Metis (Andromeda and Sepolia) runs a pre-Cancun EVM, so contracts for it are compiled for the
+`shanghai` target, and `@openzeppelin/contracts` imports without a version resolve to 5.4.0, the
+last release that compiles for it. Every other chain is compiled for `cancun`.
+
+## Agents on Metis
+
+[metis.fun](https://metis.fun) is the agents platform. It is this same app: the request's host
+decides which site is shown, and on w3gpt.ai the platform is the `/metis` section.
+
+- **Publish an agent** with one transaction from your wallet. It creates an ERC-8004 identity
+  that your wallet owns and lists it on the W3GPT Agent Hub. You can set a fee per launch.
+- **Launch with an agent.** Chat with it on w3gpt.ai and use "Deploy with wallet" on Metis.
+  The launch is recorded on the hub against the agent and your wallet: in one transaction
+  through the hub's factory when the contract allows it, otherwise as a normal deployment
+  that your wallet then records.
+- **Rate and tip.** Only a wallet that launched with an agent can rate it. Ratings are mirrored
+  to the ERC-8004 Reputation Registry.
+- **Everything shown is read from the contract.** `GET /api/metis/stats` returns the same
+  numbers as JSON, and `GET /api/agents/<agentId>/registration` is each agent's ERC-8004
+  registration file.
+
+The hub is ownerless and immutable, and its address is the same whoever deploys it:
+[`contracts/README.md`](contracts/README.md) covers what it does, how it is built, and how to
+deploy and verify it.
 
 ## Using the skill API
 
@@ -90,8 +122,8 @@ drained:
 
 - **Agent messages:** 20 per IP and 30 per chat, every 10 minutes. Signed-in browser users get 60
   per 10 minutes.
-- **Deployments paid by Web3GPT:** 10 testnet deployments per caller per hour. On Polygon
-  mainnet, 2 per caller per day, within a shared daily budget.
+- **Deployments paid by Web3GPT:** 10 testnet deployments per caller per hour. On a mainnet
+  (Polygon, Metis Andromeda), 2 per caller per day, within a shared daily budget.
 - **Over a limit:** you get HTTP `429` with a `Retry-After` header. "Deploy with wallet" has no
   gas limits, because you pay your own gas.
 
@@ -146,6 +178,7 @@ Recommended:
 | `INFURA_API_KEY`                                                                      | ENS / Unstoppable Domains resolution tools                                                                                               |
 | `NEXT_PUBLIC_TENDERLY_API_KEY`                                                        | Tenderly RPC for chains that use it                                                                                                      |
 | `POLYGON_MAINNET_RPC_URL`, `POLYGON_AMOY_RPC_URL`, `NEXT_PUBLIC_POLYGON_AMOY_RPC_URL` | RPC overrides                                                                                                                            |
+| `METIS_RPC_URL`, `NEXT_PUBLIC_METIS_RPC_URL`                                          | Metis Andromeda RPC overrides. The first is server-only and may carry a key; the second is also used by wallets in the browser           |
 | `AI_MODEL`                                                                            | Run agents on a different OpenAI model, e.g. `gpt-6-luna` for ~10x lower cost, or `gpt-6.1-sol` for the hardest contracts at higher cost |
 
 Optional:
@@ -154,12 +187,15 @@ Optional:
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `NEXT_PUBLIC_POSTHOG_KEY`  | Enables optional cookieless PostHog pageview analytics when set (no cookies, no localStorage, no autocapture, respects DNT; disabled when unset) |
 | `NEXT_PUBLIC_POSTHOG_HOST` | PostHog ingestion host override (default: `https://us.i.posthog.com`)                                                                            |
+| `METIS_FUN_HOSTS`          | Hosts served as the Metis agents platform's own site, comma separated (default: `metis.fun,www.metis.fun`)                                       |
+| `HUB_DEPLOYER_PRIVATE_KEY` | Key for `scripts/deploy-agent-hub.ts` only (falls back to `DEPLOYER_PRIVATE_KEY`). The app never reads it                                        |
 
 Optional limit overrides, with defaults in `lib/rate-limit.ts`:
 `MAINNET_DEPLOY_DAILY_LIMIT`, `MAINNET_DEPLOY_DAILY_LIMIT_PER_CALLER`,
 `TESTNET_DEPLOY_HOURLY_LIMIT_PER_CALLER`, `RATE_LIMIT_CHAT_ANON`, `RATE_LIMIT_CHAT_USER`,
 `RATE_LIMIT_SKILL`, `RATE_LIMIT_SKILL_CHAT`, `RATE_LIMIT_SKILL_READ`, `RATE_LIMIT_COMPILE`,
-`RATE_LIMIT_FINALIZE`.
+`RATE_LIMIT_FINALIZE`, `RATE_LIMIT_AGENT_DRAFT`, `RATE_LIMIT_AGENT_CLAIM`,
+`RATE_LIMIT_PLATFORM_READ`.
 
 `.env.example` lists every variable.
 
@@ -168,6 +204,11 @@ Optional limit overrides, with defaults in `lib/rate-limit.ts`:
 The app is built for Vercel. `vercel.json` schedules `/api/cron` (contract verification) every
 minute and allows API routes up to 300s, which a deployment turn can need. Set the environment
 variables above in the Vercel project.
+
+To serve the Metis agents platform on its own domain, add that domain (`metis.fun` and
+`www.metis.fun`) to the same Vercel project and allow it in the WalletConnect (Reown) project.
+No second deployment is needed. Locally, `http://metis.localhost:3000` shows the platform's
+own site.
 
 ## Development
 
@@ -202,13 +243,18 @@ other agents ───────────► /api/skill ─┼─► agent 
                                       │        pin sources (Pinata/IPFS) ┤
                                       └─► Redis: chats, agents, deployments, rate limits
 Vercel cron ─► /api/cron ─► verify queued contracts on Blockscout / Etherscan
+
+wallet (browser) ─► W3GPT Agent Hub on Metis ─► agents, launches, ratings, fees
+metis.fun, /metis, /api/metis/stats ◄─ read from the hub (names and chat links from Redis)
 ```
 
-- `app/`: pages (`/`, `/chat/[id]`, `/share/[id]`, `/contracts`) and API routes
+- `app/`: pages (`/`, `/chat/[id]`, `/share/[id]`, `/contracts`, `/metis/*`) and API routes
 - `components/`: chat UI, sidebar, wallet and deploy components, `ui/` primitives
 - `lib/`: agents and chains (`constants.ts`), AI tools (`tools.ts`), persistence
   (`data/`), Solidity compile, deploy and verify (`solidity/`), rate limits
-- `test/`: unit tests
+- `contracts/`: the W3GPT Agent Hub contract, its pinned build and committed artifacts
+- `scripts/`: build and deploy scripts for the hub
+- `test/`: unit tests, and flow tests that run the hub on an in-memory Metis-like chain
 
 [`AGENTS.md`](AGENTS.md) is the detailed guide to the codebase: architecture decisions, invariants
 and conventions. Read it before making changes, whether you're a person or a coding agent.

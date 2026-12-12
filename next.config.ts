@@ -47,6 +47,14 @@ const config: NextConfig = {
         source: "/api/v2/stats",
       },
       {
+        destination: "/api/metis/stats",
+        source: "/api/v2/metis/stats",
+      },
+      {
+        destination: "/api/agents/:id/registration",
+        source: "/api/v2/agents/:id/registration",
+      },
+      {
         destination: "/api/api-docs",
         source: "/api-docs",
       },

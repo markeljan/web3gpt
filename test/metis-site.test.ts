@@ -86,6 +86,15 @@ describe("the proxy on metis.fun", () => {
   })
 })
 
+test("the public read endpoints are also served under the versioned API path", async () => {
+  const rewrites = await nextConfig.rewrites?.()
+  expect(rewrites).toContainEqual({ destination: "/api/metis/stats", source: "/api/v2/metis/stats" })
+  expect(rewrites).toContainEqual({
+    destination: "/api/agents/:id/registration",
+    source: "/api/v2/agents/:id/registration",
+  })
+})
+
 describe("platform pages and 404s", () => {
   test.each(["/metis", "/metis/agents", "/metis/agents/12", "/metis/create", "/metis/launches"])(
     "%s is a page",

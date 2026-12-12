@@ -8,7 +8,9 @@ product is and how to run it.
 
 Web3GPT is a single Next.js 16 (App Router) app. AI agents write, compile, deploy and verify
 Solidity contracts. People use it in the browser at w3gpt.ai, and other agents use it through
-the public skill API (`/api/skill`).
+the public skill API (`/api/skill`). The same app serves the Metis agents platform at metis.fun
+(and at `/metis` on w3gpt.ai), which reads the project's own contract on Metis, the W3GPT Agent
+Hub (`contracts/`).
 
 | Concern                   | Choice                                                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -32,6 +34,9 @@ bun run test         # = bun test --isolate (see Testing)
 bun run lint         # must report 0 errors and 0 warnings
 bun run format       # ultracite fix
 bun run build        # no environment variables required
+
+bun scripts/build-agent-hub.ts            # rebuild the hub's artifacts and ABI after changing the contract
+bun scripts/deploy-agent-hub.ts --chain 59902   # dry run; --send deploys, --verify verifies
 ```
 
 CI (`.github/workflows/ci.yml`) runs `bun install --frozen-lockfile`, typecheck, test, lint and
@@ -46,14 +51,21 @@ Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before eac
   - `chat/[id]`: a signed-in user's saved chat (owner only)
   - `share/[id]`: a published chat (public, read-only)
   - `contracts/`: public dashboard of recorded deployments
+  - `metis/`: the Metis agents platform (overview, `agents`, `agents/[id]`, `launches`, `create`).
+    On metis.fun these are the whole site
   - `api/chat`: streaming chat for the browser (AI SDK UI message stream)
   - `api/skill`: public JSON chat API for other agents (`GET`/`POST`, `chatId` is the secret)
   - `api/wallet-deploy/{prepare,finalize}`: compile for, then record, a user-signed deployment
   - `api/cron`: Vercel cron that drives the verification queue
+  - `api/metis/agents/{draft,claim}`: reserve an agent, then publish it once its on-chain
+    registration is read back
+  - `api/metis/stats`: the hub's numbers as public JSON
+  - `api/agents/[id]/registration`: an agent's ERC-8004 registration file (its on-chain `agentURI`)
   - `api/stats`, `api/og`, `api/api-docs`, `api/farcaster`, `api/auth/[...all]`
 - `components/`
   - `chat/`: chat shell, message rendering (text, reasoning, tool parts), composer
   - `header/`, `sidebar/`: app chrome
+  - `metis/`: the platform's own chrome and components (not used by the chat app)
   - `providers/web3-provider.tsx`: wagmi, RainbowKit, React Query
   - `ui/`: shared primitives; change only when the primitive itself must change
 - `lib/`
@@ -70,12 +82,22 @@ Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before eac
     verification queue
   - `rate-limit.ts`, `deploy-limits.ts`: abuse limits
   - `chat-ownership.ts`: ownership rules for stored chats
+  - `agent-hub/`: everything about the W3GPT Agent Hub. `config.ts` (addresses), `abi.ts`
+    (generated), `client.ts` (is the hub deployed?), `reads.ts` and `platform.ts` (what the pages
+    show), `launch-verification.ts` and `registration-verification.ts` (reading wallet
+    transactions back from the chain), `wallet-launch.ts` (the transactions the browser sends)
+  - `data/onchain-agents.ts`: links between agents in Redis and their on-chain identities, drafts
+  - `site.ts`: which site a host is (Web3GPT or metis.fun) and how platform paths map
   - `auth.ts` (server), `auth-client.ts` (browser)
 - `public/skill.md`, `public/openapi.json`: public API docs (keep both in sync with `api/skill`).
   `proxy.ts` serves `skill.md` for `/` when a client sends `Accept: text/markdown`, and a markdown 404 (still status 404, via `app/api/not-found`) for paths with no page. New top-level pages must be added to `KNOWN_SEGMENTS` in `lib/not-found-markdown.ts` (a test enforces it).
   `public/llms.txt` is the entry point that links to them; update it when chains, limits or
   endpoints change.
-- `test/`: unit tests
+- `contracts/`: `W3GPTAgentHub.sol`, its pinned build (`build.ts`), the deterministic deployment
+  (`deployment.ts`) and committed artifacts. [`contracts/README.md`](contracts/README.md) explains it
+- `scripts/`: `build-agent-hub.ts`, `deploy-agent-hub.ts`
+- `test/`: unit tests. `test/helpers/` holds an in-memory Metis-like EVM and chain
+  (`metis-evm.ts`, `metis-chain.ts`) and a Redis stand-in (`fake-redis.ts`)
 
 ## Invariants
 
@@ -105,8 +127,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   `deployContract` tool is metered per caller (`user:<id>` or `ip:<addr>`) in
   `lib/deploy-limits.ts`. Mainnet is any chain viem doesn't flag `testnet`. It has a per-caller
   and a shared daily budget, and fails closed if Redis is unreachable.
-- `/api/chat`, `/api/skill` and `/api/wallet-deploy/*` are rate limited (`lib/rate-limit.ts`,
-  fixed windows in Redis). Meter any new public route or server-wallet tool the same way.
+- `/api/chat`, `/api/skill`, `/api/wallet-deploy/*`, `/api/metis/*` and
+  `/api/agents/*/registration` are rate limited (`lib/rate-limit.ts`, fixed windows in Redis).
+  Meter any new public route or server-wallet tool the same way.
 - The model sees only the last 40 messages (`toModelWindow`), and never a client-supplied
   `system` message: those are dropped, because history comes from the client and AI SDK 7 rejects
   system messages in `messages`. The system prompt is built on the server from the agent.
@@ -126,7 +149,8 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   derives address, deployer and constructor args from the chain. A Redis lock prevents
   double-recording.
 - Polygon mainnet is available to agents only. Wallet-visible chains (`SUPPORTED_CHAINS`) are
-  kept separate from agent chains (`AGENT_DEPLOY_CHAINS`).
+  kept separate from agent chains (`AGENT_DEPLOY_CHAINS`). Metis Andromeda is in both: it is the
+  one mainnet wallets can deploy to, because wallet launches there are the point of the hub.
 - Retired chains (e.g. Celo Alfajores, 44787) go in `RETIRED_CHAINS`: `getChainById` no longer
   returns them, so nothing can deploy there, but `getDisplayChainById` still names them for past
   records on `/contracts` and `/api/stats`. Don't link to an explorer that now redirects to
@@ -145,12 +169,68 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   the newest satisfying release is downloaded from binaries.soliditylang.org, checked against its
   published sha256 (refused without one), and cached per version. Versions before 0.4.11 are
   refused.
-- Compiles are pinned to `evmVersion: "cancun"`. Newer solc defaults to osaka, which not every
-  deploy chain supports.
+- The EVM target is chosen per chain (`getChainEvmTarget`): `shanghai` for Metis Andromeda and
+  Metis Sepolia (`PRE_CANCUN_CHAIN_IDS`), `cancun` for everything else. It is never left to
+  the compiler's default, because newer solc defaults to osaka, which not every deploy chain
+  supports. Metis runs Berlin rules plus `PUSH0`: a contract compiled for cancun fails there,
+  at deployment or on its first string read (`MCOPY`). Pass `chainId` to
+  `compileContractSource` from any new compile path; a compile without one gets cancun.
+- For pre-Cancun chains, `@openzeppelin/contracts` and `-upgradeable` imports without a version
+  are pinned to 5.4.0 (`PRE_CANCUN_PACKAGE_PINS`), the last release that compiles for shanghai.
+  An import with an explicit version is left alone.
 - The full compiler version is stored on each verification record as `compilerVersion`, and
   verification uses it. Records from before that field existed are verified with
   `LEGACY_COMPILER_VERSION` (0.8.29, what they were built with). That constant must never change
   when the bundled compiler is upgraded.
+
+### W3GPT Agent Hub and the Metis platform
+
+- The hub's address is derived from its creation bytecode (CREATE2 through the deterministic
+  deployment proxy). The source text, the source file name and the compiler settings all feed
+  the bytecode, so changing any of them is a new contract at a new address. After any change run
+  `bun scripts/build-agent-hub.ts` and update `lib/agent-hub/config.ts`; never edit
+  `contracts/artifacts/` or `lib/agent-hub/abi.ts` by hand. `test/agent-hub-deployment.test.ts`
+  enforces all of this. A hub that is already deployed cannot be changed: a new version is a new
+  address, and the old one keeps its history.
+- Whether the hub exists is asked of the chain (`getAgentHubStatus`), never configured or
+  assumed. Until the answer is `live`, wallet deployments are plain deployments and the
+  platform shows an empty state. "Not deployed" and "chain unreachable" are different answers;
+  only the first may be shown as "not deployed yet".
+- Server-wallet deployments (the `deployContract` tool, the skill API) never go through the
+  hub. The hub records what users' own wallets do; routing our deployer through it would
+  inflate its numbers and is exactly what Metis Rise excludes.
+- `launch` (the hub's factory) is used only when the compiled constructor provably never reads
+  `msg.sender` or `tx.origin` (`constructorReadsCaller`, conservative: unknown means it does).
+  Inside a factory the caller is the hub, so an `Ownable` contract launched that way would be
+  owned by the hub forever. Everything else is deployed directly and recorded with
+  `recordLaunch`.
+- `/api/wallet-deploy/finalize` treats a transaction as a hub launch only when its `to` is the
+  hub address from configuration, and records only what `verifyHubLaunch` reads from the chain:
+  the `launch` calldata must start with the bytecode the server compiled, and the hub itself
+  must have logged the launch for the sending wallet at the CREATE2 address.
+- An agent becomes public only after its registration was read back from the chain. The draft
+  (`/api/metis/agents/draft`) is bound to one wallet; the claim accepts only the hub's own
+  `AgentListed` event with exactly the drafted registration URL and that wallet as owner.
+  Registration URLs are not exclusive on-chain, so without the owner check anyone could
+  register someone's URL and take over the agent's page. An existing agent can only be drafted
+  by its creator's GitHub session.
+- `/api/agents/<id>/registration` is stored on-chain as the identity's `agentURI`. The path
+  must keep working for every agent ever registered.
+- An agent's instructions never leave the server through the platform: `AgentProfile`, the
+  registration file and `/api/metis/stats` carry name, description, picture and creator only.
+  Tests assert this.
+- What the platform shows comes from the hub's view functions (a snapshot cached for 20
+  seconds). Redis only maps an on-chain identity to the Web3GPT agent behind it. If Redis
+  fails, the on-chain numbers are still shown. Hiding an identity from the pages
+  (`SADD onchain-agents:hidden <chainId>:<id>`) is the only moderation; nothing can be removed
+  on-chain.
+- Agents created on the platform come from anyone with a wallet. Their fields go through
+  `parseNewAgentInput` (bounded, control characters stripped, https pictures only) before
+  they are stored, shown, or used as a system prompt.
+- The site is chosen from the request's `Host` (`lib/site.ts`). On metis.fun, `proxy.ts` serves
+  every page from `/metis/*` and the root layout drops the Web3GPT chrome. Chats always run on
+  w3gpt.ai. A new platform section must be added to `PLATFORM_SECTIONS` in
+  `lib/not-found-markdown.ts` (a test enforces it).
 
 ### Verification queue
 
@@ -215,6 +295,13 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 - Flows that need real services (Redis, OpenAI, RPC, explorers) also need a targeted manual
   check. The fastest end-to-end check is a skill-API conversation that deploys a small contract
   to Polygon Amoy.
+- Anything that touches the hub is tested against the real contract on an in-memory EVM set up
+  like Metis (`test/helpers/metis-evm.ts`: Berlin rules plus `PUSH0`). Contract behaviour goes in
+  `test/agent-hub-contract.test.ts`. Flows go through `MetisChain` (`test/helpers/metis-chain.ts`),
+  which answers the JSON-RPC methods viem uses, so routes, hub reads and the browser's
+  transaction code run unchanged (`test/metis-platform.test.ts`,
+  `test/metis-wallet-launch.test.ts`). Do not test hub logic on a newer EVM: it hides the
+  failures Metis has.
 
 ## Conventions
 
@@ -240,6 +327,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 - **Auth:** `lib/auth.ts`, `lib/auth-client.ts`, every `getSession()` caller.
 - **Chains / deploys:** `lib/constants.ts`, `lib/config.ts`, `lib/solidity/deploy.ts`,
   explorers (`lib/blockscout.ts`, `lib/etherscan.ts`), `lib/deployment-analytics.ts`.
+- **Hub / Metis platform:** `contracts/`, `lib/agent-hub/*`, `lib/data/onchain-agents.ts`,
+  `app/api/metis/*`, `app/api/wallet-deploy/*`, `lib/agent-hub/wallet-launch.ts` (browser side),
+  `app/metis/*`, `components/metis/*`, `lib/site.ts` and `proxy.ts`.
 - **Data model:** `lib/types.ts` and `lib/data/kv.ts` before any route or UI.
 - **Dependencies:** wagmi stays on 2.x until RainbowKit ships wagmi 3 support (RainbowKit 2.2.x
   peers on `wagmi ^2.9.0`); check its peer range before upgrading wagmi.
