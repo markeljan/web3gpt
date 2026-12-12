@@ -1,4 +1,4 @@
-import { BookText, Code, MessagesSquare } from "lucide-react"
+import { BookText, Code, MessagesSquare, Rocket } from "lucide-react"
 
 type NavigationItem = {
   name: string
@@ -18,6 +18,11 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     href: "/contracts",
     icon: Code,
     name: "Contracts",
+  },
+  {
+    href: "/metis",
+    icon: Rocket,
+    name: "Metis agents",
   },
   {
     external: true,

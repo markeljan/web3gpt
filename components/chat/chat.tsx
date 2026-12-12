@@ -5,6 +5,7 @@ import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport, generateId } from "ai"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useGlobalStore } from "@/app/state/global-store"
 import { AgentCard } from "@/components/agent-card"
 import { ChatList } from "@/components/chat/chat-list"
 import { ChatPanel } from "@/components/chat/chat-panel"
@@ -44,6 +45,13 @@ export const Chat = ({ initialChatId, initialMessages = [], agent, className, us
   const [seedMessages, setSeedMessages] = useState<UIMessage[]>(initialMessages)
   const router = useRouter()
   const pathname = usePathname()
+  const setActiveAgentId = useGlobalStore((state) => state.setActiveAgentId)
+
+  // Wallet deployments made from this chat are attributed to its agent.
+  useEffect(() => {
+    setActiveAgentId(agent.id)
+    return () => setActiveAgentId(undefined)
+  }, [agent.id, setActiveAgentId])
 
   const { contentRef, follow, isAtBottom, scrollRef, scrollToBottom } = useStickToBottom()
   const scrollContext = useMemo(() => ({ isAtBottom, scrollToBottom }), [isAtBottom, scrollToBottom])

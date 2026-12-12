@@ -63,7 +63,59 @@
   --ring: hsl(142.4 71.8% 29.2%);
 }
 
+/*
+ * The Metis agents platform (metis.fun, and /metis on Web3GPT) has its own
+ * palette, taken from the metis.fun teaser: navy ink and Metis blue on cool
+ * paper, with amber kept for live status and ratings. The tokens only exist
+ * inside .metis-platform, so nothing else in the app can pick them up.
+ */
+.metis-platform {
+  --mf-paper: #f2f7fa;
+  --mf-surface: #ffffff;
+  --mf-ink: #12304f;
+  --mf-muted: #557086;
+  --mf-line: #cfe0ea;
+  --mf-blue: #0099cc;
+  --mf-deep: #1a3a5f;
+  --mf-on-deep: #ffffff;
+  --mf-link: #00719a;
+  --mf-signal: #b87400;
+  --mf-signal-fill: #f5a700;
+}
+
+.dark .metis-platform {
+  --mf-paper: #0c1e31;
+  --mf-surface: #12283f;
+  --mf-ink: #e4eff7;
+  --mf-muted: #8fa9bd;
+  --mf-line: #24415c;
+  --mf-blue: #2db7e6;
+  --mf-deep: #bfe6f7;
+  --mf-on-deep: #0c1e31;
+  --mf-link: #6fd2f3;
+  --mf-signal: #ffc233;
+  --mf-signal-fill: #ffc233;
+}
+
 @theme inline {
+  --color-mf-paper: var(--mf-paper);
+  --color-mf-surface: var(--mf-surface);
+  --color-mf-ink: var(--mf-ink);
+  --color-mf-muted: var(--mf-muted);
+  --color-mf-line: var(--mf-line);
+  --color-mf-blue: var(--mf-blue);
+  --color-mf-deep: var(--mf-deep);
+  --color-mf-on-deep: var(--mf-on-deep);
+  --color-mf-link: var(--mf-link);
+  --color-mf-signal: var(--mf-signal);
+  --color-mf-signal-fill: var(--mf-signal-fill);
+  /*
+   * Inline, so the utility reads --font-bricolage where it is used: next/font
+   * sets it on the platform wrapper, not on <html>, and a theme variable
+   * computed at :root could not see it.
+   */
+  --font-display: var(--font-bricolage, var(--font-inter)), ui-sans-serif, system-ui, sans-serif;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

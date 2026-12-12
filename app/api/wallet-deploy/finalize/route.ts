@@ -1,7 +1,10 @@
 import { track } from "@vercel/analytics/server"
 import { NextResponse } from "next/server"
 import type { Hash } from "viem"
-import { createPublicClient, isHash } from "viem"
+import { createPublicClient, isAddressEqual, isHash } from "viem"
+import { getAgentHub } from "@/lib/agent-hub/config"
+import type { VerifiedHubLaunch } from "@/lib/agent-hub/launch-verification"
+import { verifyHubLaunch } from "@/lib/agent-hub/launch-verification"
 import { getSession } from "@/lib/auth"
 import { getChainById } from "@/lib/config"
 import { ipfsUploadDir } from "@/lib/data/ipfs"
@@ -57,12 +60,24 @@ export async function POST(request: Request) {
       publicClient.getTransaction({ hash: deployHash as Hash }),
     ])
 
-    let verified: ReturnType<typeof verifyWalletDeployment>
+    // A transaction sent to the chain's W3GPT Agent Hub is a launch through the
+    // hub (the hub created the contract); anything else must be an ordinary
+    // contract creation. The hub address comes from configuration, never from
+    // the request.
+    const hub = getAgentHub(chainId)
+    const evidence = { from: transaction.from, input: transaction.input, to: transaction.to }
+    let verified: VerifiedWalletDeployment | VerifiedHubLaunch
     try {
-      verified = verifyWalletDeployment(
-        { receipt, transaction: { from: transaction.from, input: transaction.input, to: transaction.to } },
-        { artifactBytecode: artifact.bytecode, claimedContractAddress }
-      )
+      verified =
+        hub && transaction.to && isAddressEqual(transaction.to, hub.address)
+          ? verifyHubLaunch(
+              { receipt, transaction: evidence },
+              { artifactBytecode: artifact.bytecode, claimedContractAddress, hubAddress: hub.address }
+            )
+          : verifyWalletDeployment(
+              { receipt, transaction: evidence },
+              { artifactBytecode: artifact.bytecode, claimedContractAddress }
+            )
     } catch (error) {
       if (error instanceof WalletDeploymentMismatchError) {
         return NextResponse.json({ error: error.message }, { status: 400 })
@@ -106,7 +121,7 @@ async function recordDeployment({
   artifactId: string
   chainId: number
   deployHash: Hash
-  verified: VerifiedWalletDeployment
+  verified: VerifiedWalletDeployment | VerifiedHubLaunch
   viemChain: ChainWithIcon
 }) {
   const cid = await ipfsUploadDir(artifact.sources, artifact.abi, artifact.bytecode, artifact.standardJsonInput)
@@ -169,7 +184,12 @@ async function recordDeployment({
   ).catch(() => undefined)
 
   return NextResponse.json({
+    // What the chain reported, so the client never has to trust its own reading.
+    contractAddress,
+    deployerAddress,
     explorerUrl,
+    // Set when the W3GPT Agent Hub created the contract: the launch it recorded.
+    hubLaunch: "launchId" in verified ? { agentId: verified.agentId, launchId: verified.launchId } : null,
     ipfsUrl,
     verifyContractConfig,
   })

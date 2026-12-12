@@ -46,6 +46,7 @@ export const deployContract = async ({
   }
 
   const { abi, bytecode, compilerVersion, standardJsonInput, sources } = await compileContract({
+    chainId: viemChain.id,
     contractName,
     signal: signalUntil(sendBy),
     sourceCode,
