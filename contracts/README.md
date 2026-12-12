@@ -93,12 +93,11 @@ bun scripts/deploy-agent-hub.ts --chain 1088 --verify
 ```
 
 - The key comes from `HUB_DEPLOYER_PRIVATE_KEY`, or `DEPLOYER_PRIVATE_KEY` when that is unset.
-  Any funded wallet works, and the address is the same whoever sends. For Metis Rise, send it
-  from the deployer wallet named in the application.
+  Any funded wallet works, and the address is the same whoever sends.
 - `--rpc <url>` uses another RPC. `BLOCKSCOUT_API_KEY` is passed to the explorer when set.
 - After `--send` the script submits the standard JSON input to the explorer and prints what to
-  enter by hand if the explorer does not accept it. Metis Rise requires the contract to be
-  verified on the Andromeda explorer.
+  enter by hand if the explorer does not accept it. Do not skip verification: Metis Rise only
+  counts contracts that are verified on the Andromeda explorer.
 - The app notices the hub within about half a minute. Check `/api/metis/stats`: `hub.status`
   becomes `live`.
 
