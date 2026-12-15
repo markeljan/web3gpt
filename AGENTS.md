@@ -93,8 +93,8 @@ Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before eac
     (generated), `client.ts` (is the hub deployed?), `reads.ts` and `platform.ts` (the hub's
     numbers and the agent profiles the APIs return), `launch-verification.ts` and
     `registration-verification.ts` (reading wallet transactions back from the chain),
-    `wallet-launch.ts` (the transactions the browser sends), `platform-site.ts` (links to
-    metis.fun)
+    `wallet-launch.ts` (the transactions the browser sends), `gas.ts` (the gas limit they are
+    sent with), `platform-site.ts` (links to metis.fun)
   - `data/onchain-agents.ts`: links between agents in Redis and their on-chain identities, drafts
   - `auth.ts` (server), `auth-client.ts` (browser)
 - `public/skill.md`, `public/openapi.json`: public API docs (keep both in sync with `api/skill`).
@@ -218,6 +218,16 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   Inside a factory the caller is the hub, so an `Ownable` contract launched that way would be
   owned by the hub forever. Everything else is deployed directly and recorded with
   `recordLaunch`.
+- Every transaction a wallet is asked to send to the hub carries a gas limit set by this app,
+  never one left to the wallet: the chain's own estimate, asked through the app's connection to
+  the chain and not the wallet's, plus headroom (`lib/agent-hub/gas.ts`; `gasLimit` in
+  `useHubWrite`, `estimator` in `wallet-launch.ts`). The first registration on Metis Andromeda
+  was sent with the 38,597 gas the wallet chose, where the chain's estimate was 318,375, and ran
+  out of gas inside the Identity Registry. The estimate is the least gas the call succeeds with,
+  which is more than the gas it uses, because every call into another contract keeps 1/64th
+  back: never derive a limit from gas used. An estimate that reverts stops the transaction
+  before the wallet sees it. An ordinary deployment gets a limit the same way when the chain
+  gives one, and is left to the wallet when it does not, as it always was.
 - `/api/wallet-deploy/finalize` treats a transaction as a hub launch only when its `to` is the
   hub address from configuration, and records only what `verifyHubLaunch` reads from the chain:
   the `launch` calldata must start with the bytecode the server compiled, and the hub itself
@@ -329,6 +339,11 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   transaction code run unchanged (`test/metis-platform.test.ts`,
   `test/metis-wallet-launch.test.ts`). Do not test hub logic on a newer EVM: it hides the
   failures Metis has.
+- `MetisChain` handles gas the way a node and a wallet do: `eth_estimateGas` is the least gas
+  the transaction succeeds with, a transaction's limit pays its intrinsic cost first, and the
+  wallet behind `eth_sendTransaction` keeps the limit a request carries. Set `walletGasLimit` to
+  make that wallet choose badly for a request that carries none (`test/agent-hub-gas.test.ts`
+  does, with the number a real wallet chose).
 
 ## Conventions
 

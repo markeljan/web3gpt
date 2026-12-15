@@ -2,8 +2,9 @@
 
 import { useCallback, useState } from "react"
 import { toast } from "sonner"
-import type { Hash, TransactionReceipt } from "viem"
+import type { EstimateContractGasParameters, Hash, TransactionReceipt } from "viem"
 import { useAccount, usePublicClient, useSwitchChain } from "wagmi"
+import { contractGasLimit } from "@/lib/agent-hub/gas"
 
 const firstLine = (error: unknown) =>
   error instanceof Error ? error.message.split("\n")[0] : "The transaction could not be sent"
@@ -12,7 +13,9 @@ const firstLine = (error: unknown) =>
  * Runs one transaction against the W3GPT Agent Hub from the connected wallet:
  * moves the wallet to the right chain, sends, waits for the receipt and reports
  * each step. Resolves to the receipt, or to null when anything stopped it (the
- * reason has been shown).
+ * reason has been shown). `gasLimit` is the limit to send a call with, asked of
+ * the chain through this app's own connection: a wallet left to choose it can
+ * get it badly wrong (see lib/agent-hub/gas.ts).
  */
 export function useHubWrite(chainId: number) {
   const { address, chainId: walletChainId } = useAccount()
@@ -50,5 +53,15 @@ export function useHubWrite(chainId: number) {
     [address, chainId, publicClient, switchChainAsync, walletChainId]
   )
 
-  return { address, isPending, run }
+  const gasLimit = useCallback(
+    (call: EstimateContractGasParameters) => {
+      if (!(address && publicClient)) {
+        throw new Error("Connect a wallet first")
+      }
+      return contractGasLimit(publicClient, { ...call, account: address })
+    },
+    [address, publicClient]
+  )
+
+  return { address, gasLimit, isPending, run }
 }
