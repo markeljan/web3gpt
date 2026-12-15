@@ -5,15 +5,21 @@ factory. It exists so that what people do with Web3GPT agents on Metis happens o
 that is ours, from wallets that are theirs. That is what Metis Rise counts, and it gives each
 agent a public track record.
 
-| Chain           | Chain ID | Hub address                                  | Status                                   |
-| --------------- | -------- | -------------------------------------------- | ---------------------------------------- |
-| Metis Andromeda | 1088     | `0x804D69cceE5739A6F59C54F6c68F462721862eB2` | Not deployed yet (see [Deploy](#deploy)) |
-| Metis Sepolia   | 59902    | `0x0D6d7137ae9711932947559eFb5ba7dFFC9a2d99` | Not deployed yet                         |
+| Chain           | Chain ID | Hub address                                  | Status                                                                                                                                                       |
+| --------------- | -------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Metis Andromeda | 1088     | `0x804D69cceE5739A6F59C54F6c68F462721862eB2` | Live since 15 December 2026 ([transaction](https://andromeda-explorer.metis.io/tx/0x8a434ccd7389669c25dfbf62ae1ca823655a89b5b507c269f3f9454ebffe06d2))       |
+| Metis Sepolia   | 59902    | `0x0D6d7137ae9711932947559eFb5ba7dFFC9a2d99` | Live since 15 December 2026 ([transaction](https://sepolia-explorer.metisdevops.link/tx/0x8c6faba3df20dc8ec5d05c6e67dfc567bb1baa3ddbf00b4a2ad5c36b44171b79)) |
 
-The addresses are known before deployment because the hub is created through the deterministic
+This is version 1.0.0. The source is verified: on
+[Sourcify](https://repo.sourcify.dev/1088/0x804D69cceE5739A6F59C54F6c68F462721862eB2) for Metis
+Andromeda (an exact match of the creation and the runtime bytecode) and on the
+[explorer](https://sepolia-explorer.metisdevops.link/address/0x0D6d7137ae9711932947559eFb5ba7dFFC9a2d99?tab=contract)
+for Metis Sepolia. [Deploy](#deploy) describes how it got there and how to verify it again.
+
+The addresses were known before deployment because the hub is created through the deterministic
 deployment proxy (`0x4e59b44847b379578588920cA78FbF26c0B4956C`) with a fixed salt. The app asks the
-chain whether there is code at the address (`lib/agent-hub/client.ts`) and behaves as it did
-before the hub until there is. Nothing has to be configured or redeployed afterwards.
+chain whether there is code at the address (`lib/agent-hub/client.ts`); on a chain without the
+hub it behaves as it did before the hub existed. Nothing has to be configured or redeployed.
 
 ## What it does
 
@@ -98,6 +104,20 @@ bun scripts/deploy-agent-hub.ts --chain 1088 --verify
 - After `--send` the script submits the standard JSON input to the explorer and prints what to
   enter by hand if the explorer does not accept it. Do not skip verification: Metis Rise only
   counts contracts that are verified on the Andromeda explorer.
+- An explorer cannot verify a contract it has not indexed yet, and the hub is created by an
+  internal call of the proxy, which explorers index later than the transaction itself. Right
+  after the deployment the answer was "Unable to verify" on both Metis explorers; on Metis
+  Sepolia `--verify` passed a few minutes later. `--verify` sends no transaction and needs no
+  key, so it can be repeated from anywhere.
+- [Sourcify](https://sourcify.dev) verifies against the chain itself, so it does not wait for an
+  explorer. `POST /server/v2/verify/<chainId>/<address>` takes a JSON body with `stdJsonInput`
+  (the content of `contracts/artifacts/W3GPTAgentHub.standard-input.json`), `compilerVersion`
+  and `contractIdentifier` (`W3GPTAgentHub.sol:W3GPTAgentHub`). It also passes the result on to
+  the chain's Blockscout explorer.
+- A public RPC can answer from a node that is a block behind the one that returned the receipt.
+  The script therefore waits for the hub's code to show up before it reports success. If it
+  still reports that the code is missing, do not send again: the address can only be created
+  once, and `--verify` tells you whether it is there.
 - Any wallet can also deploy it from [metis.fun](https://metis.fun), which offers a button for
   it while the hub is not on a chain yet. It sends the same transaction, so the address and the
   bytecode are the same; run `--verify` afterwards.

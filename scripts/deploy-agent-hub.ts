@@ -26,6 +26,8 @@ import { getDeploymentTransport } from "@/lib/solidity/deployment-transport"
 
 const VERIFY_POLL_ATTEMPTS = 10
 const VERIFY_POLL_INTERVAL_MS = 5000
+const CODE_POLL_ATTEMPTS = 15
+const CODE_POLL_INTERVAL_MS = 2000
 const MIT_LICENSE_TYPE = "3"
 
 const { values } = parseArgs({
@@ -86,6 +88,23 @@ const hasCode = async (address: Hex) => {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/**
+ * Waits for the RPC to show code at an address. A public RPC is several nodes
+ * behind a load balancer, and the node that answers a read can be a block
+ * behind the one that returned the receipt: on Metis Andromeda the first read
+ * after the receipt came back empty although the hub had just been created.
+ */
+const waitForCode = async (address: Hex) => {
+  for (let attempt = 0; attempt < CODE_POLL_ATTEMPTS; attempt += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: polling, one request at a time
+    if (await hasCode(address)) {
+      return true
+    }
+    await sleep(CODE_POLL_INTERVAL_MS)
+  }
+  return false
+}
+
 const explorerApi = async (
   params: Record<string, string>
 ): Promise<{ message?: string; result: string; status: string }> => {
@@ -130,6 +149,12 @@ const verify = async () => {
     const status = await explorerApi({ action: "checkverifystatus", guid: submitted.result, module: "contract" })
     console.log(`  ${status.result}`)
     if (!status.result.toLowerCase().includes("pending")) {
+      if (!status.result.toLowerCase().includes("pass")) {
+        // Seen on both Metis explorers right after the deployment.
+        console.log(
+          "  An explorer cannot verify a contract it has not indexed yet. If the hub was deployed a moment ago, run this again with --verify in a few minutes."
+        )
+      }
       return
     }
   }
@@ -211,8 +236,13 @@ const main = async () => {
     const hash = await walletClient.sendTransaction({ data, gas: (gas * 12n) / 10n, to: CREATE2_DEPLOYER })
     console.log(`\n  transaction:     ${hash}`)
     const receipt = await publicClient.waitForTransactionReceipt({ hash })
-    if (receipt.status !== "success" || !(await hasCode(hubAddress))) {
-      throw new Refusal("The transaction did not create the hub.")
+    if (receipt.status !== "success") {
+      throw new Refusal("The transaction reverted: the hub was not created.")
+    }
+    if (!(await waitForCode(hubAddress))) {
+      throw new Refusal(
+        `The transaction succeeded, but the RPC shows no code at ${hubAddress} yet. Do not send it again: run this with --verify (and without --send) in a minute, which checks the address and verifies it.`
+      )
     }
     console.log("  deployed.")
   }
