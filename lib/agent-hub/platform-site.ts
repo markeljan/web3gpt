@@ -1,10 +1,10 @@
 import { AGENT_PLATFORM_CHAIN_ID } from "@/lib/agent-hub/config"
 import { platformHref } from "@/lib/agent-hub/format"
 
-// The agents platform's own site, metis.fun, is a separate app
-// (github.com/markeljan/metis-fun). It shows what the W3GPT Agent Hub records
-// and reads agent profiles from this app's API (app/api/metis). Web3GPT only
-// links to it: nothing here renders the platform's pages.
+// The agents platform's own site, metis.fun, is a separate app in its own
+// repository (metis-fun). It shows what the W3GPT Agent Hub records and reads
+// agent profiles from this app's API (app/api/metis). Web3GPT only links to
+// it: nothing here renders the platform's pages.
 
 const TRAILING_SLASHES_REGEX = /\/+$/u
 

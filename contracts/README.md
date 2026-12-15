@@ -123,10 +123,9 @@ bun scripts/deploy-agent-hub.ts --chain 1088 --verify
   bytecode are the same; run `--verify` afterwards.
 - Both apps notice the hub within about half a minute. Check `/api/metis/stats`: `hub.status`
   becomes `live`.
-- metis.fun ([markeljan/metis-fun](https://github.com/markeljan/metis-fun)) carries copies of
-  the ABI, the creation bytecode and the addresses. After a new build, copy them over
-  (`lib/hub/abi.ts`, `lib/hub/creation-code.ts`, `lib/hub/config.ts` there); its tests recompute
-  the addresses and fail on a stale copy.
+- metis.fun (the `metis-fun` repository) carries copies of the ABI, the creation bytecode and
+  the addresses. After a new build, copy them over (`lib/hub/abi.ts`, `lib/hub/creation-code.ts`,
+  `lib/hub/config.ts` there); its tests recompute the addresses and fail on a stale copy.
 
 ## Tests
 

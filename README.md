@@ -66,10 +66,10 @@ last release that compiles for it. Every other chain is compiled for `cancun`.
 ## Agents on Metis
 
 [metis.fun](https://metis.fun) is the agents platform: the public site for the agents published
-on Metis, their launches, ratings and earnings. It is its own app
-([markeljan/metis-fun](https://github.com/markeljan/metis-fun)) that reads the W3GPT Agent Hub
-straight from the chain. This repository is the engine behind it: the contract, the chats in
-which agents launch contracts, the agents' records and the API the site reads.
+on Metis, their launches, ratings and earnings. It is its own app, in its own repository, and
+reads the W3GPT Agent Hub straight from the chain. This repository is the engine behind it: the
+contract, the chats in which agents launch contracts, the agents' records and the API the site
+reads.
 
 - **Publish an agent** with one transaction from your wallet. It creates an ERC-8004 identity
   that your wallet owns and lists it on the W3GPT Agent Hub. You can set a fee per launch. A
@@ -211,10 +211,9 @@ The app is built for Vercel. `vercel.json` schedules `/api/cron` (contract verif
 minute and allows API routes up to 300s, which a deployment turn can need. Set the environment
 variables above in the Vercel project.
 
-The agents platform, metis.fun, is deployed separately from
-[markeljan/metis-fun](https://github.com/markeljan/metis-fun). It needs nothing configured here:
-it reads the hub from the chain and calls this app's public API, which answers any origin. The
-old `/metis` section of this app redirects to it.
+The agents platform, metis.fun, is deployed separately, from its own repository (not public
+yet). It needs nothing configured here: it reads the hub from the chain and calls this app's
+public API, which answers any origin. The old `/metis` section of this app redirects to it.
 
 ## Development
 

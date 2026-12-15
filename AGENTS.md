@@ -11,12 +11,11 @@ Solidity contracts. People use it in the browser at w3gpt.ai, and other agents u
 the public skill API (`/api/skill`). On Metis, what users' own wallets launch with an agent is
 recorded on the project's own contract, the W3GPT Agent Hub (`contracts/`).
 
-The agents platform that shows the hub, metis.fun, is a separate app
-([markeljan/metis-fun](https://github.com/markeljan/metis-fun)). It reads the hub from the chain
-itself, sends wallet transactions to it, and uses this app for everything else: agent profiles
-and publishing (`/api/metis/*`), registration files, and the chats in which launches happen.
-This repository owns the contract, and metis-fun carries copies of its ABI, creation bytecode
-and addresses.
+The agents platform that shows the hub, metis.fun, is a separate app in its own repository
+(`metis-fun`, not public yet). It reads the hub from the chain itself, sends wallet transactions
+to it, and uses this app for everything else: agent profiles and publishing (`/api/metis/*`),
+registration files, and the chats in which launches happen. This repository owns the contract,
+and metis-fun carries copies of its ABI, creation bytecode and addresses.
 
 | Concern                   | Choice                                                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
