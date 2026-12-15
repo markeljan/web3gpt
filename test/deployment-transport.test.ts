@@ -1,13 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { polygon, polygonAmoy } from "viem/chains"
-import { POLYGON_AMOY_PUBLIC_RPC_URL, POLYGON_MAINNET_PUBLIC_RPC_URL } from "@/lib/constants"
+import { polygonAmoy } from "viem/chains"
+import { POLYGON_AMOY_PUBLIC_RPC_URL } from "@/lib/constants"
 import { getDeploymentRpcUrls } from "@/lib/solidity/deployment-transport"
 
 describe("Polygon deployment RPCs", () => {
-  test("uses the documented public Polygon mainnet RPC", () => {
-    expect(getDeploymentRpcUrls(polygon)).toContain(POLYGON_MAINNET_PUBLIC_RPC_URL)
-  })
-
   test("uses the documented public Polygon Amoy RPC", () => {
     expect(getDeploymentRpcUrls(polygonAmoy)).toContain(POLYGON_AMOY_PUBLIC_RPC_URL)
   })

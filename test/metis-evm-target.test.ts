@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test"
 import type { Abi, Hex } from "viem"
 import { getAddress } from "viem"
-import { metis, metisSepolia, polygon, polygonAmoy } from "viem/chains"
+import { metis, metisSepolia, polygonAmoy, sepolia } from "viem/chains"
 import type { SolcRelease } from "@/lib/solidity/compiler-version"
 import {
   explainEvmTargetError,
@@ -65,8 +65,8 @@ describe("EVM target per chain", () => {
   test("Metis chains get shanghai, everything else cancun", () => {
     expect(getChainEvmTarget(metis.id)).toBe("shanghai")
     expect(getChainEvmTarget(metisSepolia.id)).toBe("shanghai")
-    expect(getChainEvmTarget(polygon.id)).toBe("cancun")
     expect(getChainEvmTarget(polygonAmoy.id)).toBe("cancun")
+    expect(getChainEvmTarget(sepolia.id)).toBe("cancun")
     expect(getChainEvmTarget(undefined)).toBe("cancun")
   })
 
@@ -130,26 +130,26 @@ describe("compiling for a chain", () => {
   const compileFor = (chainId?: number) => compileContractSource({ chainId, contractName: "Notes", sourceCode: SOURCE })
 
   test("records the EVM version in the artifact and the verification input", async () => {
-    const [forMetis, forSepolia, forPolygon, unspecified] = await Promise.all([
+    const [forMetis, forSepolia, forAmoy, unspecified] = await Promise.all([
       compileFor(metis.id),
       compileFor(metisSepolia.id),
-      compileFor(polygon.id),
+      compileFor(polygonAmoy.id),
       compileFor(),
     ])
     expect(forMetis.evmVersion).toBe("shanghai")
     expect(forSepolia.evmVersion).toBe("shanghai")
-    expect(forPolygon.evmVersion).toBe("cancun")
+    expect(forAmoy.evmVersion).toBe("cancun")
     expect(unspecified.evmVersion).toBe("cancun")
     expect(JSON.parse(forMetis.standardJsonInput).settings.evmVersion).toBe("shanghai")
-    expect(JSON.parse(forPolygon.standardJsonInput).settings.evmVersion).toBe("cancun")
+    expect(JSON.parse(forAmoy.standardJsonInput).settings.evmVersion).toBe("cancun")
     expect(forMetis.bytecode).toBe(forSepolia.bytecode)
-    expect(forMetis.bytecode).not.toBe(forPolygon.bytecode)
+    expect(forMetis.bytecode).not.toBe(forAmoy.bytecode)
     expect(forMetis.constructorReadsCaller).toBeFalse()
   })
 
   test("the Metis build runs on a Metis-like EVM; the cancun build breaks at MCOPY", async () => {
-    const [forMetis, forPolygon] = await Promise.all([compileFor(metis.id), compileFor(polygon.id)])
-    expect(usesOpcode(forPolygon.bytecode, MCOPY)).toBeTrue()
+    const [forMetis, forAmoy] = await Promise.all([compileFor(metis.id), compileFor(polygonAmoy.id)])
+    expect(usesOpcode(forAmoy.bytecode, MCOPY)).toBeTrue()
     expect(usesOpcode(forMetis.bytecode, MCOPY)).toBeFalse()
 
     const evm = await MetisEvm.create()
@@ -160,6 +160,6 @@ describe("compiling for a chain", () => {
     }
 
     expect(await deployAndRead(forMetis)).toBe("0x676d676d")
-    await expect(deployAndRead(forPolygon)).rejects.toThrow()
+    await expect(deployAndRead(forAmoy)).rejects.toThrow()
   })
 })

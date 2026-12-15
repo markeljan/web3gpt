@@ -28,9 +28,9 @@ export function HomeIntro() {
       <p>
         {DESCRIPTION} Describe a contract in plain English or paste Solidity source, and the agent compiles it with the
         right solc version, resolves OpenZeppelin and other npm or GitHub imports, deploys it, and verifies it on the
-        block explorer. Deploy from your own wallet, or let the agent deploy to Metis Andromeda, Polygon, Polygon Amoy,
-        Monad Testnet, Ethereum Sepolia, Base Sepolia, Arbitrum Sepolia, OP Sepolia, Mantle Sepolia, Metis Sepolia or
-        Celo Sepolia. On Metis Andromeda, launches from your wallet are recorded on-chain against the agent you used.
+        block explorer. Deploy from your own wallet, or let the agent deploy to Metis Andromeda, Polygon Amoy, Monad
+        Testnet, Ethereum Sepolia, Base Sepolia, Arbitrum Sepolia, OP Sepolia, Mantle Sepolia, Metis Sepolia or Celo
+        Sepolia. On Metis Andromeda, launches from your wallet are recorded on-chain against the agent you used.
         Sources, ABI and bytecode are pinned to IPFS.
       </p>
       <h2>How it works</h2>

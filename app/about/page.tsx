@@ -26,8 +26,8 @@ export default function AboutPage() {
             the contract&apos;s <code>pragma</code>.
           </li>
           <li>
-            You can deploy from your own wallet, or let the agent deploy for you on Metis Andromeda, Polygon, Polygon
-            Amoy and several testnets. Agent deployments are paid for by Web3GPT and are rate limited.
+            You can deploy from your own wallet, or let the agent deploy for you on Metis Andromeda, Polygon Amoy and
+            several other testnets. Agent deployments are paid for by Web3GPT and are rate limited.
           </li>
           <li>
             Each deployment is recorded only after the chain confirms it. Sources, ABI and bytecode are pinned to IPFS,

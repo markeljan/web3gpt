@@ -26,7 +26,7 @@ import { polygonAmoy } from "viem/chains"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { getChainById, getDisplayChainById } from "@/lib/config"
+import { getDisplayChainById } from "@/lib/config"
 import { AGENT_DEPLOY_CHAINS } from "@/lib/constants"
 import { deduplicateDeployments } from "@/lib/deployment-analytics"
 import type { DeploymentRecordBase } from "@/lib/types"
@@ -202,6 +202,13 @@ export function ContractsDashboard({
 
   const activeDescription = categoryButtons.find((cat) => cat.id === filters.activeCategory)?.description
 
+  // A shared link can select a chain that is no longer a deploy target (Polygon
+  // mainnet): it has no button below, but its past deployments are still listed.
+  const selectedChainName =
+    filters.selectedChain === null
+      ? null
+      : (getDisplayChainById(filters.selectedChain)?.name ?? `Chain ${filters.selectedChain}`)
+
   // Filter leaderboard deployments by chain
   const leaderboardDeployments = useMemo(() => {
     const deployments = deduplicatedAllDeployments.filter((deployment) => {
@@ -242,7 +249,7 @@ export function ContractsDashboard({
                   }
                   return `${filteredDeployments.length} deployments`
                 })()}
-                {filters.selectedChain ? ` on ${getChainById(filters.selectedChain)?.name}` : null}
+                {selectedChainName ? ` on ${selectedChainName}` : null}
               </span>
             </div>
           </div>
@@ -258,9 +265,7 @@ export function ContractsDashboard({
                 </div>
                 <div>
                   <p className="text-muted-foreground text-sm">Active Chain</p>
-                  <p className="text-2xl font-bold">
-                    {filters.selectedChain ? getChainById(filters.selectedChain)?.name : "All"}
-                  </p>
+                  <p className="text-2xl font-bold">{selectedChainName ?? "All"}</p>
                 </div>
               </div>
             </CardContent>

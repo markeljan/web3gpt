@@ -12,7 +12,13 @@ import {
 } from "@/lib/agent-hub/config"
 import { BLOCKSCOUT_URLS } from "@/lib/blockscout"
 import { getChainById, getChainDetails, getDisplayChainById } from "@/lib/config"
-import { AGENT_DEPLOY_CHAINS, METIS_ANDROMEDA_PUBLIC_RPC_URL, RPC_URLS, SUPPORTED_CHAINS } from "@/lib/constants"
+import {
+  AGENT_DEPLOY_CHAINS,
+  DEFAULT_AGENT,
+  METIS_ANDROMEDA_PUBLIC_RPC_URL,
+  RPC_URLS,
+  SUPPORTED_CHAINS,
+} from "@/lib/constants"
 import { parseDeploymentChainFilter } from "@/lib/deployment-analytics"
 import { getDeploymentRpcUrls } from "@/lib/solidity/deployment-transport"
 import { getExplorerUrl } from "@/lib/utils"
@@ -45,10 +51,15 @@ describe("Metis Andromeda chain support", () => {
     expect(isMainnetChain(metisSepolia.id)).toBeFalse()
   })
 
+  test("is the only mainnet, for agents and for wallets", () => {
+    for (const chains of [AGENT_DEPLOY_CHAINS, SUPPORTED_CHAINS]) {
+      expect(chains.filter((chain) => chain.testnet !== true).map(({ id }) => id)).toEqual([metis.id])
+    }
+    expect(getChainById(polygon.id)).toBeNull()
+  })
+
   test("a testnet stays the default wallet chain", () => {
     expect(SUPPORTED_CHAINS[0].testnet).toBeTrue()
-    // Polygon mainnet remains agent-only.
-    expect(SUPPORTED_CHAINS.some((chain) => chain.id === polygon.id)).toBeFalse()
   })
 
   test("links and verifies on the Andromeda Blockscout explorer", () => {
@@ -96,6 +107,16 @@ describe("agent prompt on Metis", () => {
       expect(prompt).toContain("pre-Cancun EVM")
       expect(prompt).toContain("5.4.0")
     }
+  })
+
+  test("offers no other mainnet: Polygon mainnet is not among the available chains", () => {
+    for (const surface of ["web", "skill"] as const) {
+      const prompt = buildAgentSystemPrompt("Test instructions", surface)
+      expect(prompt).toContain("Polygon Amoy (chainId: 80002)")
+      expect(prompt).not.toContain("chainId: 137)")
+    }
+    expect(DEFAULT_AGENT.instructions).toContain("one mainnet, Metis Andromeda")
+    expect(DEFAULT_AGENT.instructions).not.toContain("Polygon")
   })
 
   test("the browser is steered to the user's wallet; the skill API is not offered a button it lacks", () => {

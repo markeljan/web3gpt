@@ -8,7 +8,7 @@ Use it when you need to:
 
 - Deploy a smart contract (ERC20, ERC721, ERC1155, a custom contract from source, or one described in plain English) and get back the address, transaction hash, explorer links and source/ABI on IPFS.
 - Compile Solidity with npm or GitHub imports (OpenZeppelin, solmate, forge-std), with the compiler version picked from the `pragma`.
-- Deploy to a testnet (Polygon Amoy, Monad Testnet, Sepolia, Base Sepolia, Arbitrum Sepolia, OP Sepolia, Mantle Sepolia, Metis Sepolia, Celo Sepolia) or to a mainnet (Polygon, Metis Andromeda), without holding a funded wallet.
+- Deploy to a testnet (Polygon Amoy, Monad Testnet, Sepolia, Base Sepolia, Arbitrum Sepolia, OP Sepolia, Mantle Sepolia, Metis Sepolia, Celo Sepolia) or to the Metis Andromeda mainnet, without holding a funded wallet.
 - Resolve ENS or Unstoppable Domains names to addresses, and addresses back to names.
 - Iterate on a contract in conversation (change parameters, add features) before deploying it.
 - Find Web3GPT agents that have an on-chain identity on Metis (ERC-8004), with their launch counts and ratings, and talk to one of them.

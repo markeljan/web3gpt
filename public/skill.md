@@ -66,7 +66,6 @@ In a JSON body, use strings for `chatId`, `agentId`, `message`, and `prompt`, an
 
   | Chain                     | Chain ID |
   | ------------------------- | -------- |
-  | Polygon (mainnet)         | 137      |
   | Metis Andromeda (mainnet) | 1088     |
   | Polygon Amoy              | 80002    |
   | Monad Testnet             | 10143    |
@@ -124,7 +123,7 @@ The endpoint is public, so usage is metered:
 | Messages to the agent                           | 20 per IP and 30 per chat, every 10 minutes        |
 | Calls without `message` (create or read a chat) | 120 per IP every 10 minutes                        |
 | Testnet deployments                             | 10 per caller per hour                             |
-| Mainnet deployments (Polygon, Metis Andromeda)  | 2 per caller per day, within a shared daily budget |
+| Mainnet deployments (Metis Andromeda)           | 2 per caller per day, within a shared daily budget |
 | Metis stats and registration files              | 240 per IP every 10 minutes                        |
 
 - **Every response** carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`

@@ -148,13 +148,19 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   and receipt, requires the creation input to start with the bytecode the server compiled, and
   derives address, deployer and constructor args from the chain. A Redis lock prevents
   double-recording.
-- Polygon mainnet is available to agents only. Wallet-visible chains (`SUPPORTED_CHAINS`) are
-  kept separate from agent chains (`AGENT_DEPLOY_CHAINS`). Metis Andromeda is in both: it is the
-  one mainnet wallets can deploy to, because wallet launches there are the point of the hub.
-- Retired chains (e.g. Celo Alfajores, 44787) go in `RETIRED_CHAINS`: `getChainById` no longer
-  returns them, so nothing can deploy there, but `getDisplayChainById` still names them for past
-  records on `/contracts` and `/api/stats`. Don't link to an explorer that now redirects to
-  another chain. Before adding or keeping a chain, check its RPC answers `eth_chainId`.
+- Metis Andromeda is the only mainnet, for agents and for wallets: wallet launches there are the
+  point of the hub. Wallet-visible chains (`SUPPORTED_CHAINS`) and agent chains
+  (`AGENT_DEPLOY_CHAINS`) hold the same chains today but stay separate lists, because a chain can
+  be offered to one and not the other (Polygon mainnet was agent-only until December 2026).
+- Chains that are no longer deploy targets go in `RETIRED_CHAINS` (Polygon mainnet, 137; Celo
+  Alfajores, 44787): `getChainById` no longer returns them, so nothing can deploy there, but
+  `getDisplayChainById` still names them for past records on `/contracts` and `/api/stats`. Keep
+  the explorer only while it still shows that chain (Polygonscan does; both Alfajores explorers
+  now redirect to another chain). Before adding or keeping a chain, check its RPC answers
+  `eth_chainId`.
+- `checkDeployAllowance` refuses a chain the server wallet does not deploy to before it counts
+  anything. Unknown chains count as mainnet, so metering first would let requests for a removed
+  chain use up the day's mainnet budget.
 
 ### Solidity
 

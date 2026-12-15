@@ -170,7 +170,7 @@ export const LIMITS = {
   chatUser: { bucket: "chat:user", limit: envInt("RATE_LIMIT_CHAT_USER", 60), windowSeconds: TEN_MINUTES },
   /** Contract compiles for wallet deployments, per IP. */
   compile: { bucket: "compile", limit: envInt("RATE_LIMIT_COMPILE", 20), windowSeconds: TEN_MINUTES },
-  /** Mainnet (Polygon, Metis Andromeda) deployments by the server wallet, across all callers, per day. */
+  /** Mainnet (Metis Andromeda) deployments by the server wallet, across all callers, per day. */
   deployMainnetGlobal: {
     bucket: "deploy:mainnet:global",
     limit: envInt("MAINNET_DEPLOY_DAILY_LIMIT", 25),

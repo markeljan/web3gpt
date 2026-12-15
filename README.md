@@ -44,7 +44,6 @@ agent through a public HTTP skill API.
 
 | Chain            | Chain ID | Agent deploys                       | Wallet deploys |
 | ---------------- | -------- | ----------------------------------- | -------------- |
-| Polygon          | 137      | ✅ (metered, see [Limits](#limits)) | —              |
 | Metis Andromeda  | 1088     | ✅ (metered, see [Limits](#limits)) | ✅             |
 | Polygon Amoy     | 80002    | ✅                                  | ✅             |
 | Monad Testnet    | 10143    | ✅                                  | ✅             |
@@ -56,9 +55,9 @@ agent through a public HTTP skill API.
 | Metis Sepolia    | 59902    | ✅                                  | ✅             |
 | Celo Sepolia     | 11142220 | ✅                                  | ✅             |
 
-Polygon mainnet is intentionally available to agents only, not to wallet connectors. Metis
-Andromeda is the one mainnet wallets can deploy to. Retired testnets (e.g. Celo Alfajores) can
-no longer be deployed to, but their past deployments still appear on the dashboard.
+Metis Andromeda is the only mainnet, for agents and for wallets. Chains that are no longer
+deploy targets (Polygon mainnet, which agents deployed to until December 2026, and the retired
+Celo Alfajores testnet) keep their past deployments on the dashboard.
 
 Metis (Andromeda and Sepolia) runs a pre-Cancun EVM, so contracts for it are compiled for the
 `shanghai` target, and `@openzeppelin/contracts` imports without a version resolve to 5.4.0, the
@@ -122,8 +121,8 @@ drained:
 
 - **Agent messages:** 20 per IP and 30 per chat, every 10 minutes. Signed-in browser users get 60
   per 10 minutes.
-- **Deployments paid by Web3GPT:** 10 testnet deployments per caller per hour. On a mainnet
-  (Polygon, Metis Andromeda), 2 per caller per day, within a shared daily budget.
+- **Deployments paid by Web3GPT:** 10 testnet deployments per caller per hour. On mainnet
+  (Metis Andromeda), 2 per caller per day, within a shared daily budget.
 - **Over a limit:** you get HTTP `429` with a `Retry-After` header. "Deploy with wallet" has no
   gas limits, because you pay your own gas.
 
@@ -171,15 +170,15 @@ Required:
 
 Recommended:
 
-| Variable                                                                              | Purpose                                                                                                                                  |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_ALCHEMY_API_KEY`                                                         | Reliable RPC for most chains (public RPCs are the fallback)                                                                              |
-| `ETHERSCAN_API_KEY`, `BLOCKSCOUT_API_KEY`                                             | Contract verification                                                                                                                    |
-| `INFURA_API_KEY`                                                                      | ENS / Unstoppable Domains resolution tools                                                                                               |
-| `NEXT_PUBLIC_TENDERLY_API_KEY`                                                        | Tenderly RPC for chains that use it                                                                                                      |
-| `POLYGON_MAINNET_RPC_URL`, `POLYGON_AMOY_RPC_URL`, `NEXT_PUBLIC_POLYGON_AMOY_RPC_URL` | RPC overrides                                                                                                                            |
-| `METIS_RPC_URL`, `NEXT_PUBLIC_METIS_RPC_URL`                                          | Metis Andromeda RPC overrides. The first is server-only and may carry a key; the second is also used by wallets in the browser           |
-| `AI_MODEL`                                                                            | Run agents on a different OpenAI model, e.g. `gpt-6-luna` for ~10x lower cost, or `gpt-6.1-sol` for the hardest contracts at higher cost |
+| Variable                                                   | Purpose                                                                                                                                  |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_ALCHEMY_API_KEY`                              | Reliable RPC for most chains (public RPCs are the fallback)                                                                              |
+| `ETHERSCAN_API_KEY`, `BLOCKSCOUT_API_KEY`                  | Contract verification                                                                                                                    |
+| `INFURA_API_KEY`                                           | ENS / Unstoppable Domains resolution tools                                                                                               |
+| `NEXT_PUBLIC_TENDERLY_API_KEY`                             | Tenderly RPC for chains that use it                                                                                                      |
+| `POLYGON_AMOY_RPC_URL`, `NEXT_PUBLIC_POLYGON_AMOY_RPC_URL` | Polygon Amoy RPC overrides                                                                                                               |
+| `METIS_RPC_URL`, `NEXT_PUBLIC_METIS_RPC_URL`               | Metis Andromeda RPC overrides. The first is server-only and may carry a key; the second is also used by wallets in the browser           |
+| `AI_MODEL`                                                 | Run agents on a different OpenAI model, e.g. `gpt-6-luna` for ~10x lower cost, or `gpt-6.1-sol` for the hardest contracts at higher cost |
 
 Optional:
 

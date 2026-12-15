@@ -1,5 +1,6 @@
 import "server-only"
 import { getChainById } from "@/lib/config"
+import { AGENT_DEPLOY_CHAINS } from "@/lib/constants"
 import type { RateLimitResult } from "@/lib/rate-limit"
 import { hitRateLimit, LIMITS } from "@/lib/rate-limit"
 
@@ -20,10 +21,18 @@ const formatWait = (seconds: number) => {
  */
 export const isMainnetChain = (chainId: number): boolean => getChainById(chainId)?.testnet !== true
 
+const availableChains = () => AGENT_DEPLOY_CHAINS.map((chain) => `${chain.name} (${chain.id})`).join(", ")
+
 /**
  * Decides whether the server wallet may deploy for this caller. It counts the
  * attempt as it checks, so a deployment that fails afterwards still uses its
  * slot. That errs toward protecting the wallet.
+ *
+ * A chain the server wallet does not deploy to is refused before anything is
+ * counted. Nothing would be sent for it, and as an unknown chain it would
+ * otherwise use up the caller's and the shared mainnet budget: a request for
+ * Polygon mainnet, which agents deployed to until December 2026, must not cost
+ * the Metis Andromeda deployments of that day.
  *
  * Mainnet limits fail closed: if KV can't be reached, mainnet deployments are
  * refused rather than left unmetered. Testnet limits fail open.
@@ -32,6 +41,13 @@ export async function checkDeployAllowance(
   { chainId, callerId }: { chainId: number; callerId: string },
   hit: HitFn = hitRateLimit
 ): Promise<DeployAllowance> {
+  if (!getChainById(chainId)) {
+    return {
+      ok: false,
+      reason: `Web3GPT does not deploy to chain ${chainId}. Available chains: ${availableChains()}.`,
+    }
+  }
+
   if (isMainnetChain(chainId)) {
     const perCaller: RateLimitResult = await hit(LIMITS.deployMainnetPerCaller, callerId, { failOpen: false })
     if (!perCaller.ok) {

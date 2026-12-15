@@ -1,18 +1,10 @@
 import type { Chain, Transport } from "viem"
 import { fallback, http } from "viem"
-import { metis, polygon, polygonAmoy } from "viem/chains"
-import {
-  METIS_ANDROMEDA_PUBLIC_RPC_URL,
-  POLYGON_AMOY_PUBLIC_RPC_URL,
-  POLYGON_MAINNET_PUBLIC_RPC_URL,
-  RPC_URLS,
-} from "@/lib/constants"
+import { metis, polygonAmoy } from "viem/chains"
+import { METIS_ANDROMEDA_PUBLIC_RPC_URL, POLYGON_AMOY_PUBLIC_RPC_URL, RPC_URLS } from "@/lib/constants"
 
 /** The public RPC kept as a fallback behind any configured provider. */
 const publicRpcUrl = (chainId: number): string | undefined => {
-  if (chainId === polygon.id) {
-    return POLYGON_MAINNET_PUBLIC_RPC_URL
-  }
   if (chainId === polygonAmoy.id) {
     return POLYGON_AMOY_PUBLIC_RPC_URL
   }
@@ -23,9 +15,6 @@ const publicRpcUrl = (chainId: number): string | undefined => {
 
 /** A server-side provider URL (it may carry a key, so it is never sent to the browser). */
 const configuredRpcUrlFor = (chainId: number): string | undefined => {
-  if (chainId === polygon.id) {
-    return process.env.POLYGON_MAINNET_RPC_URL
-  }
   if (chainId === polygonAmoy.id) {
     return process.env.POLYGON_AMOY_RPC_URL
   }

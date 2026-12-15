@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { celoAlfajores, celoSepolia } from "viem/chains"
+import { celoAlfajores, celoSepolia, polygon } from "viem/chains"
 import { BLOCKSCOUT_URLS } from "@/lib/blockscout"
 import { getChainById, getChainDetails, getDisplayChainById } from "@/lib/config"
 import { AGENT_DEPLOY_CHAINS, RETIRED_CHAINS, RPC_URLS, SUPPORTED_CHAINS } from "@/lib/constants"
@@ -46,7 +46,7 @@ describe("retired Celo Alfajores", () => {
   })
 
   test("still names historical deployments, without a dead explorer link", () => {
-    expect(RETIRED_CHAINS.map((retired) => retired.id)).toEqual([celoAlfajores.id])
+    expect(RETIRED_CHAINS.map((retired) => retired.id)).toEqual([polygon.id, celoAlfajores.id])
 
     const chain = getDisplayChainById(celoAlfajores.id)
     expect(chain?.name).toBe("Celo Alfajores (retired)")
