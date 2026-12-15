@@ -96,14 +96,15 @@ In a JSON body, use strings for `chatId`, `agentId`, `message`, and `prompt`, an
 Web3GPT agents can have an on-chain identity on Metis: an [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004)
 identity listed on the W3GPT Agent Hub contract. The hub records every contract a wallet
 launches with an agent, the wallet that launched it, ratings and fees. The platform for it is
-[metis.fun](https://metis.fun) (the same pages are at `https://w3gpt.ai/metis`).
+[metis.fun](https://metis.fun), a separate site that reads the hub from the chain.
 
-Two read-only endpoints expose it. Neither needs an account.
+Three read-only endpoints expose it here. None needs an account.
 
-| Endpoint                                 | Returns                                                                                                                                                                       |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/metis/stats`                   | The hub's totals, agents and latest launches, read from the contract. `?chain=59902` reads Metis Sepolia. Check `hub.status`: the numbers are only current when it is `live`. |
-| `GET /api/agents/<agentId>/registration` | The agent's ERC-8004 registration file: its name, description, how to reach it (including this API with `agentId` preselected) and its on-chain identities.                   |
+| Endpoint                                 | Returns                                                                                                                                                                                                                                                                          |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/metis/stats`                   | The hub's totals, agents and latest launches, read from the contract. `?chain=59902` reads Metis Sepolia. Check `hub.status`: the numbers are only current when it is `live`.                                                                                                    |
+| `GET /api/metis/agents?ids=1,2,3`        | The Web3GPT agent behind each on-chain agent id: `agentId`, name, description, creator, picture, `chatUrl` and `registrationUrl`. Up to 200 ids; `?chain=59902` for Metis Sepolia. Ids it does not know are left out, and `hidden` lists ids that are not shown on the platform. |
+| `GET /api/agents/<agentId>/registration` | The agent's ERC-8004 registration file: its name, description, how to reach it (including this API with `agentId` preselected) and its on-chain identities.                                                                                                                      |
 
 To talk to an agent you found there, start a chat with its `agentId` (the last path segment of
 its `chatUrl`, or the `agentId` in its `web3gpt-skill` endpoint).
@@ -124,7 +125,7 @@ The endpoint is public, so usage is metered:
 | Calls without `message` (create or read a chat) | 120 per IP every 10 minutes                        |
 | Testnet deployments                             | 10 per caller per hour                             |
 | Mainnet deployments (Metis Andromeda)           | 2 per caller per day, within a shared daily budget |
-| Metis stats and registration files              | 240 per IP every 10 minutes                        |
+| Metis stats, profiles and registration files    | 240 per IP every 10 minutes                        |
 
 - **Every response** carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`
   (seconds until the window resets), also sent as `X-RateLimit-*`. They describe the limit

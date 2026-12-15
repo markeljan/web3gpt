@@ -16,22 +16,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${APP_URL}/about`,
     },
     {
-      changeFrequency: "daily",
-      lastModified: new Date(),
-      priority: 0.8,
-      url: `${APP_URL}/metis`,
-    },
-    {
-      changeFrequency: "daily",
-      lastModified: new Date(),
-      priority: 0.6,
-      url: `${APP_URL}/metis/agents`,
-    },
-    {
-      changeFrequency: "daily",
+      changeFrequency: "monthly",
       lastModified: new Date(),
       priority: 0.5,
-      url: `${APP_URL}/metis/launches`,
+      url: `${APP_URL}/publish-agent`,
     },
     {
       changeFrequency: "yearly",

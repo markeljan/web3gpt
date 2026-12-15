@@ -51,13 +51,14 @@ mock.module("@/lib/solidity/deployment-transport", () => ({
 
 const { getAgentHubStatus, isAgentHubLive, resetAgentHubLiveCache } = await import("@/lib/agent-hub/client")
 const { getHubSnapshot } = await import("@/lib/agent-hub/reads")
-const { getPlatform, getPlatformAgent } = await import("@/lib/agent-hub/platform")
+const { getPlatform } = await import("@/lib/agent-hub/platform")
 const { findAgentById } = await import("@/lib/data/agents")
 const { storeAgentDirect } = await import("@/lib/data/kv")
 const { getOnchainAgentId, getOnchainAgentLink } = await import("@/lib/data/onchain-agents")
 const { POST: draftRoute } = await import("@/app/api/metis/agents/draft/route")
 const { POST: claimRoute } = await import("@/app/api/metis/agents/claim/route")
 const { GET: statsRoute } = await import("@/app/api/metis/stats/route")
+const { GET: profilesRoute } = await import("@/app/api/metis/agents/route")
 const { GET: registrationRoute } = await import("@/app/api/agents/[id]/registration/route")
 
 type Json = Record<string, unknown>
@@ -87,6 +88,14 @@ const post = async (
 const getStats = async (query = "") => {
   const response = await statsRoute(
     new Request(`https://w3gpt.ai/api/metis/stats${query}`, { headers: { "x-real-ip": nextIp() } })
+  )
+  return { body: (await response.json()) as Json, response, status: response.status }
+}
+
+/** The agent profiles API, as metis.fun calls it. */
+const getProfiles = async (query: string, ip = nextIp()) => {
+  const response = await profilesRoute(
+    new Request(`https://w3gpt.ai/api/metis/agents${query}`, { headers: { "x-real-ip": ip } })
   )
   return { body: (await response.json()) as Json, response, status: response.status }
 }
@@ -621,26 +630,16 @@ describe("what the platform shows", () => {
     expect(Number.isNaN(Date.parse(launches[0].timestamp as string))).toBe(false)
   })
 
-  test("one agent's page has its numbers and only its launches", async () => {
-    const { vault } = await seed()
-    const page = await getPlatformAgent(metis.id, "0")
-    expect(page?.agent).toMatchObject({ launches: 1, onchainAgentId: "0", profile: { id: vault.agentId } })
-    expect(page?.launches.map((launch) => launch.launchId)).toEqual(["0"])
-    expect(await getPlatformAgent(metis.id, "99")).toBeNull()
-  })
-
-  test("a hidden agent leaves the pages but its launches stay", async () => {
+  test("a hidden agent leaves the lists but its launches stay", async () => {
     await seed()
     await redis.sadd("onchain-agents:hidden", "1088:1", "59902:0")
     redis.advance(21_000)
 
     const platform = await getPlatform(metis.id)
+    // Hiding is per chain: id 0 is hidden on Metis Sepolia only.
     expect(platform?.agents.map((agent) => agent.onchainAgentId)).toEqual(["0", "2"])
     expect(platform?.launches).toHaveLength(3)
     expect(platform?.launches[1]).toMatchObject({ agentId: "1", agentName: null })
-    expect(await getPlatformAgent(metis.id, "1")).toBeNull()
-    // Hiding is per chain: the same id on another chain is unaffected.
-    expect(await getPlatformAgent(metis.id, "0")).not.toBeNull()
 
     const stats = await getStats()
     expect((stats.body.agents as Json[]).map((agent) => agent.onchainAgentId)).toEqual(["0", "2"])
@@ -686,5 +685,136 @@ describe("what the platform shows", () => {
     } finally {
       error.mockRestore()
     }
+  })
+})
+
+describe("the agent profiles API (what metis.fun reads)", () => {
+  /** Two agents published through Web3GPT, and one identity listed on the hub without it. */
+  const seed = async () => {
+    const chain = await startChain()
+    const vault = await publishAgent(chain, ALICE, FEE, {
+      ...NEW_AGENT,
+      creator: "Alice",
+      imageUrl: "https://example.com/vault.png",
+    })
+    const free = await publishAgent(chain, BOB, 0n, { ...NEW_AGENT, name: "Free Agent" })
+    const outside = await hubWrite(chain, CAROL, {
+      abi: agentHubAbi,
+      args: ["https://example.com/carol.json", 0n],
+      functionName: "registerAgent",
+    })
+    expect(outside.result.ok).toBe(true)
+    return { free, vault }
+  }
+
+  test("returns the public profile behind each on-chain id, and nothing for ids it does not know", async () => {
+    const { free, vault } = await seed()
+    const { body, response, status } = await getProfiles("?chain=1088&ids=0,1,2,99")
+
+    expect(status).toBe(200)
+    expect(response.headers.get("access-control-allow-origin")).toBe("*")
+    expect(response.headers.get("cache-control")).toContain("s-maxage=15")
+    expect(body.chainId).toBe(metis.id)
+    expect(body.hidden).toEqual([])
+    const agents = body.agents as Json[]
+    expect(agents.map((agent) => agent.onchainAgentId).sort()).toEqual(["0", "1"])
+    expect(agents.find((agent) => agent.onchainAgentId === "0")).toEqual({
+      agentId: vault.agentId,
+      chatUrl: `https://w3gpt.ai/?a=${vault.agentId}`,
+      creator: "Alice",
+      description: NEW_AGENT.description,
+      imageUrl: "https://example.com/vault.png",
+      name: "Vault Builder",
+      onchainAgentId: "0",
+      registrationUrl: `https://w3gpt.ai/api/agents/${vault.agentId}/registration`,
+    })
+    // The default picture is served by this app, so it is given as an absolute URL.
+    expect(agents.find((agent) => agent.onchainAgentId === "1")).toMatchObject({
+      agentId: free.agentId,
+      imageUrl: "https://w3gpt.ai/assets/agent-factory.png",
+      name: "Free Agent",
+    })
+  })
+
+  test("never carries an agent's instructions", async () => {
+    await seed()
+    const { body } = await getProfiles("?ids=0,1")
+    const text = JSON.stringify(body)
+    expect((body.agents as Json[]).length).toBe(2)
+    expect(text).not.toContain("instructions")
+    expect(text).not.toContain(NEW_AGENT.instructions)
+  })
+
+  test("names hidden ids and gives them no profile", async () => {
+    await seed()
+    await redis.sadd("onchain-agents:hidden", "1088:1", "59902:0")
+    const { body } = await getProfiles("?ids=0,1,2")
+    expect(body.hidden).toEqual(["1"])
+    expect((body.agents as Json[]).map((agent) => agent.onchainAgentId)).toEqual(["0"])
+  })
+
+  test("the mainnet is the default chain, and another chain has its own identities", async () => {
+    await seed()
+    expect(((await getProfiles("?ids=0")).body.agents as Json[]).length).toBe(1)
+    const sepolia = await getProfiles(`?chain=${metisSepolia.id}&ids=0`)
+    expect(sepolia.body).toEqual({ agents: [], chainId: metisSepolia.id, hidden: [] })
+  })
+
+  test("ids are read as numbers: repeats and leading zeros name the same identity once", async () => {
+    await seed()
+    const { body } = await getProfiles("?ids=0,00,1,1")
+    expect((body.agents as Json[]).map((agent) => agent.onchainAgentId).sort()).toEqual(["0", "1"])
+  })
+
+  test.each([
+    ["no ids", ""],
+    ["empty ids", "?ids="],
+    ["a word", "?ids=abc"],
+    ["a negative number", "?ids=-1"],
+    ["a hex number", "?ids=0x1"],
+    ["a trailing comma", "?ids=1,"],
+    ["a space", "?ids=1,%202"],
+    ["a number longer than a uint256", `?ids=${"9".repeat(79)}`],
+    ["more than 200 ids", `?ids=${Array.from({ length: 201 }, (_, index) => index).join(",")}`],
+  ])("refuses %s", async (_label, query) => {
+    const { body, status } = await getProfiles(query)
+    expect(status).toBe(400)
+    expect(body.code).toBe("invalid_ids")
+    expect(typeof body.error).toBe("string")
+  })
+
+  test("200 ids are answered", async () => {
+    await seed()
+    const { status } = await getProfiles(`?ids=${Array.from({ length: 200 }, (_, index) => index).join(",")}`)
+    expect(status).toBe(200)
+  })
+
+  test("says so when its records cannot be read, so a caller keeps what it had", async () => {
+    await seed()
+    const error = spyOn(console, "error").mockImplementation(() => undefined)
+    const failing = spyOn(redis, "pipeline").mockImplementation(() => {
+      throw new Error("redis is down")
+    })
+    try {
+      const { body, response, status } = await getProfiles("?ids=0,1")
+      expect(status).toBe(503)
+      expect(body.code).toBe("unavailable")
+      expect(response.headers.get("cache-control")).toBeNull()
+    } finally {
+      failing.mockRestore()
+      error.mockRestore()
+    }
+  })
+
+  test("is rate limited per address", async () => {
+    await seed()
+    const ip = "10.9.9.9"
+    const statuses: number[] = []
+    for (let index = 0; index < 241; index += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: the limit counts requests in order
+      statuses.push((await getProfiles("?ids=0", ip)).status)
+    }
+    expect(statuses.slice(0, 240).every((status) => status === 200)).toBe(true)
+    expect(statuses[240]).toBe(429)
   })
 })

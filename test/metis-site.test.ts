@@ -1,144 +1,102 @@
 import { describe, expect, test } from "bun:test"
-import { readdirSync, statSync } from "node:fs"
-import { join } from "node:path"
-import { isRewrite, unstable_doesMiddlewareMatch } from "next/experimental/testing/server"
-import { NextRequest } from "next/server"
+import { unstable_doesMiddlewareMatch, unstable_getResponseFromNextConfig } from "next/experimental/testing/server"
 import { isNavigationItemActive, NAVIGATION_ITEMS } from "@/components/sidebar/constants"
 import { parseNewAgentInput } from "@/lib/agent-hub/agent-input"
-import { formatAmount, platformHref, shortAddress, timeAgo } from "@/lib/agent-hub/format"
+import { platformHref, shortAddress } from "@/lib/agent-hub/format"
+import { PLATFORM_URL, platformUrl } from "@/lib/agent-hub/platform-site"
 import { buildRegistrationFile, getRegistrationUrl } from "@/lib/agent-hub/registration-file"
-import { isUnknownPage, PLATFORM_SECTIONS } from "@/lib/not-found-markdown"
-import { getPlatformBase, getSite, toPlatformRoute } from "@/lib/site"
+import { isUnknownPage, KNOWN_SEGMENTS, markdownNotFound } from "@/lib/not-found-markdown"
 import nextConfig from "@/next.config"
-import { config, proxy } from "@/proxy"
+import { config } from "@/proxy"
 
-// One app, two sites: which host is metis.fun, how its paths map onto /metis,
-// and the small pure helpers the platform pages are built from.
+// The agents platform's pages are another app, metis.fun. This app links to
+// it, redirects the old /metis section to it, and serves the API it reads.
 
-const request = (url: string, headers: Record<string, string> = {}) =>
-  new NextRequest(url, { headers: { host: new URL(url).host, ...headers } })
-const rewriteOf = (response: Response) => response.headers.get("x-middleware-rewrite")
-
-describe("which site a host is", () => {
-  test.each(["metis.fun", "www.metis.fun", "METIS.FUN", "metis.fun:443", "metis.localhost:3000"])(
-    "%s is the Metis platform",
-    (host) => {
-      expect(getSite(host)).toBe("metis")
-    }
-  )
-
-  test.each(["w3gpt.ai", "localhost:3000", "metis.fun.evil.example", "notmetis.fun", "", null, undefined])(
-    "%s is Web3GPT",
-    (host) => {
-      expect(getSite(host)).toBe("w3gpt")
-    }
-  )
-
-  test("METIS_FUN_HOSTS replaces the default hosts", () => {
-    expect(getSite("agents.example.com", "agents.example.com, other.example")).toBe("metis")
-    expect(getSite("metis.fun", "agents.example.com")).toBe("w3gpt")
-    expect(getSite("metis.localhost", "agents.example.com")).toBe("metis")
+describe("links to the platform", () => {
+  test("go to metis.fun, naming the chain only when it is not the mainnet", () => {
+    expect(PLATFORM_URL).toBe("https://metis.fun")
+    expect(platformUrl()).toBe("https://metis.fun")
+    expect(platformUrl("/agents/3")).toBe("https://metis.fun/agents/3")
+    expect(platformUrl("/create", 1088)).toBe("https://metis.fun/create")
+    expect(platformUrl("", 59_902)).toBe("https://metis.fun?chain=59902")
+    expect(platformUrl("/agents/3", 59_902)).toBe("https://metis.fun/agents/3?chain=59902")
   })
 
-  test("platform paths", () => {
-    expect(getPlatformBase("metis")).toBe("")
-    expect(getPlatformBase("w3gpt")).toBe("/metis")
-    expect(toPlatformRoute("/")).toBe("/metis")
-    expect(toPlatformRoute("/agents/3")).toBe("/metis/agents/3")
-    expect(toPlatformRoute("/metis")).toBe("/metis")
-    expect(toPlatformRoute("/metis/launches")).toBe("/metis/launches")
-    expect(toPlatformRoute("/metisx")).toBe("/metis/metisx")
+  test("the navigation and the markdown 404 point there", async () => {
+    const item = NAVIGATION_ITEMS.find(({ name }) => name === "Metis agents")
+    expect(item).toMatchObject({ external: true, href: PLATFORM_URL })
+    expect(await markdownNotFound("/nope").text()).toContain(`(${PLATFORM_URL})`)
   })
 })
 
-describe("the proxy on metis.fun", () => {
-  test("serves every page from /metis and keeps the query", () => {
-    expect(rewriteOf(proxy(request("https://metis.fun/")))).toBe("https://metis.fun/metis")
-    expect(rewriteOf(proxy(request("https://metis.fun/agents/3?chain=59902")))).toBe(
-      "https://metis.fun/metis/agents/3?chain=59902"
-    )
-    expect(rewriteOf(proxy(request("https://www.metis.fun/create")))).toBe("https://www.metis.fun/metis/create")
+describe("the old /metis section", () => {
+  const redirect = async (url: string) => {
+    const response = await unstable_getResponseFromNextConfig({ nextConfig, url: `https://w3gpt.ai${url}` })
+    return { location: response.headers.get("location"), status: response.status }
+  }
+
+  test.each([
+    ["/metis", "https://metis.fun/"],
+    ["/metis/agents", "https://metis.fun/agents"],
+    ["/metis/agents/12", "https://metis.fun/agents/12"],
+    ["/metis/launches", "https://metis.fun/launches"],
+    ["/metis/create", "https://metis.fun/create"],
+  ])("%s redirects to the same page on metis.fun", async (path, target) => {
+    const { location, status } = await redirect(path)
+    expect(status).toBe(307)
+    expect(location && new URL(location).href).toBe(target)
   })
 
-  test("leaves /metis links alone on both sites", () => {
-    expect(isRewrite(proxy(request("https://metis.fun/metis/agents")))).toBe(false)
-    expect(isRewrite(proxy(request("https://w3gpt.ai/metis/agents")))).toBe(false)
-    expect(isRewrite(proxy(request("https://w3gpt.ai/agents")))).toBe(false)
+  test("the redirect is temporary and goes to the configured platform", async () => {
+    const redirects = (await nextConfig.redirects?.()) ?? []
+    const platform = redirects.filter(({ source }) => source.startsWith("/metis"))
+    expect(platform).toHaveLength(2)
+    for (const { destination, permanent } of platform) {
+      expect(destination.startsWith(PLATFORM_URL)).toBe(true)
+      expect(permanent).toBe(false)
+    }
   })
 
-  test("negotiates markdown per site", () => {
-    const markdown = { accept: "text/markdown" }
-    // The skill guide is Web3GPT's homepage only.
-    expect(rewriteOf(proxy(request("https://w3gpt.ai/", markdown)))).toBe("https://w3gpt.ai/skill.md")
-    expect(rewriteOf(proxy(request("https://metis.fun/", markdown)))).toBe("https://metis.fun/metis")
-    // A path with no platform page is a markdown 404 on metis.fun too.
-    expect(rewriteOf(proxy(request("https://metis.fun/nope", markdown)))).toBe("https://metis.fun/api/not-found")
-    expect(rewriteOf(proxy(request("https://metis.fun/about", markdown)))).toBe("https://metis.fun/api/not-found")
-    expect(rewriteOf(proxy(request("https://metis.fun/agents/7", markdown)))).toBe("https://metis.fun/metis/agents/7")
+  test("look-alike paths are not redirected", async () => {
+    expect((await redirect("/metisx")).status).toBe(200)
+    expect((await redirect("/api/metis/stats")).status).toBe(200)
   })
 
-  test("never touches the API, Next internals or public files", () => {
-    for (const url of ["/api/metis/stats", "/api/agents/agent_x/registration", "/_next/static/a.js", "/llms.txt"]) {
+  test("has no pages left here, and publishing an existing agent is one", () => {
+    expect(KNOWN_SEGMENTS.has("metis")).toBe(false)
+    expect(KNOWN_SEGMENTS.has("publish-agent")).toBe(true)
+    expect(isUnknownPage("/publish-agent")).toBe(false)
+    expect(isUnknownPage("/publish-agent/extra")).toBe(true)
+  })
+})
+
+describe("the platform's API", () => {
+  test("is never touched by the proxy", () => {
+    for (const url of ["/api/metis/stats", "/api/metis/agents", "/api/agents/agent_x/registration", "/llms.txt"]) {
       expect(unstable_doesMiddlewareMatch({ config, nextConfig, url })).toBe(false)
     }
-    for (const url of ["/", "/agents", "/agents/3", "/metis/launches"]) {
-      expect(unstable_doesMiddlewareMatch({ config, nextConfig, url })).toBe(true)
-    }
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig, url: "/publish-agent" })).toBe(true)
   })
-})
 
-test("the public read endpoints are also served under the versioned API path", async () => {
-  const rewrites = await nextConfig.rewrites?.()
-  expect(rewrites).toContainEqual({ destination: "/api/metis/stats", source: "/api/v2/metis/stats" })
-  expect(rewrites).toContainEqual({
-    destination: "/api/agents/:id/registration",
-    source: "/api/v2/agents/:id/registration",
-  })
-})
-
-describe("platform pages and 404s", () => {
-  test.each(["/metis", "/metis/agents", "/metis/agents/12", "/metis/create", "/metis/launches"])(
-    "%s is a page",
-    (path) => {
-      expect(isUnknownPage(path)).toBe(false)
-    }
-  )
-
-  test.each(["/metis/nope", "/metis/agents/12/extra", "/metis/create/x", "/metis/launches/3", "/metis/"])(
-    "%s is not",
-    (path) => {
-      expect(isUnknownPage(path)).toBe(true)
-    }
-  )
-
-  test("every section under app/metis is listed", () => {
-    const platformDir = join(import.meta.dir, "..", "app", "metis")
-    const sections = readdirSync(platformDir).filter((name) => statSync(join(platformDir, name)).isDirectory())
-    expect(sections.sort()).toEqual([...PLATFORM_SECTIONS].sort())
+  test("serves its public reads under the versioned API path too", async () => {
+    const rewrites = await nextConfig.rewrites?.()
+    expect(rewrites).toContainEqual({ destination: "/api/metis/stats", source: "/api/v2/metis/stats" })
+    expect(rewrites).toContainEqual({ destination: "/api/metis/agents", source: "/api/v2/metis/agents" })
+    expect(rewrites).toContainEqual({
+      destination: "/api/agents/:id/registration",
+      source: "/api/v2/agents/:id/registration",
+    })
   })
 })
 
 describe("display helpers", () => {
-  test("addresses and amounts", () => {
+  test("addresses", () => {
     expect(shortAddress("0x804D69cceE5739A6F59C54F6c68F462721862eB2")).toBe("0x804D…2eB2")
     expect(shortAddress("0x1234")).toBe("0x1234")
-    expect(formatAmount("0")).toBe("0")
-    expect(formatAmount(50_000_000_000_000_000n)).toBe("0.05")
-    expect(formatAmount("1000000000000000000")).toBe("1")
-    expect(formatAmount(1_204_500_000_000_000_000_000n)).toBe("1,204.5")
-    expect(formatAmount(123_456_789_000_000_000n)).toBe("0.1234")
-    expect(formatAmount(1n)).toBe("<0.0001")
   })
 
-  test("time and links", () => {
-    const now = 1_800_000_000_000
-    const seconds = now / 1000
-    expect(timeAgo(seconds - 3, now)).toBe("just now")
-    expect(timeAgo(seconds - 60, now)).toBe("1 minute ago")
-    expect(timeAgo(seconds - 3 * 3600, now)).toBe("3 hours ago")
-    expect(timeAgo(seconds - 2 * 86_400, now)).toBe("2 days ago")
-    expect(timeAgo(seconds + 500, now)).toBe("just now")
-    expect(platformHref("/metis", "/agents", 1088, 1088)).toBe("/metis/agents")
+  test("links that keep the chain", () => {
+    expect(platformHref("/base", "/agents", 1088, 1088)).toBe("/base/agents")
     expect(platformHref("", "", 1088, 1088)).toBe("/")
     expect(platformHref("", "/agents/3", 59_902, 1088)).toBe("/agents/3?chain=59902")
   })
@@ -232,16 +190,14 @@ describe("which navigation item is marked", () => {
     NAVIGATION_ITEMS.filter((item) => isNavigationItemActive(item, pathname)).map((item) => item.name)
 
   test("a section stays marked on the pages under it", () => {
-    expect(active("/metis")).toEqual(["Metis agents"])
-    expect(active("/metis/agents/3")).toEqual(["Metis agents"])
-    expect(active("/metis/create")).toEqual(["Metis agents"])
     expect(active("/contracts")).toEqual(["Contracts"])
+    expect(active("/contracts/anything")).toEqual(["Contracts"])
   })
 
   test("Chat is only the home page, and a look-alike path marks nothing", () => {
     expect(active("/")).toEqual(["Chat"])
     expect(active("/chat/abc")).toEqual([])
-    expect(active("/metisfun")).toEqual([])
+    expect(active("/contractsx")).toEqual([])
     expect(active("/about")).toEqual([])
   })
 
@@ -249,5 +205,6 @@ describe("which navigation item is marked", () => {
     expect(
       NAVIGATION_ITEMS.filter((item) => item.external).every((item) => !isNavigationItemActive(item, item.href))
     ).toBe(true)
+    expect(active("/metis")).toEqual([])
   })
 })

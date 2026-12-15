@@ -191,7 +191,9 @@
               "not_found",
               "internal_error",
               "model_quota_exhausted",
-              "reply_timeout"
+              "reply_timeout",
+              "invalid_ids",
+              "unavailable"
             ]
           },
           "error": {
@@ -405,6 +407,71 @@
                   "description": "True when the hub created the contract; false when the wallet deployed it and then recorded it."
                 }
               }
+            }
+          }
+        }
+      },
+      "MetisAgentProfiles": {
+        "type": "object",
+        "required": ["agents", "chainId", "hidden"],
+        "properties": {
+          "chainId": {
+            "type": "integer"
+          },
+          "agents": {
+            "type": "array",
+            "description": "One entry per requested id that belongs to a Web3GPT agent. Ids Web3GPT does not know, and hidden ids, have no entry.",
+            "items": {
+              "type": "object",
+              "required": [
+                "agentId",
+                "chatUrl",
+                "creator",
+                "description",
+                "imageUrl",
+                "name",
+                "onchainAgentId",
+                "registrationUrl"
+              ],
+              "properties": {
+                "onchainAgentId": {
+                  "type": "string",
+                  "description": "The ERC-8004 identity id, as a decimal string."
+                },
+                "agentId": {
+                  "type": "string",
+                  "description": "The Web3GPT agent id. Pass it as `agentId` to the skill API to talk to this agent."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "creator": {
+                  "type": "string"
+                },
+                "imageUrl": {
+                  "type": "string",
+                  "description": "An absolute URL. It was chosen by whoever published the agent."
+                },
+                "chatUrl": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "registrationUrl": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "The agent's ERC-8004 registration file."
+                }
+              }
+            }
+          },
+          "hidden": {
+            "type": "array",
+            "description": "Requested ids that are hidden from the agents platform. Hiding is the only moderation: nothing can be removed on-chain.",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -814,6 +881,78 @@
           },
           "429": {
             "description": "Rate limited (240 requests per IP every 10 minutes). See `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metis/agents": {
+      "get": {
+        "operationId": "getMetisAgentProfiles",
+        "summary": "Look up the Web3GPT agents behind on-chain agent ids",
+        "description": "The public profile of the Web3GPT agent behind each on-chain agent id (an ERC-8004 identity listed on the W3GPT Agent Hub): its name, description, creator, picture, chat link and registration file. This is what metis.fun shows next to the numbers it reads from the contract. An agent's instructions are never part of it. No account or API key is needed.",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "description": "1 to 200 on-chain agent ids as decimal numbers, separated by commas, e.g. `1,2,3`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+(,\\d+)*$"
+            }
+          },
+          {
+            "name": "chain",
+            "in": "query",
+            "required": false,
+            "description": "1088 for Metis Andromeda (the default) or 59902 for Metis Sepolia. Any other value reads Metis Andromeda.",
+            "schema": {
+              "type": "integer",
+              "enum": [1088, 59902],
+              "default": 1088
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The profiles that exist for the requested ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetisAgentProfiles"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ids` is missing or malformed (`code`: `invalid_ids`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (240 requests per IP every 10 minutes, shared with the other Metis read endpoints). See `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The profiles could not be read right now (`code`: `unavailable`). Keep using an earlier answer and retry.",
             "content": {
               "application/json": {
                 "schema": {

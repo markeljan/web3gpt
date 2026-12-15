@@ -29,7 +29,7 @@ Identity Registry). Its owner lists it on the hub once. From then on:
 | `rate(launchId, score)`              | The wallet that made that launch    | Scores the agent 0 to 100, once per launch, and mirrors it to the ERC-8004 Reputation Registry.                          |
 | `tip(agentId)`                       | Anyone                              | Sends the attached value to the agent.                                                                                   |
 | `setLaunchFee`, `withdraw`           | The identity's current owner        | Changes the fee per launch; pays out fees and tips.                                                                      |
-| `totals`, `getAgents`, `getLaunches` | Anyone (views)                      | What the platform pages and `/api/metis/stats` read.                                                                     |
+| `totals`, `getAgents`, `getLaunches` | Anyone (views)                      | What metis.fun and `/api/metis/stats` read.                                                                              |
 
 Pass `type(uint256).max` as `agentId` to launch without crediting an agent.
 
@@ -98,8 +98,15 @@ bun scripts/deploy-agent-hub.ts --chain 1088 --verify
 - After `--send` the script submits the standard JSON input to the explorer and prints what to
   enter by hand if the explorer does not accept it. Do not skip verification: Metis Rise only
   counts contracts that are verified on the Andromeda explorer.
-- The app notices the hub within about half a minute. Check `/api/metis/stats`: `hub.status`
+- Any wallet can also deploy it from [metis.fun](https://metis.fun), which offers a button for
+  it while the hub is not on a chain yet. It sends the same transaction, so the address and the
+  bytecode are the same; run `--verify` afterwards.
+- Both apps notice the hub within about half a minute. Check `/api/metis/stats`: `hub.status`
   becomes `live`.
+- metis.fun ([markeljan/metis-fun](https://github.com/markeljan/metis-fun)) carries copies of
+  the ABI, the creation bytecode and the addresses. After a new build, copy them over
+  (`lib/hub/abi.ts`, `lib/hub/creation-code.ts`, `lib/hub/config.ts` there); its tests recompute
+  the addresses and fail on a stale copy.
 
 ## Tests
 

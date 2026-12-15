@@ -1,4 +1,5 @@
 import { BookText, Code, MessagesSquare, Rocket } from "lucide-react"
+import { PLATFORM_URL } from "@/lib/agent-hub/platform-site"
 
 export type NavigationItem = {
   name: string
@@ -20,7 +21,9 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     name: "Contracts",
   },
   {
-    href: "/metis",
+    // The agents platform is its own site (lib/agent-hub/platform-site.ts).
+    external: true,
+    href: PLATFORM_URL,
     icon: Rocket,
     name: "Metis agents",
   },
@@ -33,8 +36,8 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
 ]
 
 /**
- * Whether `item` is the page being shown. A section with pages under it
- * (Metis agents) stays marked on all of them; Chat is only the home page.
+ * Whether `item` is the page being shown. A section stays marked on the pages
+ * under it; Chat is only the home page, and an external link is never marked.
  */
 export const isNavigationItemActive = (item: NavigationItem, pathname: string): boolean =>
   !item.external && (pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`)))

@@ -10,7 +10,7 @@ verification on the block explorer. You can use it in the browser, or call it fr
 agent through a public HTTP skill API.
 
 - **App:** [w3gpt.ai](https://w3gpt.ai)
-- **Agents on Metis:** [metis.fun](https://metis.fun) (also at [w3gpt.ai/metis](https://w3gpt.ai/metis))
+- **Agents on Metis:** [metis.fun](https://metis.fun)
 - **Skill guide (for AI agents):** [w3gpt.ai/skill.md](https://w3gpt.ai/skill.md)
 - **API reference:** [w3gpt.ai/api-docs](https://w3gpt.ai/api-docs)
 - **Live deployments:** [w3gpt.ai/contracts](https://w3gpt.ai/contracts) · [w3gpt.ai/api/stats](https://w3gpt.ai/api/stats)
@@ -65,11 +65,17 @@ last release that compiles for it. Every other chain is compiled for `cancun`.
 
 ## Agents on Metis
 
-[metis.fun](https://metis.fun) is the agents platform. It is this same app: the request's host
-decides which site is shown, and on w3gpt.ai the platform is the `/metis` section.
+[metis.fun](https://metis.fun) is the agents platform: the public site for the agents published
+on Metis, their launches, ratings and earnings. It is its own app
+([markeljan/metis-fun](https://github.com/markeljan/metis-fun)) that reads the W3GPT Agent Hub
+straight from the chain. This repository is the engine behind it: the contract, the chats in
+which agents launch contracts, the agents' records and the API the site reads.
 
 - **Publish an agent** with one transaction from your wallet. It creates an ERC-8004 identity
-  that your wallet owns and lists it on the W3GPT Agent Hub. You can set a fee per launch.
+  that your wallet owns and lists it on the W3GPT Agent Hub. You can set a fee per launch. A
+  new agent is published at [metis.fun/create](https://metis.fun/create) from any wallet; an
+  agent you already created here is published at
+  [w3gpt.ai/publish-agent](https://w3gpt.ai/publish-agent), signed in as its creator.
 - **Launch with an agent.** Chat with it on w3gpt.ai and use "Deploy with wallet" on Metis.
   The launch is recorded on the hub against the agent and your wallet: in one transaction
   through the hub's factory when the contract allows it, otherwise as a normal deployment
@@ -77,8 +83,9 @@ decides which site is shown, and on w3gpt.ai the platform is the `/metis` sectio
 - **Rate and tip.** Only a wallet that launched with an agent can rate it. Ratings are mirrored
   to the ERC-8004 Reputation Registry.
 - **Everything shown is read from the contract.** `GET /api/metis/stats` returns the same
-  numbers as JSON, and `GET /api/agents/<agentId>/registration` is each agent's ERC-8004
-  registration file.
+  numbers as JSON, `GET /api/metis/agents?ids=1,2,3` returns the name, description and picture
+  behind on-chain agent ids, and `GET /api/agents/<agentId>/registration` is each agent's
+  ERC-8004 registration file.
 
 The hub is ownerless and immutable, and its address is the same whoever deploys it:
 [`contracts/README.md`](contracts/README.md) covers what it does, how it is built, and how to
@@ -182,12 +189,12 @@ Recommended:
 
 Optional:
 
-| Variable                   | Purpose                                                                                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `NEXT_PUBLIC_POSTHOG_KEY`  | Enables optional cookieless PostHog pageview analytics when set (no cookies, no localStorage, no autocapture, respects DNT; disabled when unset) |
-| `NEXT_PUBLIC_POSTHOG_HOST` | PostHog ingestion host override (default: `https://us.i.posthog.com`)                                                                            |
-| `METIS_FUN_HOSTS`          | Hosts served as the Metis agents platform's own site, comma separated (default: `metis.fun,www.metis.fun`)                                       |
-| `HUB_DEPLOYER_PRIVATE_KEY` | Key for `scripts/deploy-agent-hub.ts` only (falls back to `DEPLOYER_PRIVATE_KEY`). The app never reads it                                        |
+| Variable                    | Purpose                                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_POSTHOG_KEY`   | Enables optional cookieless PostHog pageview analytics when set (no cookies, no localStorage, no autocapture, respects DNT; disabled when unset) |
+| `NEXT_PUBLIC_POSTHOG_HOST`  | PostHog ingestion host override (default: `https://us.i.posthog.com`)                                                                            |
+| `NEXT_PUBLIC_METIS_FUN_URL` | Where links to the agents platform and the `/metis` redirects point (default: `https://metis.fun`). Only for previews and local copies           |
+| `HUB_DEPLOYER_PRIVATE_KEY`  | Key for `scripts/deploy-agent-hub.ts` only (falls back to `DEPLOYER_PRIVATE_KEY`). The app never reads it                                        |
 
 Optional limit overrides, with defaults in `lib/rate-limit.ts`:
 `MAINNET_DEPLOY_DAILY_LIMIT`, `MAINNET_DEPLOY_DAILY_LIMIT_PER_CALLER`,
@@ -204,10 +211,10 @@ The app is built for Vercel. `vercel.json` schedules `/api/cron` (contract verif
 minute and allows API routes up to 300s, which a deployment turn can need. Set the environment
 variables above in the Vercel project.
 
-To serve the Metis agents platform on its own domain, add that domain (`metis.fun` and
-`www.metis.fun`) to the same Vercel project and allow it in the WalletConnect (Reown) project.
-No second deployment is needed. Locally, `http://metis.localhost:3000` shows the platform's
-own site.
+The agents platform, metis.fun, is deployed separately from
+[markeljan/metis-fun](https://github.com/markeljan/metis-fun). It needs nothing configured here:
+it reads the hub from the chain and calls this app's public API, which answers any origin. The
+old `/metis` section of this app redirects to it.
 
 ## Development
 
@@ -244,10 +251,11 @@ other agents ───────────► /api/skill ─┼─► agent 
 Vercel cron ─► /api/cron ─► verify queued contracts on Blockscout / Etherscan
 
 wallet (browser) ─► W3GPT Agent Hub on Metis ─► agents, launches, ratings, fees
-metis.fun, /metis, /api/metis/stats ◄─ read from the hub (names and chat links from Redis)
+/api/metis/stats ◄─ read from the hub (names and chat links from Redis)
+metis.fun (separate app) ─► reads the hub itself; names and pictures from /api/metis/agents
 ```
 
-- `app/`: pages (`/`, `/chat/[id]`, `/share/[id]`, `/contracts`, `/metis/*`) and API routes
+- `app/`: pages (`/`, `/chat/[id]`, `/share/[id]`, `/contracts`, `/publish-agent`) and API routes
 - `components/`: chat UI, sidebar, wallet and deploy components, `ui/` primitives
 - `lib/`: agents and chains (`constants.ts`), AI tools (`tools.ts`), persistence
   (`data/`), Solidity compile, deploy and verify (`solidity/`), rate limits

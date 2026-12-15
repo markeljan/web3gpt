@@ -192,7 +192,7 @@ export const LIMITS = {
   emailSubscribe: { bucket: "email", limit: envInt("RATE_LIMIT_EMAIL", 5), windowSeconds: TEN_MINUTES },
   /** Recording wallet deployments, per IP. */
   finalize: { bucket: "finalize", limit: envInt("RATE_LIMIT_FINALIZE", 20), windowSeconds: TEN_MINUTES },
-  /** Public reads of the Metis platform (stats, agent registration files), per IP. */
+  /** Public reads of the Metis platform (stats, agent profiles, agent registration files), per IP. */
   platformRead: { bucket: "platform:read", limit: envInt("RATE_LIMIT_PLATFORM_READ", 240), windowSeconds: TEN_MINUTES },
   /** Skill turns that call the model, per IP and per chat. */
   skillMessage: { bucket: "skill:msg", limit: envInt("RATE_LIMIT_SKILL", 20), windowSeconds: TEN_MINUTES },

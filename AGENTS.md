@@ -8,9 +8,15 @@ product is and how to run it.
 
 Web3GPT is a single Next.js 16 (App Router) app. AI agents write, compile, deploy and verify
 Solidity contracts. People use it in the browser at w3gpt.ai, and other agents use it through
-the public skill API (`/api/skill`). The same app serves the Metis agents platform at metis.fun
-(and at `/metis` on w3gpt.ai), which reads the project's own contract on Metis, the W3GPT Agent
-Hub (`contracts/`).
+the public skill API (`/api/skill`). On Metis, what users' own wallets launch with an agent is
+recorded on the project's own contract, the W3GPT Agent Hub (`contracts/`).
+
+The agents platform that shows the hub, metis.fun, is a separate app
+([markeljan/metis-fun](https://github.com/markeljan/metis-fun)). It reads the hub from the chain
+itself, sends wallet transactions to it, and uses this app for everything else: agent profiles
+and publishing (`/api/metis/*`), registration files, and the chats in which launches happen.
+This repository owns the contract, and metis-fun carries copies of its ABI, creation bytecode
+and addresses.
 
 | Concern                   | Choice                                                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -51,21 +57,23 @@ Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before eac
   - `chat/[id]`: a signed-in user's saved chat (owner only)
   - `share/[id]`: a published chat (public, read-only)
   - `contracts/`: public dashboard of recorded deployments
-  - `metis/`: the Metis agents platform (overview, `agents`, `agents/[id]`, `launches`, `create`).
-    On metis.fun these are the whole site
+  - `publish-agent/`: a signed-in creator puts an agent they already have here on-chain. (A new
+    agent is published on metis.fun, from any wallet)
   - `api/chat`: streaming chat for the browser (AI SDK UI message stream)
   - `api/skill`: public JSON chat API for other agents (`GET`/`POST`, `chatId` is the secret)
   - `api/wallet-deploy/{prepare,finalize}`: compile for, then record, a user-signed deployment
   - `api/cron`: Vercel cron that drives the verification queue
   - `api/metis/agents/{draft,claim}`: reserve an agent, then publish it once its on-chain
-    registration is read back
+    registration is read back. Called by metis.fun's browser pages and by `/publish-agent`
+  - `api/metis/agents`: public profiles (name, description, creator, picture) behind on-chain
+    agent ids, and which ids are hidden. metis.fun's server reads this
   - `api/metis/stats`: the hub's numbers as public JSON
   - `api/agents/[id]/registration`: an agent's ERC-8004 registration file (its on-chain `agentURI`)
   - `api/stats`, `api/og`, `api/api-docs`, `api/farcaster`, `api/auth/[...all]`
 - `components/`
   - `chat/`: chat shell, message rendering (text, reasoning, tool parts), composer
   - `header/`, `sidebar/`: app chrome
-  - `metis/`: the platform's own chrome and components (not used by the chat app)
+  - `publish-agent-form.tsx`: the one form here that sends a hub transaction
   - `providers/web3-provider.tsx`: wagmi, RainbowKit, React Query
   - `ui/`: shared primitives; change only when the primitive itself must change
 - `lib/`
@@ -83,11 +91,12 @@ Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before eac
   - `rate-limit.ts`, `deploy-limits.ts`: abuse limits
   - `chat-ownership.ts`: ownership rules for stored chats
   - `agent-hub/`: everything about the W3GPT Agent Hub. `config.ts` (addresses), `abi.ts`
-    (generated), `client.ts` (is the hub deployed?), `reads.ts` and `platform.ts` (what the pages
-    show), `launch-verification.ts` and `registration-verification.ts` (reading wallet
-    transactions back from the chain), `wallet-launch.ts` (the transactions the browser sends)
+    (generated), `client.ts` (is the hub deployed?), `reads.ts` and `platform.ts` (the hub's
+    numbers and the agent profiles the APIs return), `launch-verification.ts` and
+    `registration-verification.ts` (reading wallet transactions back from the chain),
+    `wallet-launch.ts` (the transactions the browser sends), `platform-site.ts` (links to
+    metis.fun)
   - `data/onchain-agents.ts`: links between agents in Redis and their on-chain identities, drafts
-  - `site.ts`: which site a host is (Web3GPT or metis.fun) and how platform paths map
   - `auth.ts` (server), `auth-client.ts` (browser)
 - `public/skill.md`, `public/openapi.json`: public API docs (keep both in sync with `api/skill`).
   `proxy.ts` serves `skill.md` for `/` when a client sends `Accept: text/markdown`, and a markdown 404 (still status 404, via `app/api/not-found`) for paths with no page. New top-level pages must be added to `KNOWN_SEGMENTS` in `lib/not-found-markdown.ts` (a test enforces it).
@@ -199,9 +208,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   enforces all of this. A hub that is already deployed cannot be changed: a new version is a new
   address, and the old one keeps its history.
 - Whether the hub exists is asked of the chain (`getAgentHubStatus`), never configured or
-  assumed. Until the answer is `live`, wallet deployments are plain deployments and the
-  platform shows an empty state. "Not deployed" and "chain unreachable" are different answers;
-  only the first may be shown as "not deployed yet".
+  assumed. Until the answer is `live`, wallet deployments are plain deployments and nothing can
+  be published. "Not deployed" and "chain unreachable" are different answers; only the first
+  may be shown as "not deployed yet".
 - Server-wallet deployments (the `deployContract` tool, the skill API) never go through the
   hub. The hub records what users' own wallets do; routing our deployer through it would
   inflate its numbers and is exactly what Metis Rise excludes.
@@ -219,24 +228,37 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   `AgentListed` event with exactly the drafted registration URL and that wallet as owner.
   Registration URLs are not exclusive on-chain, so without the owner check anyone could
   register someone's URL and take over the agent's page. An existing agent can only be drafted
-  by its creator's GitHub session.
+  by its creator's GitHub session, which is why that case has a page here (`/publish-agent`):
+  a request from metis.fun is cross-origin and carries no session.
+- `/api/metis/*` is called from another origin (metis.fun, in the browser and from its
+  server). It must stay public, take no credentials, and keep answering any origin
+  (`Access-Control-Allow-Origin: *` in `next.config.ts`). Never make these routes depend on a
+  cookie, and never add `Access-Control-Allow-Credentials`: the draft route reads the session
+  only to let a signed-in creator keep a new agent under their account.
+- `GET /api/metis/agents` is a contract with metis-fun (`lib/profiles.ts` there): the fields
+  of each agent, `hidden`, ids as decimal strings and the cap of `MAX_PROFILE_IDS`. It answers
+  503 when Redis cannot be read, never an empty list, because metis.fun keeps its last good
+  answer on an error but would replace it with an empty one. Change both repositories together.
 - `/api/agents/<id>/registration` is stored on-chain as the identity's `agentURI`. The path
   must keep working for every agent ever registered.
 - An agent's instructions never leave the server through the platform: `AgentProfile`, the
-  registration file and `/api/metis/stats` carry name, description, picture and creator only.
-  Tests assert this.
-- What the platform shows comes from the hub's view functions (a snapshot cached for 20
-  seconds). Redis only maps an on-chain identity to the Web3GPT agent behind it. If Redis
-  fails, the on-chain numbers are still shown. Hiding an identity from the pages
+  registration file, `/api/metis/agents` and `/api/metis/stats` carry name, description,
+  picture and creator only. Tests assert this.
+- The numbers in `/api/metis/stats` come from the hub's view functions (a snapshot cached for
+  20 seconds). Redis only maps an on-chain identity to the Web3GPT agent behind it. If Redis
+  fails, the on-chain numbers are still returned. Hiding an identity
   (`SADD onchain-agents:hidden <chainId>:<id>`) is the only moderation; nothing can be removed
-  on-chain.
+  on-chain. metis.fun learns which ids are hidden from `/api/metis/agents`.
 - Agents created on the platform come from anyone with a wallet. Their fields go through
   `parseNewAgentInput` (bounded, control characters stripped, https pictures only) before
   they are stored, shown, or used as a system prompt.
-- The site is chosen from the request's `Host` (`lib/site.ts`). On metis.fun, `proxy.ts` serves
-  every page from `/metis/*` and the root layout drops the Web3GPT chrome. Chats always run on
-  w3gpt.ai. A new platform section must be added to `PLATFORM_SECTIONS` in
-  `lib/not-found-markdown.ts` (a test enforces it).
+- The platform's pages used to be the `/metis` section of this app. `next.config.ts` redirects
+  `/metis` and everything under it to the same path on metis.fun (temporary redirects, query
+  kept). Links to the platform are built with `platformUrl` (`lib/agent-hub/platform-site.ts`);
+  do not add platform pages here again.
+- When the hub contract changes (a new version is a new address), metis-fun needs the new ABI,
+  creation bytecode and addresses copied over. Its tests recompute the addresses from the
+  bytecode, so a stale copy fails there.
 
 ### Verification queue
 
@@ -335,7 +357,8 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   explorers (`lib/blockscout.ts`, `lib/etherscan.ts`), `lib/deployment-analytics.ts`.
 - **Hub / Metis platform:** `contracts/`, `lib/agent-hub/*`, `lib/data/onchain-agents.ts`,
   `app/api/metis/*`, `app/api/wallet-deploy/*`, `lib/agent-hub/wallet-launch.ts` (browser side),
-  `app/metis/*`, `components/metis/*`, `lib/site.ts` and `proxy.ts`.
+  `app/publish-agent`, and the metis-fun repository for anything the site shows or the API it
+  reads.
 - **Data model:** `lib/types.ts` and `lib/data/kv.ts` before any route or UI.
 - **Dependencies:** wagmi stays on 2.x until RainbowKit ships wagmi 3 support (RainbowKit 2.2.x
   peers on `wagmi ^2.9.0`); check its peer range before upgrading wagmi.

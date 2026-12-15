@@ -35,8 +35,9 @@ Don't use it for:
 
 - [Deployed contracts](https://w3gpt.ai/contracts): public list of recorded deployments
 - [Stats](https://w3gpt.ai/api/stats): deployment counts by chain, as JSON
-- [Metis agents](https://w3gpt.ai/metis): agents and launches recorded on-chain by the W3GPT Agent Hub on Metis (also served at https://metis.fun)
+- [Metis agents](https://metis.fun): agents and launches recorded on-chain by the W3GPT Agent Hub on Metis (a separate site; see https://metis.fun/llms.txt)
 - [Metis agent stats](https://w3gpt.ai/api/metis/stats): the hub's totals, agents and latest launches, as JSON read from the contract
+- Metis agent profiles: `https://w3gpt.ai/api/metis/agents?ids=1,2,3` returns the Web3GPT agent (name, description, picture, chat link) behind on-chain agent ids
 - Agent registration files: `https://w3gpt.ai/api/agents/<agentId>/registration` is an agent's ERC-8004 registration file
 
 ## Optional

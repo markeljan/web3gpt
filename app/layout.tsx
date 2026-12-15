@@ -2,7 +2,7 @@ import "@/app/globals.css"
 import { Analytics } from "@vercel/analytics/react"
 import type { Metadata, Viewport } from "next"
 import { JetBrains_Mono as FontMono, Inter as FontSans } from "next/font/google"
-import { cookies, headers } from "next/headers"
+import { cookies } from "next/headers"
 import { ThemeProvider } from "next-themes"
 import type { ReactNode } from "react"
 import { Header } from "@/components/header/header"
@@ -15,7 +15,6 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { getSession } from "@/lib/auth"
 import { APP_URL } from "@/lib/config"
-import { getSite } from "@/lib/site"
 import { cn } from "@/lib/utils"
 
 const fontSans = FontSans({
@@ -109,10 +108,8 @@ export const viewport: Viewport = {
 }
 
 export default async function Layout({ children }: { children: ReactNode }) {
-  const [session, cookieStore, headerList] = await Promise.all([getSession(), cookies(), headers()])
+  const [session, cookieStore] = await Promise.all([getSession(), cookies()])
   const cookiesValue = cookieStore.get("cookie")?.value
-  // metis.fun shows the Metis agents platform on its own, without Web3GPT's sidebar and header.
-  const site = getSite(headerList.get("host"))
 
   return (
     <html className={cn(fontSans.variable, fontMono.variable)} lang="en" suppressHydrationWarning>
@@ -127,20 +124,16 @@ export default async function Layout({ children }: { children: ReactNode }) {
           <TooltipProvider>
             <Web3Provider cookiesValue={cookiesValue}>
               <MiniAppInitializer />
-              {site === "metis" ? (
-                <main className="bg-background flex h-screen flex-col overflow-hidden">{children}</main>
-              ) : (
-                <div className="flex h-screen overflow-hidden">
-                  <PermanentSidebar user={session?.user}>
-                    <SidebarContent />
-                  </PermanentSidebar>
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <Header />
-                    {/* Routes own their own scroll container so chat can pin to the bottom. */}
-                    <main className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">{children}</main>
-                  </div>
+              <div className="flex h-screen overflow-hidden">
+                <PermanentSidebar user={session?.user}>
+                  <SidebarContent />
+                </PermanentSidebar>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <Header />
+                  {/* Routes own their own scroll container so chat can pin to the bottom. */}
+                  <main className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">{children}</main>
                 </div>
-              )}
+              </div>
               <Toaster
                 toastOptions={{
                   duration: 2000,

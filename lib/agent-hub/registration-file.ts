@@ -18,7 +18,8 @@ export type AgentRegistration = {
 export const getRegistrationUrl = (origin: string, agentId: string): string =>
   `${origin}/api/agents/${encodeURIComponent(agentId)}/registration`
 
-const toAbsoluteUrl = (url: string, origin: string): string => (url.startsWith("/") ? `${origin}${url}` : url)
+/** Built-in agents have pictures served by this app (`/assets/...`); anything else is already absolute. */
+export const toAbsoluteUrl = (url: string, origin: string): string => (url.startsWith("/") ? `${origin}${url}` : url)
 
 export const buildRegistrationFile = ({
   agent,

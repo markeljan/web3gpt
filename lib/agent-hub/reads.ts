@@ -188,38 +188,3 @@ export const invalidateHubSnapshot = async (chainId: number) => {
     await redis.del(snapshotKey(hub)).catch(() => undefined)
   }
 }
-
-/**
- * One agent's numbers. Served from the snapshot when it is there; an agent
- * listed after the first `MAX_AGENTS` is read from the hub directly. Null when
- * the hub does not list the id or cannot be read.
- */
-export const getHubAgent = async (chainId: number, onchainAgentId: string): Promise<HubAgent | null> => {
-  const snapshot = await getHubSnapshot(chainId)
-  if (snapshot?.status !== "live") {
-    return null
-  }
-  const known = snapshot.agents.find((agent) => agent.onchainAgentId === onchainAgentId)
-  if (known || snapshot.totals.agents <= snapshot.agents.length) {
-    return known ?? null
-  }
-  const client = getHubChainClient(chainId)
-  if (!client) {
-    return null
-  }
-  try {
-    const agentId = BigInt(onchainAgentId)
-    const contract = { abi: agentHubAbi, address: snapshot.hubAddress } as const
-    const [agent, owner] = await withTimeout(
-      Promise.all([
-        client.readContract({ ...contract, args: [agentId], functionName: "getAgent" }),
-        client.readContract({ ...contract, args: [agentId], functionName: "agentOwner" }),
-      ]),
-      READ_TIMEOUT_MS,
-      "Timed out reading the agent"
-    )
-    return agent.listed ? toHubAgent({ agent, agentId, owner }) : null
-  } catch {
-    return null
-  }
-}

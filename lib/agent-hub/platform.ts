@@ -2,17 +2,22 @@ import "server-only"
 import type { AgentHubDeployment } from "@/lib/agent-hub/config"
 import { AGENT_HUB_CHAIN_IDS, AGENT_PLATFORM_CHAIN_ID, getAgentHub } from "@/lib/agent-hub/config"
 import type { HubAgent, HubLaunch, HubSnapshot } from "@/lib/agent-hub/reads"
-import { getHubAgent, getHubSnapshot } from "@/lib/agent-hub/reads"
+import { getHubSnapshot } from "@/lib/agent-hub/reads"
 import { getChainById } from "@/lib/config"
 import { findAgentById } from "@/lib/data/agents"
 import type { OnchainAgentLink } from "@/lib/data/onchain-agents"
 import { getHiddenOnchainAgentIds, getOnchainAgentLinks } from "@/lib/data/onchain-agents"
 import type { Agent, ChainWithIcon } from "@/lib/types"
 
-// The platform's view of the hub: on-chain numbers joined with what W3GPT knows
-// about each agent (its name, description, picture, and the chat to open).
-// Agents that were listed on the hub some other way have no profile here and
-// are shown by their on-chain identity alone.
+// The hub's numbers joined with what W3GPT knows about each agent (its name,
+// description, picture, and the chat to open). Agents that were listed on the
+// hub some other way have no profile here and are known by their on-chain
+// identity alone.
+//
+// The pages that show this are a separate app, metis.fun. It reads the hub from
+// the chain itself and asks this app only for the profiles
+// (`getOnchainAgentProfiles`, served by app/api/metis/agents). `getPlatform` is
+// what the public stats API returns.
 
 /** The public part of a W3GPT agent. Instructions are never part of it. */
 export type AgentProfile = Pick<Agent, "creator" | "description" | "id" | "imageUrl" | "name">
@@ -69,9 +74,9 @@ export const rankAgents = <T extends HubAgent>(agents: T[]): T[] =>
     .map(({ agent }) => agent)
 
 /**
- * Everything the platform pages need for a chain, or null for a chain without
- * a hub. W3GPT's own records are optional context: when they cannot be read,
- * the on-chain data is still shown.
+ * The hub's state on a chain with W3GPT's profiles joined in, or null for a
+ * chain without a hub. W3GPT's own records are optional context: when they
+ * cannot be read, the on-chain data is still returned.
  */
 export const getPlatform = async (chainId: number): Promise<Platform | null> => {
   const hub = getAgentHub(chainId)
@@ -102,30 +107,39 @@ export const getPlatform = async (chainId: number): Promise<Platform | null> => 
   return { agents, chain, hub, launches, status: snapshot.status, totals: snapshot.totals }
 }
 
-/** One agent with its profile and its recent launches, or null when the platform does not show it. */
-export const getPlatformAgent = async (
-  chainId: number,
-  onchainAgentId: string
-): Promise<{ agent: PlatformAgent; launches: PlatformLaunch[]; platform: Platform } | null> => {
-  const platform = await getPlatform(chainId)
-  if (platform?.status !== "live") {
-    return null
-  }
-  const launches = platform.launches.filter((launch) => launch.agentId === onchainAgentId)
-  const listed = platform.agents.find((agent) => agent.onchainAgentId === onchainAgentId)
-  if (listed) {
-    return { agent: listed, launches, platform }
-  }
+/** The most identities one profiles request may name: as many agents as a hub snapshot lists. */
+export const MAX_PROFILE_IDS = 200
 
-  // Not in the first page of agents: it may be hidden, unknown, or simply further down the list.
-  const [hidden, hubAgent] = await Promise.all([
-    getHiddenOnchainAgentIds(chainId).catch(() => new Set<string>()),
-    getHubAgent(chainId, onchainAgentId),
+export type OnchainAgentProfiles = {
+  /** The ids, among those asked for, that an operator has hidden. They get no profile. */
+  hidden: string[]
+  /** By on-chain id. Identities W3GPT knows nothing about are absent. */
+  profiles: Map<string, AgentProfile>
+}
+
+/**
+ * What W3GPT knows about the given on-chain identities. Unlike `getPlatform`,
+ * this throws when Redis cannot be read: the caller asked for exactly these
+ * records, and "has no profile" must not be confused with "could not look".
+ */
+export const getOnchainAgentProfiles = async (
+  chainId: number,
+  onchainAgentIds: string[]
+): Promise<OnchainAgentProfiles> => {
+  const [links, hiddenIds] = await Promise.all([
+    getOnchainAgentLinks(chainId, onchainAgentIds),
+    getHiddenOnchainAgentIds(chainId),
   ])
-  if (!hubAgent || hidden.has(onchainAgentId)) {
-    return null
-  }
-  const links = await getOnchainAgentLinks(chainId, [onchainAgentId]).catch(() => new Map<string, OnchainAgentLink>())
-  const profiles = await loadProfiles(links.values())
-  return { agent: { ...hubAgent, profile: profiles.get(onchainAgentId) ?? null }, launches, platform }
+  const profiles = new Map<string, AgentProfile>()
+  await Promise.all(
+    [...links.values()]
+      .filter((link) => !hiddenIds.has(link.onchainAgentId))
+      .map(async (link) => {
+        const agent = await findAgentById(link.agentId)
+        if (agent) {
+          profiles.set(link.onchainAgentId, toAgentProfile(agent))
+        }
+      })
+  )
+  return { hidden: onchainAgentIds.filter((id) => hiddenIds.has(id)), profiles }
 }
