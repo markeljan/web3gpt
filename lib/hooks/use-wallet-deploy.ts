@@ -2,8 +2,9 @@ import { useCallback } from "react"
 import { toast } from "sonner"
 import type { Abi, Address, Hash, Hex } from "viem"
 import { publicActions } from "viem"
-import { useAccount, useWalletClient } from "wagmi"
+import { useAccount, usePublicClient, useWalletClient } from "wagmi"
 import { useGlobalStore } from "@/app/state/global-store"
+import type { GasEstimator } from "@/lib/agent-hub/gas"
 import type { AgentHubPlan, LaunchClient } from "@/lib/agent-hub/wallet-launch"
 import { recordDirectLaunch, sendDeployment } from "@/lib/agent-hub/wallet-launch"
 import type { LastDeploymentData, VerifyContractParams } from "@/lib/types"
@@ -66,7 +67,7 @@ const useDeployClient = (): LaunchClient | undefined => {
  */
 const recordLaunchInHub = async (
   client: LaunchClient,
-  launch: { account: Address; deployHash: Hash; plan: AgentHubPlan }
+  launch: { account: Address; deployHash: Hash; estimator: GasEstimator; plan: AgentHubPlan }
 ) => {
   const recordToast = toast.loading("Confirm in your wallet to record the launch on-chain...")
   try {
@@ -108,6 +109,10 @@ export function useWalletDeploy() {
   const { chain: viemChain, address, chainId } = useAccount()
   const { activeAgentId, setLastDeploymentData } = useGlobalStore()
   const walletClient = useDeployClient()
+  // Gas limits are asked of the chain through this app's own connection, not the wallet's
+  // (lib/agent-hub/gas.ts). The wallet's is only the fallback for a chain this app has no
+  // connection to.
+  const publicClient = usePublicClient({ chainId })
 
   const deploy = useCallback(
     async ({
@@ -135,11 +140,13 @@ export function useWalletDeploy() {
           ...(imports ? { sources: imports } : {}),
         })
 
+        const estimator = publicClient ?? walletClient
         const { deployHash, expectedAddress } = await sendDeployment(walletClient, {
           abi,
           account: address,
           args: constructorArgs.map(parseConstructorArg),
           bytecode,
+          estimator,
           plan,
         })
 
@@ -159,7 +166,7 @@ export function useWalletDeploy() {
 
         // Not awaited: the second wallet prompt must not hold up the links below.
         if (plan?.launchPath === "direct") {
-          recordLaunchInHub(walletClient, { account: address, deployHash, plan }).catch(() => undefined)
+          recordLaunchInHub(walletClient, { account: address, deployHash, estimator, plan }).catch(() => undefined)
         }
 
         const finalized = await finalizeDeployment({
@@ -196,7 +203,7 @@ export function useWalletDeploy() {
         toast.dismiss(deployLoadingToast)
       }
     },
-    [viemChain, walletClient, address, setLastDeploymentData, chainId, activeAgentId]
+    [viemChain, walletClient, publicClient, address, setLastDeploymentData, chainId, activeAgentId]
   )
 
   return { deploy }

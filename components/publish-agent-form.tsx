@@ -59,7 +59,7 @@ export function PublishAgentForm({
   const router = useRouter()
   const { address } = useAccount()
   const { writeContractAsync } = useWriteContract()
-  const { isPending, run } = useHubWrite(chainId)
+  const { gasLimit, isPending, run } = useHubWrite(chainId)
   const [selectedId, setSelectedId] = useState("")
   const [fee, setFee] = useState("0")
   const [isWorking, setIsWorking] = useState(false)
@@ -96,15 +96,15 @@ export function PublishAgentForm({
       chainId,
       ownerAddress: address,
     })
-    const receipt = await run(() =>
-      writeContractAsync({
+    const receipt = await run(async () => {
+      const call = {
         abi: agentHubAbi,
         address: hubAddress,
         args: [draft.agentUri, parseEther(fee)],
-        chainId,
         functionName: "registerAgent",
-      })
-    )
+      } as const
+      return writeContractAsync({ ...call, chainId, gas: await gasLimit(call) })
+    })
     if (receipt) {
       await record({ agentId: draft.agentId, name, txHash: receipt.transactionHash })
     }

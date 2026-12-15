@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Address, Hex } from "viem"
-import { getAddress, keccak256, numberToHex, parseTransaction, recoverTransactionAddress, toHex } from "viem"
+import {
+  getAddress,
+  hexToBytes,
+  keccak256,
+  numberToHex,
+  parseTransaction,
+  recoverTransactionAddress,
+  toHex,
+} from "viem"
 import { compileSolidity, readHubArtifact } from "@/contracts/build"
 import { CREATE2_DEPLOYER_RUNTIME_CODE, getHubDeploymentCalldata } from "@/contracts/deployment"
 import type { AgentHubDeployment } from "@/lib/agent-hub/config"
@@ -29,6 +37,22 @@ type StoredTransaction = {
 type CallParams = { data?: Hex; from?: Address; gas?: Hex; input?: Hex; to?: Address; value?: Hex }
 
 const GAS_PRICE = 1_000_000_000n
+/** The most gas an estimate tries a transaction with. */
+const ESTIMATE_CEILING = 12_000_000n
+/** An estimate stops when it is within 1/64th of the least gas that works, as nodes do. */
+const ESTIMATE_PRECISION = 64n
+
+/**
+ * What a transaction costs before any code runs: the base cost, the cost of creating a
+ * contract, and its data (Berlin prices, which Metis charges).
+ */
+export const intrinsicGas = (data: Hex, isCreation: boolean): bigint => {
+  let gas = isCreation ? 53_000n : 21_000n
+  for (const byte of hexToBytes(data)) {
+    gas += byte === 0 ? 4n : 16n
+  }
+  return gas
+}
 const ZERO_HASH = `0x${"00".repeat(32)}` as Hex
 const LOGS_BLOOM = `0x${"00".repeat(256)}` as Hex
 
@@ -77,6 +101,12 @@ const fixtures = () => {
 export class MetisChain {
   readonly chainId: number
   readonly evm: MetisEvm
+  /**
+   * The gas limit the stand-in wallet behind `eth_sendTransaction` picks for a request that
+   * carries none. Unset, it picks plenty. Set it to make the wallet choose badly, as a real
+   * one did on Metis Andromeda (38,597 for a call that needs several times that).
+   */
+  walletGasLimit: bigint | undefined
   private blockNumber = 1n
   private readonly transactions = new Map<Hex, StoredTransaction>()
 
@@ -113,7 +143,11 @@ export class MetisChain {
     })
   }
 
-  /** Runs a transaction, mines it into its own block and remembers it by hash. */
+  /**
+   * Runs a transaction, mines it into its own block and remembers it by hash. `gas` is the
+   * transaction's gas limit as a wallet sets it, so what the code gets to run with is that
+   * minus the intrinsic cost. Without it the transaction gets plenty.
+   */
   async transact({
     data = "0x",
     from,
@@ -129,10 +163,14 @@ export class MetisChain {
     to?: Address
     value?: bigint
   }): Promise<StoredTransaction> {
+    const executionGas = gas === undefined ? undefined : gas - intrinsicGas(data, !to)
+    if (executionGas !== undefined && executionGas < 0n) {
+      throw rpcError(-32_000, "intrinsic gas too low")
+    }
     const nonce = await this.evm.nonceOf(from)
     this.blockNumber += 1n
     this.evm.timestamp += 2n
-    const result = await this.evm.send({ data, from, gas, to, value })
+    const result = await this.evm.send({ data, from, gas: executionGas, to, value })
     const transaction: StoredTransaction = {
       blockNumber: this.blockNumber,
       from,
@@ -148,14 +186,45 @@ export class MetisChain {
   }
 
   /** Runs a call against the current state and throws the changes away. */
-  private async simulate({ data, from, input, to, value }: CallParams): Promise<TxResult> {
+  private async simulate({ data, from, input, to, value }: CallParams, executionGas?: bigint): Promise<TxResult> {
     const sender = from ?? getAddress(`0x${"00".repeat(20)}`)
     await this.evm.snapshot()
     try {
-      return await this.evm.send({ data: data ?? input ?? "0x", from: sender, to, value: value ? BigInt(value) : 0n })
+      return await this.evm.send({
+        data: data ?? input ?? "0x",
+        from: sender,
+        gas: executionGas,
+        to,
+        value: value ? BigInt(value) : 0n,
+      })
     } finally {
       await this.evm.restore()
     }
+  }
+
+  /**
+   * What a node answers to `eth_estimateGas`: the least gas limit the transaction succeeds
+   * with, found by trying. A call into another contract keeps 1/64th of its gas back at
+   * every level, so this is more than the gas the transaction ends up using. That gap is
+   * why a limit taken from the gas used, or guessed by a wallet, runs out.
+   */
+  private async estimateGas(params: CallParams): Promise<bigint> {
+    const generous = await this.simulate(params, ESTIMATE_CEILING)
+    if (!generous.ok) {
+      throw rpcError(3, "execution reverted", generous.output)
+    }
+    // It cannot succeed with less than it uses, and it does succeed with the ceiling.
+    const likely = generous.gasUsed + generous.gasUsed / 2n
+    const ceiling = likely < ESTIMATE_CEILING && (await this.simulate(params, likely)).ok ? likely : ESTIMATE_CEILING
+    const narrow = async (tooLittle: bigint, enough: bigint): Promise<bigint> => {
+      if (enough - tooLittle <= enough / ESTIMATE_PRECISION) {
+        return enough
+      }
+      const middle = (enough + tooLittle) / 2n
+      return (await this.simulate(params, middle)).ok ? narrow(tooLittle, middle) : narrow(middle, enough)
+    }
+    const executionGas = await narrow(generous.gasUsed - 1n, ceiling)
+    return intrinsicGas(params.data ?? params.input ?? "0x", !params.to) + executionGas
   }
 
   private block() {
@@ -248,18 +317,13 @@ export class MetisChain {
         }
         return result.output
       }
-      case "eth_estimateGas": {
-        const result = await this.simulate(args[0] as CallParams)
-        if (!result.ok) {
-          throw rpcError(3, "execution reverted", result.output)
-        }
-        // Execution gas plus a generous allowance for calldata and the base cost.
-        return numberToHex(result.gasUsed + 300_000n)
-      }
+      case "eth_estimateGas":
+        return numberToHex(await this.estimateGas(args[0] as CallParams))
       case "eth_sendRawTransaction":
         return await this.sendRaw(args[0] as Hex)
       case "eth_sendTransaction": {
-        // What a wallet does with a request from a page: sign as `from` and send.
+        // What a wallet does with a request from a page: sign as `from` and send. It keeps
+        // the gas limit the page asked for, and picks its own only when there is none.
         const { data, from, gas, input, to, value } = args[0] as CallParams
         if (!from) {
           throw rpcError(-32_602, "eth_sendTransaction needs a from address")
@@ -267,7 +331,7 @@ export class MetisChain {
         const transaction = await this.transact({
           data: data ?? input ?? "0x",
           from: getAddress(from),
-          gas: gas ? BigInt(gas) : undefined,
+          gas: gas ? BigInt(gas) : this.walletGasLimit,
           to: to ?? undefined,
           value: value ? BigInt(value) : 0n,
         })
