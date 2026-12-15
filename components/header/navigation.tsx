@@ -3,7 +3,7 @@
 import { ExternalLink } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { NAVIGATION_ITEMS } from "@/components/sidebar/constants"
+import { isNavigationItemActive, NAVIGATION_ITEMS } from "@/components/sidebar/constants"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -20,7 +20,7 @@ export function Navigation({ className, variant = "desktop" }: NavigationProps) 
       <nav className={cn("flex flex-col space-y-2", className)}>
         {NAVIGATION_ITEMS.map((item) => {
           const Icon = item.icon
-          const isActive = !item.external && pathname === item.href
+          const isActive = isNavigationItemActive(item, pathname)
           const isExternal = item.external
 
           return (
@@ -55,7 +55,7 @@ export function Navigation({ className, variant = "desktop" }: NavigationProps) 
     <nav className={cn("flex items-center space-x-1", className)}>
       {NAVIGATION_ITEMS.map((item) => {
         const Icon = item.icon
-        const isActive = !item.external && pathname === item.href
+        const isActive = isNavigationItemActive(item, pathname)
         const isExternal = item.external
 
         return (

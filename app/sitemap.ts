@@ -16,6 +16,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${APP_URL}/about`,
     },
     {
+      changeFrequency: "monthly",
+      lastModified: new Date(),
+      priority: 0.5,
+      url: `${APP_URL}/publish-agent`,
+    },
+    {
       changeFrequency: "yearly",
       lastModified: new Date(),
       priority: 0.4,

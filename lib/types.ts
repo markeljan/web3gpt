@@ -118,9 +118,13 @@ export type VerifyContractParams = {
 export type WalletDeployArtifact = {
   abi: Abi
   bytecode: Hash
+  /** The chain the artifact was compiled for, when the caller named one. */
+  chainId?: number
   /** Missing on artifacts prepared before compiler selection existed. */
   compilerVersion?: string
   contractName: string
+  /** The `evmVersion` the compiler was given. Missing on older artifacts and older compilers. */
+  evmVersion?: string
   sources: SolcInputSources
   standardJsonInput: string
 }

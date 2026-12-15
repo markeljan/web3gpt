@@ -8,11 +8,14 @@ import { signIn } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
 
 interface LoginButtonProps extends ButtonProps {
+  /** Where to land after signing in. A path on this site. */
+  callbackURL?: string
   showGithubIcon?: boolean
   text?: string
 }
 
 export function LoginButton({
+  callbackURL = "/",
   text = "Login with GitHub",
   showGithubIcon = true,
   className,
@@ -25,7 +28,7 @@ export function LoginButton({
       disabled={isLoading}
       onClick={() => {
         setIsLoading(true)
-        signIn.social({ callbackURL: "/", provider: "github" })
+        signIn.social({ callbackURL, provider: "github" })
       }}
       variant="outline"
       {...props}

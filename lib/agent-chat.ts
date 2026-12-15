@@ -71,13 +71,40 @@ export const toModelMessages = (messages: UIMessage[]) =>
 
 const availableChainsText = AGENT_DEPLOY_CHAINS.map((chain) => `${chain.name} (chainId: ${chain.id})`).join(", ")
 
-export const buildAgentSystemPrompt = (instructions: string): string => `${instructions || DEFAULT_AGENT.instructions}
+/**
+ * Where a turn is served. The browser chat has a wallet deploy button on every
+ * Solidity code block; the skill API has only the server wallet.
+ */
+export type AgentSurface = "web" | "skill"
+
+const METIS_EVM_NOTE =
+  "Metis Andromeda (chainId 1088, a mainnet where gas is paid in METIS) and Metis Sepolia (chainId 59902) run a pre-Cancun EVM. Contracts for them are compiled for the shanghai EVM, and unversioned OpenZeppelin imports resolve to 5.4.0, the last release that compiles for it. Do not use transient storage, blob opcodes or OpenZeppelin 5.5 and later on these chains."
+
+const METIS_DEPLOY_NOTES: Record<AgentSurface, string> = {
+  skill:
+    "On Metis Andromeda, deployContract sends the deployment from the Web3GPT server wallet. Write constructors that take the owner or recipient as an argument (for example `address initialOwner`) instead of using msg.sender, and ask the caller which address that should be.",
+  web: "On Metis Andromeda, prefer that the user deploys from their own wallet with the Deploy Contract button on the code block: their wallet owns the contract, and the launch is recorded on-chain in the W3GPT Agent Hub for them and for this agent. Write constructors that take the owner or recipient as an argument (for example `address initialOwner`) instead of using msg.sender, so the launch takes a single transaction. Call deployContract for Metis Andromeda only when the user explicitly asks you to deploy it for them.",
+}
+
+export const buildAgentSystemPrompt = (
+  instructions: string,
+  surface: AgentSurface = "web"
+): string => `${instructions || DEFAULT_AGENT.instructions}
 
 Current Settings:
 - Compiler Version: ${DEFAULT_COMPILER_VERSION}
-- Available Chains: ${availableChainsText}`
+- Available Chains: ${availableChainsText}
 
-const getAgentRuntime = async ({ agentId, userId, callerId }: Omit<AgentChatParams, "messages">) => {
+Chain notes:
+- ${METIS_EVM_NOTE}
+- ${METIS_DEPLOY_NOTES[surface]}`
+
+const getAgentRuntime = async ({
+  agentId,
+  userId,
+  callerId,
+  surface,
+}: Omit<AgentChatParams, "messages"> & { surface: AgentSurface }) => {
   const deploySendBy = Date.now() + DEPLOY_SEND_BY_MS
   const agent = await getAgentById(agentId)
   // KV-stored agents are untyped at runtime and older records lack toolNames.
@@ -86,13 +113,14 @@ const getAgentRuntime = async ({ agentId, userId, callerId }: Omit<AgentChatPara
 
   return {
     agent,
-    systemPrompt: buildAgentSystemPrompt(agent.instructions || DEFAULT_AGENT.instructions),
+    systemPrompt: buildAgentSystemPrompt(agent.instructions || DEFAULT_AGENT.instructions, surface),
     tools,
   }
 }
 
+/** One complete reply, for the skill API (other agents, no browser wallet). */
 export const generateAgentReply = async ({ agentId, messages, userId, callerId }: AgentChatParams) => {
-  const { agent, tools, systemPrompt } = await getAgentRuntime({ agentId, callerId, userId })
+  const { agent, tools, systemPrompt } = await getAgentRuntime({ agentId, callerId, surface: "skill", userId })
 
   const result = await generateText({
     instructions: systemPrompt,
@@ -107,8 +135,9 @@ export const generateAgentReply = async ({ agentId, messages, userId, callerId }
   return { agent, result, tools }
 }
 
+/** A streamed reply, for the browser chat. */
 export const streamAgentReply = async ({ agentId, messages, userId, callerId }: AgentChatParams) => {
-  const { agent, tools, systemPrompt } = await getAgentRuntime({ agentId, callerId, userId })
+  const { agent, tools, systemPrompt } = await getAgentRuntime({ agentId, callerId, surface: "web", userId })
 
   const result = streamText({
     instructions: systemPrompt,

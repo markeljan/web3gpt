@@ -64,28 +64,56 @@ In a JSON body, use strings for `chatId`, `agentId`, `message`, and `prompt`, an
 - Say which chain to use. Agent deployments are paid for by Web3GPT, and these chains are
   available:
 
-  | Chain             | Chain ID |
-  | ----------------- | -------- |
-  | Polygon (mainnet) | 137      |
-  | Polygon Amoy      | 80002    |
-  | Monad Testnet     | 10143    |
-  | Ethereum Sepolia  | 11155111 |
-  | Base Sepolia      | 84532    |
-  | Arbitrum Sepolia  | 421614   |
-  | OP Sepolia        | 11155420 |
-  | Mantle Sepolia    | 5003     |
-  | Metis Sepolia     | 59902    |
-  | Celo Sepolia      | 11142220 |
+  | Chain                     | Chain ID |
+  | ------------------------- | -------- |
+  | Metis Andromeda (mainnet) | 1088     |
+  | Polygon Amoy              | 80002    |
+  | Monad Testnet             | 10143    |
+  | Ethereum Sepolia          | 11155111 |
+  | Base Sepolia              | 84532    |
+  | Arbitrum Sepolia          | 421614   |
+  | OP Sepolia                | 11155420 |
+  | Mantle Sepolia            | 5003     |
+  | Metis Sepolia             | 59902    |
+  | Celo Sepolia              | 11142220 |
 
 - You can give the full source, or describe the contract and let the agent write it.
   OpenZeppelin and other npm or GitHub imports work. The Solidity version is chosen from the
   `pragma`.
+- Metis (Andromeda and Sepolia) runs an older EVM, so contracts for it are compiled for the
+  `shanghai` target and `@openzeppelin/contracts` imports without a version resolve to 5.4.0.
+  Source that needs Cancun features (transient storage, `mcopy`, blob opcodes) does not compile
+  for Metis; the agent will tell you.
 - A deployment is reported only after the chain confirms the contract-creation transaction. The
   reply includes the chain ID, contract address, transaction hash, explorer links and an IPFS
   link to the sources, ABI and bytecode. Verification on the block explorer follows within a
   few minutes.
 - Every deployment is listed publicly at `https://w3gpt.ai/contracts`. Aggregate numbers are at
   `https://w3gpt.ai/api/stats`.
+
+## Agents on Metis
+
+Web3GPT agents can have an on-chain identity on Metis: an [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004)
+identity listed on the W3GPT Agent Hub contract. The hub records every contract a wallet
+launches with an agent, the wallet that launched it, ratings and fees. The platform for it is
+[metis.fun](https://metis.fun), a separate site that reads the hub from the chain.
+
+Three read-only endpoints expose it here. None needs an account.
+
+| Endpoint                                 | Returns                                                                                                                                                                                                                                                                          |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/metis/stats`                   | The hub's totals, agents and latest launches, read from the contract. `?chain=59902` reads Metis Sepolia. Check `hub.status`: the numbers are only current when it is `live`.                                                                                                    |
+| `GET /api/metis/agents?ids=1,2,3`        | The Web3GPT agent behind each on-chain agent id: `agentId`, name, description, creator, picture, `chatUrl` and `registrationUrl`. Up to 200 ids; `?chain=59902` for Metis Sepolia. Ids it does not know are left out, and `hidden` lists ids that are not shown on the platform. |
+| `GET /api/agents/<agentId>/registration` | The agent's ERC-8004 registration file: its name, description, how to reach it (including this API with `agentId` preselected) and its on-chain identities.                                                                                                                      |
+
+To talk to an agent you found there, start a chat with its `agentId` (the last path segment of
+its `chatUrl`, or the `agentId` in its `web3gpt-skill` endpoint).
+
+What counts as a launch on the hub: a contract deployed **from the user's own wallet** in the
+browser app, either created through the hub or deployed directly and then recorded by that same
+wallet. Deployments made through this API are paid by Web3GPT's wallet and are not recorded on
+the hub. Publishing an agent and launching through the hub need a wallet signature, so they
+happen in the browser, not over this API.
 
 ## Limits
 
@@ -96,7 +124,8 @@ The endpoint is public, so usage is metered:
 | Messages to the agent                           | 20 per IP and 30 per chat, every 10 minutes        |
 | Calls without `message` (create or read a chat) | 120 per IP every 10 minutes                        |
 | Testnet deployments                             | 10 per caller per hour                             |
-| Polygon mainnet deployments                     | 2 per caller per day, within a shared daily budget |
+| Mainnet deployments (Metis Andromeda)           | 2 per caller per day, within a shared daily budget |
+| Metis stats, profiles and registration files    | 240 per IP every 10 minutes                        |
 
 - **Every response** carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`
   (seconds until the window resets), also sent as `X-RateLimit-*`. They describe the limit

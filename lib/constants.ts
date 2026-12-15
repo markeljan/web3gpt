@@ -5,6 +5,7 @@ import {
   celoAlfajores,
   celoSepolia,
   mantleSepoliaTestnet,
+  metis,
   metisSepolia,
   monadTestnet,
   optimismSepolia,
@@ -39,7 +40,7 @@ When writing smart contracts:
 4. Use OpenZeppelin libraries when appropriate
 5. Add clear comments and NatSpec documentation
 
-You can deploy contracts to supported testnets and Polygon mainnet. Always confirm the target chain with the user before deployment, and be especially careful before deploying to mainnet.`,
+You can deploy contracts to supported testnets and to one mainnet, Metis Andromeda. Always confirm the target chain with the user before deployment, and be especially careful before deploying to mainnet.`,
   name: "Web3GPT",
   toolNames: DEFAULT_TOOL_NAMES,
   userId: "12901349",
@@ -55,11 +56,11 @@ export const DEFAULT_COMPILER_VERSION = "v0.8.39+commit.ce47f2c8"
  */
 export const LEGACY_COMPILER_VERSION = "v0.8.29+commit.ab55807c"
 
-export const POLYGON_MAINNET_PUBLIC_RPC_URL = "https://polygon.drpc.org"
 export const POLYGON_AMOY_PUBLIC_RPC_URL = "https://polygon-amoy.drpc.org"
+export const METIS_ANDROMEDA_PUBLIC_RPC_URL = "https://andromeda.metis.io/?owner=1088"
 
 export const RPC_URLS: Record<number, string> = {
-  [polygon.id]: POLYGON_MAINNET_PUBLIC_RPC_URL,
+  [metis.id]: process.env.NEXT_PUBLIC_METIS_RPC_URL || METIS_ANDROMEDA_PUBLIC_RPC_URL,
   [sepolia.id]: `https://eth-sepolia.g.alchemy.com/v2/${process.env.NEXT_PUBLIC_ALCHEMY_API_KEY}`,
   [polygonAmoy.id]: process.env.NEXT_PUBLIC_POLYGON_AMOY_RPC_URL || POLYGON_AMOY_PUBLIC_RPC_URL,
   [baseSepolia.id]: `https://base-sepolia.g.alchemy.com/v2/${process.env.NEXT_PUBLIC_ALCHEMY_API_KEY}`,
@@ -71,6 +72,23 @@ export const RPC_URLS: Record<number, string> = {
   [monadTestnet.id]: process.env.NEXT_PUBLIC_ALCHEMY_API_KEY
     ? `https://monad-testnet.g.alchemy.com/v2/${process.env.NEXT_PUBLIC_ALCHEMY_API_KEY}`
     : monadTestnet.rpcUrls.default.http[0],
+}
+
+// Metis Andromeda, the Metis mainnet. The Blockscout explorer is the one the
+// Metis team reads and where contracts get verified, so it replaces viem's
+// default (Routescan) for every link, in the app and in connected wallets.
+const metisAndromedaWithIcon = {
+  ...metis,
+  blockExplorers: {
+    default: {
+      apiUrl: "https://andromeda-explorer.metis.io/api",
+      name: "Andromeda Explorer",
+      url: "https://andromeda-explorer.metis.io",
+    },
+  },
+  iconBackground: "#0099FF",
+  iconUrl: "/assets/metis-logo.png",
+  name: "Metis Andromeda",
 }
 
 const metisSepoliaWithIcon = {
@@ -101,6 +119,8 @@ const polygonAmoyWithIcon = {
   iconUrl: "/assets/chains/polygon-logo.png",
 }
 
+// Polygon mainnet is not a deploy target (see RETIRED_CHAINS); this entry only
+// names past deployments.
 const polygonMainnetWithIcon = {
   ...polygon,
   iconBackground: "#8247E5",
@@ -151,9 +171,14 @@ const sepoliaWithIcon = {
   iconUrl: "/assets/chains/ethereum-logo.png",
 }
 
+// Chains a connected wallet can deploy to. The first one is where a new wallet
+// connection lands, so it stays a testnet. Metis Andromeda is the one mainnet
+// here: on it, wallet deployments go through the W3GPT Agent Hub
+// (lib/agent-hub), so every launch is signed by the user's own wallet.
 export const SUPPORTED_CHAINS: [ChainWithIcon, ...ChainWithIcon[]] = [
   polygonAmoyWithIcon,
   monadTestnetWithIcon,
+  metisAndromedaWithIcon,
   metisSepoliaWithIcon,
   mantleSepoliaWithIcon,
   baseSepoliaWithIcon,
@@ -163,16 +188,26 @@ export const SUPPORTED_CHAINS: [ChainWithIcon, ...ChainWithIcon[]] = [
   sepoliaWithIcon,
 ]
 
-export const AGENT_DEPLOY_CHAINS: [ChainWithIcon, ...ChainWithIcon[]] = [polygonMainnetWithIcon, ...SUPPORTED_CHAINS]
+// Chains the agent's server wallet can deploy to. Today they are the chains a
+// wallet can deploy to, so Metis Andromeda is the only mainnet. The two lists
+// stay separate names because they answer different questions (who signs and
+// who pays), and a chain may again be offered to one and not the other.
+export const AGENT_DEPLOY_CHAINS: [ChainWithIcon, ...ChainWithIcon[]] = [...SUPPORTED_CHAINS]
 
 /**
- * Chains that can no longer be deployed to but still appear in stored
+ * Chains that can no longer be deployed to from here but still appear in stored
  * deployment records. They are kept only so /contracts and /api/stats can name
- * them. Celo retired Alfajores in September 2025: its RPC no longer resolves and
- * both of its explorers now redirect to Celo Sepolia, so the entry carries no
- * explorer and those records render without explorer links.
+ * them.
+ *
+ * - Polygon mainnet was an agent-only deploy target until December 2026, when
+ *   mainnet deployments became Metis-only. The chain itself is alive, so its
+ *   records keep their Polygonscan links.
+ * - Celo retired Alfajores in September 2025: its RPC no longer resolves and
+ *   both of its explorers now redirect to Celo Sepolia, so the entry carries no
+ *   explorer and those records render without explorer links.
  */
 export const RETIRED_CHAINS: ChainWithIcon[] = [
+  polygonMainnetWithIcon,
   {
     ...celoAlfajores,
     blockExplorers: undefined,

@@ -40,7 +40,7 @@ describe("deployment analytics", () => {
     expect(deduplicateDeployments(deployments)).toHaveLength(4)
   })
 
-  test("reports Polygon mainnet first, names retired chains, and keeps legacy chains in the total", () => {
+  test("lists deployable chains first, names chains that are no longer targets, and keeps legacy chains in the total", () => {
     const analytics = buildPublicAnalytics({
       customAgentsCreated: 77,
       deployments,
@@ -51,15 +51,15 @@ describe("deployment analytics", () => {
     expect(analytics.recordedDeployments.total).toBe(4)
     expect(analytics.recordedDeployments.byChain).toEqual([
       {
-        chainId: 137,
-        chainName: "Polygon",
-        network: "mainnet",
-        recordedDeployments: 1,
-      },
-      {
         chainId: 80_002,
         chainName: "Polygon Amoy",
         network: "testnet",
+        recordedDeployments: 1,
+      },
+      {
+        chainId: 137,
+        chainName: "Polygon",
+        network: "mainnet",
         recordedDeployments: 1,
       },
       {

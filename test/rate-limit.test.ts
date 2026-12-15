@@ -141,11 +141,13 @@ describe("client IP", () => {
 })
 
 describe("server wallet deployment limits", () => {
-  test("only Polygon mainnet (and unknown chains) count as mainnet", () => {
-    expect(isMainnetChain(137)).toBe(true)
+  test("only Metis Andromeda (and unknown chains) count as mainnet", () => {
+    expect(isMainnetChain(1088)).toBe(true)
     expect(isMainnetChain(80_002)).toBe(false)
     expect(isMainnetChain(84_532)).toBe(false)
     expect(isMainnetChain(11_155_111)).toBe(false)
+    expect(isMainnetChain(59_902)).toBe(false)
+    expect(isMainnetChain(137)).toBe(true)
     expect(isMainnetChain(999_999)).toBe(true)
   })
 
@@ -167,23 +169,40 @@ describe("server wallet deployment limits", () => {
 
   test("mainnet checks the caller and then the global budget, failing closed", async () => {
     const { calls, hit } = recordingHit()
-    expect(await checkDeployAllowance({ callerId: "ip:1.1.1.1", chainId: 137 }, hit)).toEqual({ ok: true })
+    expect(await checkDeployAllowance({ callerId: "ip:1.1.1.1", chainId: 1088 }, hit)).toEqual({ ok: true })
     expect(calls).toEqual([
       { bucket: "deploy:mainnet", failOpen: false, id: "ip:1.1.1.1" },
       { bucket: "deploy:mainnet:global", failOpen: false, id: "all" },
     ])
   })
 
+  test.each([
+    ["Polygon mainnet, which agents no longer deploy to", 137],
+    ["Ethereum mainnet", 1],
+    ["a chain nobody has heard of", 999_999],
+  ])("%s is refused without using any budget", async (_label, chainId) => {
+    const { calls, hit } = recordingHit()
+    const result = await checkDeployAllowance({ callerId: "ip:1.1.1.1", chainId }, hit)
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.reason).toContain(`does not deploy to chain ${chainId}`)
+      expect(result.reason).toContain("Metis Andromeda (1088)")
+      expect(result.reason).toContain("Polygon Amoy (80002)")
+      expect(result.reason).not.toContain("(137)")
+    }
+    expect(calls).toEqual([])
+  })
+
   test("a caller over its mainnet limit doesn't consume the global budget", async () => {
     const { calls, hit } = recordingHit("deploy:mainnet")
-    const result = await checkDeployAllowance({ callerId: "ip:1.1.1.1", chainId: 137 }, hit)
+    const result = await checkDeployAllowance({ callerId: "ip:1.1.1.1", chainId: 1088 }, hit)
     expect(result.ok).toBe(false)
     expect(calls.map((c) => c.bucket)).toEqual(["deploy:mainnet"])
   })
 
   test("an exhausted global mainnet budget refuses with a helpful reason", async () => {
     const { hit } = recordingHit("deploy:mainnet:global")
-    const result = await checkDeployAllowance({ callerId: "user:1", chainId: 137 }, hit)
+    const result = await checkDeployAllowance({ callerId: "user:1", chainId: 1088 }, hit)
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.reason).toContain("testnet")

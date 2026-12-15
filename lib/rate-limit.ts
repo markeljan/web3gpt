@@ -160,19 +160,23 @@ const ONE_HOUR = 3600
 const ONE_DAY = 86_400
 
 export const LIMITS = {
+  /** Recording agent registrations on the Metis platform (each reads a receipt from the chain), per IP. */
+  agentClaim: { bucket: "agent:claim", limit: envInt("RATE_LIMIT_AGENT_CLAIM", 30), windowSeconds: TEN_MINUTES },
+  /** Agent registration drafts on the Metis platform, per IP. Each one stores a record for an hour. */
+  agentDraft: { bucket: "agent:draft", limit: envInt("RATE_LIMIT_AGENT_DRAFT", 10), windowSeconds: ONE_HOUR },
   /** Anonymous chat turns per IP. */
   chatAnonymous: { bucket: "chat:anon", limit: envInt("RATE_LIMIT_CHAT_ANON", 20), windowSeconds: TEN_MINUTES },
   /** Signed-in chat turns per user. */
   chatUser: { bucket: "chat:user", limit: envInt("RATE_LIMIT_CHAT_USER", 60), windowSeconds: TEN_MINUTES },
   /** Contract compiles for wallet deployments, per IP. */
   compile: { bucket: "compile", limit: envInt("RATE_LIMIT_COMPILE", 20), windowSeconds: TEN_MINUTES },
-  /** Polygon mainnet deployments by the server wallet, across all callers, per day. */
+  /** Mainnet (Metis Andromeda) deployments by the server wallet, across all callers, per day. */
   deployMainnetGlobal: {
     bucket: "deploy:mainnet:global",
     limit: envInt("MAINNET_DEPLOY_DAILY_LIMIT", 25),
     windowSeconds: ONE_DAY,
   },
-  /** Polygon mainnet deployments by the server wallet, per caller, per day. */
+  /** Mainnet deployments by the server wallet, per caller, per day. */
   deployMainnetPerCaller: {
     bucket: "deploy:mainnet",
     limit: envInt("MAINNET_DEPLOY_DAILY_LIMIT_PER_CALLER", 2),
@@ -188,6 +192,8 @@ export const LIMITS = {
   emailSubscribe: { bucket: "email", limit: envInt("RATE_LIMIT_EMAIL", 5), windowSeconds: TEN_MINUTES },
   /** Recording wallet deployments, per IP. */
   finalize: { bucket: "finalize", limit: envInt("RATE_LIMIT_FINALIZE", 20), windowSeconds: TEN_MINUTES },
+  /** Public reads of the Metis platform (stats, agent profiles, agent registration files), per IP. */
+  platformRead: { bucket: "platform:read", limit: envInt("RATE_LIMIT_PLATFORM_READ", 240), windowSeconds: TEN_MINUTES },
   /** Skill turns that call the model, per IP and per chat. */
   skillMessage: { bucket: "skill:msg", limit: envInt("RATE_LIMIT_SKILL", 20), windowSeconds: TEN_MINUTES },
   skillMessagePerChat: { bucket: "skill:chat", limit: envInt("RATE_LIMIT_SKILL_CHAT", 30), windowSeconds: TEN_MINUTES },

@@ -140,20 +140,73 @@ const describeConstraints = (constraints: VersionConstraint[]) => {
 }
 
 /**
- * The EVM version every compile targets, pinned rather than left to the
- * compiler: cancun is what every chain in AGENT_DEPLOY_CHAINS supports and
- * what contracts have always been compiled for (it was the default of the
- * previously bundled 0.8.29). Newer compilers, the bundled one included,
- * default to prague (0.8.30) or osaka (0.8.31+), which not every chain
- * supports, and 0.8.24 defaults to shanghai, which rejects the `mcopy` that
- * current OpenZeppelin code (pragma ^0.8.24) uses.
+ * The EVM a compile targets is chosen per chain and pinned, rather than left to
+ * the compiler: newer compilers, the bundled one included, default to prague
+ * (0.8.30) or osaka (0.8.31+), which not every chain runs.
+ *
+ * - `cancun` is the default. It is what every chain in AGENT_DEPLOY_CHAINS
+ *   supports except the ones below, and what contracts were always compiled for
+ *   (it was the default of the previously bundled 0.8.29). 0.8.24 itself
+ *   defaults to shanghai, which rejects the `mcopy` that current OpenZeppelin
+ *   code (pragma ^0.8.24) uses.
+ * - `shanghai` is for chains whose EVM predates Cancun. Metis Andromeda and
+ *   Metis Sepolia run Berlin rules plus PUSH0: MCOPY, transient storage and the
+ *   blob opcodes do not exist there. Contracts compiled for cancun deploy
+ *   without complaint and then revert wherever the compiler used MCOPY, which
+ *   is every function that returns a string: a token deployed that way has no
+ *   readable `name()` or `symbol()`.
  */
-export const TARGET_EVM_VERSION = "cancun"
-const FIRST_CANCUN_COMPILER = "0.8.24"
+export type EvmTarget = "cancun" | "shanghai"
 
-/** `evmVersion` setting for a release, or undefined to keep an older compiler's own default. */
-export const getEvmVersion = (release: SolcRelease): string | undefined =>
-  semver.gte(release.version, FIRST_CANCUN_COMPILER) ? TARGET_EVM_VERSION : undefined
+export const DEFAULT_EVM_TARGET: EvmTarget = "cancun"
+
+/** Metis Andromeda (1088) and Metis Sepolia (59902). */
+export const PRE_CANCUN_CHAIN_IDS: ReadonlySet<number> = new Set([1088, 59_902])
+
+/** The EVM target for a chain. Unknown and unspecified chains get the default. */
+export const getChainEvmTarget = (chainId?: number): EvmTarget =>
+  chainId !== undefined && PRE_CANCUN_CHAIN_IDS.has(chainId) ? "shanghai" : DEFAULT_EVM_TARGET
+
+/** The first compiler that knows each target; older ones cannot be told to use it. */
+const FIRST_COMPILER_FOR: Record<EvmTarget, string> = { cancun: "0.8.24", shanghai: "0.8.20" }
+
+/**
+ * `evmVersion` setting for a release, or undefined to keep an older compiler's
+ * own default. A compiler too old to know the target defaults to something
+ * older still, so it never emits an opcode the target lacks.
+ */
+export const getEvmVersion = (release: SolcRelease, target: EvmTarget = DEFAULT_EVM_TARGET): string | undefined =>
+  semver.gte(release.version, FIRST_COMPILER_FOR[target]) ? target : undefined
+
+/**
+ * npm packages pinned when compiling for a pre-Cancun chain, applied to imports
+ * that name no version. OpenZeppelin Contracts 5.5 and later use `mcopy`
+ * (utils/Bytes.sol, utils/Memory.sol and what builds on them, which includes
+ * ERC721, ERC1155 and the ERC20 extensions), so the unversioned import, which
+ * resolves to the latest release, stops compiling for shanghai. 5.4.0 is the
+ * newest release whose token, access, utils and finance contracts all compile
+ * for it.
+ */
+export const PRE_CANCUN_PACKAGE_PINS: Readonly<Record<string, string>> = {
+  "@openzeppelin/contracts": "5.4.0",
+  "@openzeppelin/contracts-upgradeable": "5.4.0",
+}
+
+/** Package pins for a target: none for cancun. */
+export const getPackagePins = (target: EvmTarget): Readonly<Record<string, string>> | undefined =>
+  target === "shanghai" ? PRE_CANCUN_PACKAGE_PINS : undefined
+
+// e.g. 'The "mcopy" instruction is only available for Cancun-compatible VMs (you are currently compiling for "shanghai").'
+const NEEDS_CANCUN_REGEX = /cancun/iu
+
+/**
+ * Adds what to do about it to a compiler error that says the code needs Cancun,
+ * when the target chain does not have it. Other errors pass through unchanged.
+ */
+export const explainEvmTargetError = (message: string, target: EvmTarget): string =>
+  target === "shanghai" && NEEDS_CANCUN_REGEX.test(message)
+    ? `${message}\n\nThis chain (Metis) runs a pre-Cancun EVM, so the contract is compiled for shanghai. Remove transient storage (tstore/tload, the transient keyword), mcopy and blob opcodes, and do not pin OpenZeppelin above ${PRE_CANCUN_PACKAGE_PINS["@openzeppelin/contracts"]}: imports without a version use that release automatically.`
+    : message
 
 /** The bundled compiler, when it satisfies every pragma. No network needed. */
 export const getBundledIfSatisfied = (constraints: VersionConstraint[]): SolcRelease | null =>

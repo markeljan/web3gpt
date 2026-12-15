@@ -3,7 +3,7 @@
   "info": {
     "title": "Web3GPT Skill API",
     "description": "Simple agent-first chat API for Web3GPT. Start a chat with no params, then continue with the returned chatId.\n\n## Versioning\n\nThe API is versioned in the URL path. `/api/v2` is the current major version; `/api` is an alias for it. Pin `/api/v2` to stay on this version. Within a major version, changes are additive only: new optional parameters, new response fields, new error codes. Breaking changes ship under a new path (`/api/v3`).\n\n## Deprecation\n\nWhen a version or operation is scheduled for removal, its responses carry a `Deprecation` header (RFC 9745) and a `Sunset` header (RFC 8594) with the removal date, and the change is listed in the skill guide (https://w3gpt.ai/skill.md). A deprecated version keeps working for at least 90 days after the `Deprecation` header first appears.",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
   "servers": [
     {
@@ -42,16 +42,26 @@
           },
           "history": {
             "anyOf": [
-              { "type": "boolean", "nullable": true },
-              { "type": "string" }
+              {
+                "type": "boolean",
+                "nullable": true
+              },
+              {
+                "type": "string"
+              }
             ],
             "description": "Return full simplified history when true. The strings true and 1 also enable it.",
             "default": false
           },
           "full": {
             "anyOf": [
-              { "type": "boolean", "nullable": true },
-              { "type": "string" }
+              {
+                "type": "boolean",
+                "nullable": true
+              },
+              {
+                "type": "string"
+              }
             ],
             "description": "Alias for history. The strings true and 1 also enable it.",
             "default": false
@@ -181,12 +191,367 @@
               "not_found",
               "internal_error",
               "model_quota_exhausted",
-              "reply_timeout"
+              "reply_timeout",
+              "invalid_ids",
+              "unavailable"
             ]
           },
           "error": {
             "type": "string",
             "description": "Human-readable explanation of what went wrong."
+          }
+        }
+      },
+      "MetisAgentHubStats": {
+        "type": "object",
+        "required": [
+          "agents",
+          "chainId",
+          "chainName",
+          "definitions",
+          "hub",
+          "launches",
+          "observedAt",
+          "totals"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "integer"
+          },
+          "chainName": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "definitions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "hub": {
+            "type": "object",
+            "required": [
+              "address",
+              "explorerUrl",
+              "identityRegistry",
+              "registryId",
+              "reputationRegistry",
+              "status"
+            ],
+            "properties": {
+              "address": {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{40}$"
+              },
+              "explorerUrl": {
+                "type": "string",
+                "format": "uri"
+              },
+              "identityRegistry": {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{40}$",
+                "description": "The ERC-8004 Identity Registry the hub lists agents from."
+              },
+              "reputationRegistry": {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{40}$",
+                "description": "The ERC-8004 Reputation Registry ratings are mirrored to."
+              },
+              "registryId": {
+                "type": "string",
+                "description": "`eip155:<chainId>:<identityRegistry>`, as used in ERC-8004 registration files."
+              },
+              "status": {
+                "type": "string",
+                "enum": ["live", "not-deployed", "unavailable"],
+                "description": "`live`: the numbers are current. `not-deployed`: there is no contract at the address yet. `unavailable`: the chain could not be read."
+              }
+            }
+          },
+          "totals": {
+            "type": "object",
+            "required": ["agents", "launchers", "launches", "valueWei"],
+            "properties": {
+              "agents": {
+                "type": "integer",
+                "description": "Agents listed on the hub."
+              },
+              "launchers": {
+                "type": "integer",
+                "description": "Distinct wallets with at least one recorded launch."
+              },
+              "launches": {
+                "type": "integer"
+              },
+              "valueWei": {
+                "type": "string",
+                "description": "Launch fees and tips paid to agents through the hub, in wei."
+              }
+            }
+          },
+          "agents": {
+            "type": "array",
+            "description": "Up to 50 agents, most launches first.",
+            "items": {
+              "type": "object",
+              "required": [
+                "launchers",
+                "launches",
+                "launchFeeWei",
+                "onchainAgentId",
+                "ratings"
+              ],
+              "properties": {
+                "onchainAgentId": {
+                  "type": "string",
+                  "description": "The ERC-8004 identity id."
+                },
+                "owner": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-fA-F]{40}$",
+                  "nullable": true
+                },
+                "name": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "description": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "chatUrl": {
+                  "type": "string",
+                  "format": "uri",
+                  "nullable": true
+                },
+                "registrationUrl": {
+                  "type": "string",
+                  "format": "uri",
+                  "nullable": true
+                },
+                "launches": {
+                  "type": "integer"
+                },
+                "launchers": {
+                  "type": "integer"
+                },
+                "launchFeeWei": {
+                  "type": "string",
+                  "description": "Wei of the chain's native token, as a decimal string."
+                },
+                "earnedWei": {
+                  "type": "string",
+                  "description": "Wei of the chain's native token, as a decimal string."
+                },
+                "ratings": {
+                  "type": "integer"
+                },
+                "averageScore": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "launches": {
+            "type": "array",
+            "description": "Up to 50 launches, newest first.",
+            "items": {
+              "type": "object",
+              "required": [
+                "contractAddress",
+                "launcher",
+                "launchId",
+                "timestamp",
+                "viaFactory"
+              ],
+              "properties": {
+                "launchId": {
+                  "type": "string"
+                },
+                "contractAddress": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-fA-F]{40}$"
+                },
+                "launcher": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-fA-F]{40}$"
+                },
+                "agentId": {
+                  "type": "string",
+                  "description": "The on-chain id of the agent the launch is credited to.",
+                  "nullable": true
+                },
+                "agentName": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "score": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "The launcher's rating of the agent, if they gave one.",
+                  "nullable": true
+                },
+                "timestamp": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "viaFactory": {
+                  "type": "boolean",
+                  "description": "True when the hub created the contract; false when the wallet deployed it and then recorded it."
+                }
+              }
+            }
+          }
+        }
+      },
+      "MetisAgentProfiles": {
+        "type": "object",
+        "required": ["agents", "chainId", "hidden"],
+        "properties": {
+          "chainId": {
+            "type": "integer"
+          },
+          "agents": {
+            "type": "array",
+            "description": "One entry per requested id that belongs to a Web3GPT agent. Ids Web3GPT does not know, and hidden ids, have no entry.",
+            "items": {
+              "type": "object",
+              "required": [
+                "agentId",
+                "chatUrl",
+                "creator",
+                "description",
+                "imageUrl",
+                "name",
+                "onchainAgentId",
+                "registrationUrl"
+              ],
+              "properties": {
+                "onchainAgentId": {
+                  "type": "string",
+                  "description": "The ERC-8004 identity id, as a decimal string."
+                },
+                "agentId": {
+                  "type": "string",
+                  "description": "The Web3GPT agent id. Pass it as `agentId` to the skill API to talk to this agent."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "creator": {
+                  "type": "string"
+                },
+                "imageUrl": {
+                  "type": "string",
+                  "description": "An absolute URL. It was chosen by whoever published the agent."
+                },
+                "chatUrl": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "registrationUrl": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "The agent's ERC-8004 registration file."
+                }
+              }
+            }
+          },
+          "hidden": {
+            "type": "array",
+            "description": "Requested ids that are hidden from the agents platform. Hiding is the only moderation: nothing can be removed on-chain.",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AgentRegistrationFile": {
+        "type": "object",
+        "required": [
+          "active",
+          "description",
+          "image",
+          "name",
+          "registrations",
+          "services",
+          "supportedTrust",
+          "type",
+          "x402Support"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["https://eips.ethereum.org/EIPS/eip-8004#registration-v1"]
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string",
+            "format": "uri"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "x402Support": {
+            "type": "boolean"
+          },
+          "supportedTrust": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["endpoint", "name"],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "`web` (browser chat) or `web3gpt-skill` (this API, with the agent preselected)."
+                },
+                "endpoint": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "registrations": {
+            "type": "array",
+            "description": "The agent's on-chain identities. Empty until one is registered.",
+            "items": {
+              "type": "object",
+              "required": ["agentId", "agentRegistry"],
+              "properties": {
+                "agentId": {
+                  "type": "integer"
+                },
+                "agentRegistry": {
+                  "type": "string",
+                  "description": "`eip155:<chainId>:<identityRegistry>`"
+                }
+              }
+            }
           }
         }
       }
@@ -478,6 +843,171 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PublicStats"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metis/stats": {
+      "get": {
+        "operationId": "getMetisAgentHubStats",
+        "summary": "Read the W3GPT Agent Hub on Metis",
+        "description": "Totals, agents and the latest launches recorded by the W3GPT Agent Hub contract on Metis, read from the contract. Only launches signed by a user's own wallet are recorded there: contracts created through the hub, or deployed by a wallet and recorded by that same wallet. Deployments paid by Web3GPT's server wallet are not counted. No account or API key is needed.",
+        "parameters": [
+          {
+            "name": "chain",
+            "in": "query",
+            "required": false,
+            "description": "1088 for Metis Andromeda (the default) or 59902 for Metis Sepolia. Any other value reads Metis Andromeda.",
+            "schema": {
+              "type": "integer",
+              "enum": [1088, 59902],
+              "default": 1088
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The hub's state. Check `hub.status` before reading the numbers: they are zero unless it is `live`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetisAgentHubStats"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (240 requests per IP every 10 minutes). See `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metis/agents": {
+      "get": {
+        "operationId": "getMetisAgentProfiles",
+        "summary": "Look up the Web3GPT agents behind on-chain agent ids",
+        "description": "The public profile of the Web3GPT agent behind each on-chain agent id (an ERC-8004 identity listed on the W3GPT Agent Hub): its name, description, creator, picture, chat link and registration file. This is what metis.fun shows next to the numbers it reads from the contract. An agent's instructions are never part of it. No account or API key is needed.",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "description": "1 to 200 on-chain agent ids as decimal numbers, separated by commas, e.g. `1,2,3`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+(,\\d+)*$"
+            }
+          },
+          {
+            "name": "chain",
+            "in": "query",
+            "required": false,
+            "description": "1088 for Metis Andromeda (the default) or 59902 for Metis Sepolia. Any other value reads Metis Andromeda.",
+            "schema": {
+              "type": "integer",
+              "enum": [1088, 59902],
+              "default": 1088
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The profiles that exist for the requested ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetisAgentProfiles"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ids` is missing or malformed (`code`: `invalid_ids`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (240 requests per IP every 10 minutes, shared with the other Metis read endpoints). See `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The profiles could not be read right now (`code`: `unavailable`). Keep using an earlier answer and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agents/{id}/registration": {
+      "get": {
+        "operationId": "getAgentRegistrationFile",
+        "summary": "Read an agent's ERC-8004 registration file",
+        "description": "The registration file of a Web3GPT agent, in the ERC-8004 format. Its URL is what an agent's on-chain identity stores as `agentURI`. It names the agent, where to reach it (the browser chat and this skill API), and the on-chain identities that are the same agent. An agent's instructions are never part of it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The Web3GPT agent id, e.g. `agent_web3gpt`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The registration file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRegistrationFile"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No agent with that id (`code`: `agent_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (240 requests per IP every 10 minutes). See `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }

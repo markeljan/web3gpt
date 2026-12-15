@@ -169,6 +169,7 @@ type ImportResolution = {
   localPaths: Set<string>
   localSources: Record<string, string>
   localUnits: Map<string, string>
+  packagePins?: PackagePins
   remoteUnits: Map<string, string>
   signal: AbortSignal
   slots: FetchSlots
@@ -201,16 +202,36 @@ function generatedSourceUnit(resolution: ImportResolution, identity: string, pat
   return `${resolution.generatedDirectory}/${digest}/${fileName}`
 }
 
+/** npm package name to the version its unversioned imports resolve to, e.g. `{ "@openzeppelin/contracts": "5.4.0" }`. */
+export type PackagePins = Readonly<Record<string, string>>
+
 export type ResolveImportsOptions = {
+  /**
+   * Versions for npm imports that name none. Without a pin, `@scope/pkg/File.sol`
+   * resolves to the package's latest release, which may need a newer EVM than the
+   * target chain runs (see PRE_CANCUN_PACKAGE_PINS). An import that names a
+   * version, a local source and a URL are left alone.
+   */
+  packagePins?: PackagePins
   /** Aborts remote fetches. Resolution also stops after `IMPORT_RESOLUTION_TIMEOUT_MS`. */
   signal?: AbortSignal
+}
+
+/** `@scope/pkg/path` becomes `@scope/pkg@<version>/path` when `pins` names the package. */
+export const applyPackagePins = (importPath: string, pins?: PackagePins): string => {
+  for (const [name, version] of Object.entries(pins ?? {})) {
+    if (importPath.startsWith(`${name}/`)) {
+      return `${name}@${version}${importPath.slice(name.length)}`
+    }
+  }
+  return importPath
 }
 
 export async function resolveImports(
   sourceCode: string,
   sourcePath = "",
   localSources: Record<string, string> = {},
-  { signal }: ResolveImportsOptions = {}
+  { packagePins, signal }: ResolveImportsOptions = {}
 ) {
   const localPaths = new Set([...ARTIFACT_FILES, ...Object.keys(localSources)])
   if (sourcePath) {
@@ -230,6 +251,7 @@ export async function resolveImports(
     localSources,
     // Register the entry point first so imports can refer to it without overwriting it.
     localUnits: new Map(sourcePath ? [[sourcePath, sourcePath]] : []),
+    packagePins,
     remoteUnits: new Map(),
     signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
     slots: { active: 0, waiting: [] },
@@ -274,7 +296,8 @@ async function resolveImport(
   let lastError: Error | undefined
 
   for (const importCandidate of importCandidates) {
-    const url = assertAllowedImportUrl(getImportUrl(importCandidate, String(sourcePath)))
+    const pinnedCandidate = applyPackagePins(importCandidate, resolution.packagePins)
+    const url = assertAllowedImportUrl(getImportUrl(pinnedCandidate, String(sourcePath)))
     const remoteUnit = resolution.remoteUnits.get(url.href)
     if (remoteUnit !== undefined) {
       return remoteUnit

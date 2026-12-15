@@ -5,7 +5,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { UserMenu } from "@/components/header/user-menu"
-import { NAVIGATION_ITEMS } from "@/components/sidebar/constants"
+import { isNavigationItemActive, NAVIGATION_ITEMS } from "@/components/sidebar/constants"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { AuthUser } from "@/lib/auth-client"
@@ -38,7 +38,7 @@ export function SidebarCollapsed({ user }: SidebarCollapsedProps) {
         {NAVIGATION_ITEMS.map((item) => {
           const Icon = item.icon
           const isExternal = item.external
-          const isActive = !isExternal && pathname === item.href
+          const isActive = isNavigationItemActive(item, pathname)
 
           return (
             <Tooltip key={item.name}>

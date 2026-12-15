@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { getAgentHub } from "@/lib/agent-hub/config"
 import { useWalletDeploy } from "@/lib/hooks/use-wallet-deploy"
 
 const CONTRACT_NAME_REGEX = /contract\s+(?<part1>\w+)\s*(?:is|\{)/u
@@ -39,6 +40,10 @@ export const DeployContractButton = ({ sourceCode, disabled = false }: { disable
     () => !!chain && supportedChains.find((c) => c.id === chain.id),
     [chain, supportedChains]
   )
+  // viem marks testnets; anything else spends real funds.
+  const isMainnet = Boolean(chain) && chain?.testnet !== true
+  // Chains with a W3GPT Agent Hub (Metis): the wallet path is the one that counts on-chain.
+  const hasAgentHub = Boolean(getAgentHub(chain?.id))
 
   const generateConstructorArgs = useCallback(() => {
     const constructorArgsMatch = CONSTRUCTOR_ARGS_REGEX.exec(sourceCode)
@@ -154,7 +159,7 @@ export const DeployContractButton = ({ sourceCode, disabled = false }: { disable
           <DialogHeader>
             <DialogTitle>Manually Deploy Contract</DialogTitle>
             <DialogDescription>
-              Deploy the contract using your wallet. Must be connected to a supported testnet.
+              Deploy the contract using your wallet. Must be connected to a supported chain.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4 py-4">
@@ -172,13 +177,24 @@ export const DeployContractButton = ({ sourceCode, disabled = false }: { disable
             <div className="flex flex-col gap-2">
               <div className="flex">
                 <p className="text-sm font-medium">Deploy with Wallet</p>
-                <Badge className="ml-2 rounded" variant="destructive">
-                  ADVANCED
+                <Badge className="ml-2 rounded" variant={hasAgentHub ? "default" : "destructive"}>
+                  {hasAgentHub ? "ON-CHAIN CREDIT" : "ADVANCED"}
                 </Badge>
               </div>
               <p className="text-sm text-gray-500">
                 Sign and deploy the contract using your own wallet. Be cautious of risks and network fees.
               </p>
+              {hasAgentHub ? (
+                <p className="text-sm text-gray-500">
+                  On {chain?.name}, your wallet owns the contract and the launch is recorded in the W3GPT Agent Hub for
+                  this agent once the hub is live. Some contracts need a second confirmation to record it.
+                </p>
+              ) : null}
+              {isMainnet ? (
+                <p className="text-destructive text-sm font-medium">
+                  {chain?.name} is a mainnet. This deployment spends real {chain?.nativeCurrency.symbol}.
+                </p>
+              ) : null}
             </div>
             {constructorArgNames.length > 0 ? (
               <div className="flex max-h-48 flex-col gap-4 overflow-y-auto rounded border-2 p-4">

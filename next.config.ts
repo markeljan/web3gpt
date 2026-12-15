@@ -1,5 +1,10 @@
 import type { NextConfig } from "next"
 
+// The agents platform's own site. The same expression is in
+// lib/agent-hub/platform-site.ts (this file cannot rely on the `@/` alias);
+// test/metis-site.test.ts checks that the two agree.
+const PLATFORM_URL = (process.env.NEXT_PUBLIC_METIS_FUN_URL || "https://metis.fun").replace(/\/+$/u, "")
+
 const config: NextConfig = {
   async headers() {
     return [
@@ -34,6 +39,15 @@ const config: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      // The platform's pages used to be the /metis section of this app. They are
+      // metis.fun's now; old links, query included, land on the same page there.
+      // Temporary redirects, so the paths stay free to be used again.
+      { destination: PLATFORM_URL, permanent: false, source: "/metis" },
+      { destination: `${PLATFORM_URL}/:path*`, permanent: false, source: "/metis/:path*" },
+    ]
+  },
   async rewrites() {
     return [
       // Versioned paths for the public API (see "Versioning" in public/openapi.json).
@@ -45,6 +59,18 @@ const config: NextConfig = {
       {
         destination: "/api/stats",
         source: "/api/v2/stats",
+      },
+      {
+        destination: "/api/metis/stats",
+        source: "/api/v2/metis/stats",
+      },
+      {
+        destination: "/api/metis/agents",
+        source: "/api/v2/metis/agents",
+      },
+      {
+        destination: "/api/agents/:id/registration",
+        source: "/api/v2/agents/:id/registration",
       },
       {
         destination: "/api/api-docs",

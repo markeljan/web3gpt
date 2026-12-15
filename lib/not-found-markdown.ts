@@ -1,5 +1,12 @@
 /** Exact single-segment pages, including the API docs rewrite. */
-export const KNOWN_SEGMENTS: ReadonlySet<string> = new Set(["about", "api-docs", "contact", "contracts", "privacy"])
+export const KNOWN_SEGMENTS: ReadonlySet<string> = new Set([
+  "about",
+  "api-docs",
+  "contact",
+  "contracts",
+  "privacy",
+  "publish-agent",
+])
 
 /** True when `pathname` is not served by any page (and so would render the 404 page). */
 export const isUnknownPage = (pathname: string): boolean => {
@@ -23,6 +30,7 @@ There is nothing at \`${shown}\` on Web3GPT.
 ## Where to go next
 
 - [Home](/): chat with the agent
+- [Metis agents](https://metis.fun): agents and launches recorded on Metis
 - [llms.txt](/llms.txt): overview for AI agents
 - [Skill guide](/skill.md): how agents use the HTTP API
 - [API reference](/api-docs): interactive API docs
