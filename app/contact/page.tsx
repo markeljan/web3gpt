@@ -12,7 +12,7 @@ export default function ContactPage() {
     <InfoPage title="Contact Web3GPT">
       <p>
         Web3GPT is an open source project maintained by{" "}
-        <a className={linkClass} href="https://x.com/soko_eth" rel="noopener" target="_blank">
+        <a className={linkClass} href="https://x.com/markeljan" rel="noopener" target="_blank">
           soko.eth
         </a>
         . There is no phone line or support desk. These are the channels to use, in order of preference.

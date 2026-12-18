@@ -62,7 +62,7 @@ export default function AboutPage() {
       <InfoSection title="Who maintains it">
         <p>
           Web3GPT is open source under the MIT license and maintained by{" "}
-          <a className={linkClass} href="https://x.com/soko_eth" rel="noopener" target="_blank">
+          <a className={linkClass} href="https://x.com/markeljan" rel="noopener" target="_blank">
             soko.eth
           </a>
           . The code is on{" "}
