@@ -8,13 +8,13 @@ The [skill API](https://w3gpt.ai/skill.md) and existing `w3gpt` SDK keep their o
 
 ## Try a fixed example on the host
 
-On [Connect](https://w3gpt.ai/connect), choose **Run Counter example**. The public example compiles a fixed Counter, increments 41 to 42, checks the return value and expects a reset to revert. It uses the same restricted worker as the private tools. It takes no arguments, needs no account, and creates no personal build, approval or public transaction. Results can be shared for up to five minutes on the same revision.
+On [Connect](https://w3gpt.ai/connect), choose **Run Counter example**. The public example compiles a fixed two-file Counter, checks the increment event and gas budget, reads 42 and checks that reset reverts with `NotAllowed()`. It uses the same restricted worker as the private tools. It takes no arguments, needs no account, and creates no personal build, approval or public transaction. Results can be shared for up to five minutes on the same revision.
 
 ```sh
 curl --fail --silent --show-error https://w3gpt.ai/connect/demo
 ```
 
-A successful result includes `broadcast: false`, compiler and runtime hashes, a timestamp and gas used for each call. To test your own source, authorize the build tools below.
+A successful result includes `broadcast: false`, the compiler version, build and runtime hashes, a timestamp and gas used for each call. To test your own source, authorize the build tools below.
 
 ## Run a local demo first
 
@@ -53,7 +53,7 @@ For an MCP server scoped to the current project, run
 claude mcp add --transport http w3gpt https://w3gpt.ai/mcp
 ```
 
-For the plugin with its bundled workflow skill, use this alternative once the repository marketplace is on the default branch.
+For the plugin with its bundled workflow skill, use this alternative.
 
 ```sh
 claude plugin install w3gpt --marketplace markeljan/web3gpt
@@ -77,7 +77,7 @@ codex mcp add w3gpt --url https://w3gpt.ai/mcp
 
 Complete the browser sign-in. If it did not start, run `codex mcp login w3gpt`. Start a new session and check `/mcp`.
 
-For the plugin with its workflow skill, use the following alternative once the repository marketplace is on the default branch.
+For the plugin with its workflow skill, use the following alternative.
 
 ```sh
 codex plugin marketplace add markeljan/web3gpt
@@ -90,43 +90,87 @@ The **Add to Codex** button on W3GPT starts the desktop install flow **after** t
 
 Start with read and build access. No wallet or gas is needed for these tools. Your assistant can generate a short source file or submit one you have authorized. Keep private keys, tokens, wallet seeds and unrelated project files out of the prompt, source and arguments.
 
-> Use W3GPT to compile a single-file Counter with solc 0.8.39 for Polygon Amoy (80002). Check that inc() changes count() from 0 to 1 in the local EVM. Show the artifact ID and results. Stop before deployment.
+> Use W3GPT to compile a Counter for Polygon Amoy (80002). Inspect its ABI, storage and bytecode size. Test that adding one changes the count from 41 to 42 and emits Changed(uint256). Report gas used and check that a forbidden reset reverts. Stop before deployment.
 
 The following examples are MCP tool arguments. Use a Streamable HTTP client, discover the tools with `tools/list` and send them through `tools/call`. Error results include `isError` and a safe `structuredContent.code`. Read the structured fields instead of parsing explanatory text.
 
 **1. Check the host.** `get_networks` takes `{}` and reports compiler, limits, deployment and verification availability. This connector supports Polygon Amoy (`80002`) and Ethereum Sepolia (`11155111`). Mainnets are refused.
 
-**2. Compile privately.** Give `compile_contract` a concrete contract name and one UTF-8 source file, up to 49,152 bytes. The combined JSON-RPC request is limited to 96 KiB. No import resolution or arbitrary build scripts run. Up to 16 positional scalar constructor values are accepted as strings. Use decimal integers, `true` or `false`, hex bytes or addresses, or plain text.
+**2. Compile a project.** Give `compile_contract` an entry file and up to eight imported files. Only submit files the user authorized. The entry name is `<contractName>.sol`. Include each imported file under its exact source-unit path, such as `lib/CounterMath.sol` or `@openzeppelin/contracts/utils/Address.sol`, including transitive imports. Parent traversal, duplicate paths and missing imports fail. The worker never downloads dependencies, reads a repository or runs build scripts. External library linking is unsupported.
+
+The combined source limit is 49,152 UTF-8 bytes within a 96 KiB JSON-RPC request. Supply up to 16 positional scalar `constructorArgs` as strings. Use decimal integers, `true` or `false`, 0x-prefixed bytes or addresses, or plain text.
 
 ```json
 {
   "chainId": 80002,
   "contractName": "Counter",
-  "source": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.30;\ncontract Counter { uint public count; function inc() external { count++; } }"
+  "constructorArgs": ["41"],
+  "dependencies": [
+    {
+      "path": "lib/CounterMath.sol",
+      "source": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.30;\nlibrary CounterMath {\n    function add(uint256 a, uint256 b) internal pure returns (uint256) { return a + b; }\n}"
+    }
+  ],
+  "source": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.30;\nimport \"./lib/CounterMath.sol\";\ncontract Counter {\n    event Changed(uint256 count);\n    error NotAllowed();\n    uint256 public count;\n    constructor(uint256 n) { count = n; }\n    function add(uint256 amount) external {\n        count = CounterMath.add(count, amount);\n        emit Changed(count);\n    }\n    function reset() external pure { revert NotAllowed(); }\n}"
 }
 ```
 
-Keep the exact source bytes, including line endings. The file name is `Counter.sol`. The worker uses `v0.8.39+commit.ce47f2c8` with Cancun and 200 optimizer runs. The result contains `artifactId`, SHA-256 digests of the source, Standard JSON compiler input and constructor string array, Keccak-256 hashes of creation bytecode, runtime bytecode and complete creation input, and the expiry time in Unix milliseconds. Diagnostics include safe codes, categories and UTF-8 byte offsets. Source text, raw revert data and compiler excerpts stay out of tool results.
+Keep each file byte-for-byte, including line endings. The worker uses `v0.8.39+commit.ce47f2c8`, Cancun and 200 optimizer runs. The result includes `artifactId`, the entry digest, a sorted `dependencies` manifest, SHA-256 digests of the Standard JSON compiler input and constructor string array, Keccak-256 hashes of creation bytecode, runtime bytecode and complete creation input, and the expiry time in Unix milliseconds. A changed file creates a new artifact. Diagnostics identify a file, 1-based line and column, UTF-8 byte offsets and hints for common errors. Source excerpts and raw revert data stay out of responses.
 
-**3. Test privately.** Pass the returned `artifactId` to `run_tests`. Each suite runs the constructor in a fresh EVM and checks 1–12 ordered calls sharing state. No RPC or user-supplied JavaScript runs. The gas budgets are 5,000,000 for creation and 500,000 per call. Use a known no-argument signature or complete ABI-encoded calldata. `success` accepts any normal return, `return` requires exact ABI bytes and `revert` requires an explicit revert. Exhausting gas fails the test.
+**3. Inspect the artifact.** Use `inspect_artifact` on the same connection. Each result includes initialization and runtime sizes and remaining bytes before EVM limits. Page with `offset` and `limit` (1–40), following `nextOffset` until it is null.
+
+```json
+{
+  "artifactId": "<artifactId from compile_contract>",
+  "section": "abi",
+  "limit": 20
+}
+```
+
+| Section   | What to use it for                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `abi`     | Get function inputs, return types, custom errors, selectors and event topics for client bindings.                                                      |
+| `methods` | Map canonical signatures to four-byte function selectors.                                                                                              |
+| `storage` | Check top-level slot, offset, type, encoding and width before changing state variables. This alone cannot establish upgrade safety.                    |
+| `gas`     | Compare static solc execution estimates. Null indicates an unavailable or unbounded estimate. Actual network fees depend on the transaction and chain. |
+
+**4. Run tests privately.** Give `run_tests` 1–12 ordered cases. Each suite starts with a fresh constructor and shares EVM state between calls. Creation has a 5,000,000 gas budget and each call has 500,000. No RPC or user-supplied JavaScript runs.
 
 ```json
 {
   "artifactId": "<artifactId from compile_contract>",
   "cases": [
-    { "call": "inc()", "expect": "success" },
+    {
+      "call": "add(uint256)",
+      "args": ["1"],
+      "expect": "success",
+      "emits": "Changed(uint256)",
+      "maxGas": 50000
+    },
     {
       "call": "count()",
       "expect": "return",
-      "output": "0x0000000000000000000000000000000000000000000000000000000000000001"
+      "returns": ["42"]
+    },
+    {
+      "call": "reset()",
+      "expect": "revert",
+      "revertWith": "NotAllowed()"
     }
   ]
 }
 ```
 
-Results report pass/fail, outcome and gas per case. Only a passing suite yields a `testId`. The EVM uses a synthetic sender and empty state. Its results do not predict balances, external contracts, block conditions or production safety.
+Use canonical signatures such as `add(uint256)` with scalar `args`. Pass a synthetic `from` address to test access restrictions, for example `"0x2222222222222222222222222222222222222222"`. Calls default to the constructor sender `0x1000000000000000000000000000000000000001`. Use raw 0x calldata without `args` for tuples, arrays and fallback calls.
 
-**4. Request a testnet preview only when asked.** Estimates disclose creation data and constructor arguments to the network provider. A dedicated W3GPT account pays gas and is the constructor caller. If the constructor makes `msg.sender` the owner, you cannot exercise that role yourself. Use an explicit owner argument where appropriate. Never grant the W3GPT account privileges over valuable assets. Fixed runtime bytecode is required. External library links and deployments with immutable references are unsupported.
+- `success` requires a normal return. With `emits`, an event with that topic must come from the tested contract. Event arguments are not checked.
+- `return` compares scalar `returns` encoded against the ABI or exact raw `output` bytes. Choose one. Use `output` with raw calldata.
+- `revert` requires an explicit revert. Add `revertWith` to check a declared custom error, `Error(string)`, `Panic(uint256)` or a 4-byte selector. Exhausting gas fails.
+- `maxGas` caps measured execution gas for that call. It excludes base transaction costs.
+
+Each result shows gas used, outcome and a failure reason when applicable. Only a passing suite yields a `testId`. The disposable EVM has no live balances or external contracts. Use local Foundry or Hardhat tests as well for forks, fuzzing, integration and full transaction costs.
+
+**5. Request a testnet preview only when asked.** Estimates disclose creation data and constructor arguments to the network provider. A dedicated W3GPT account pays gas and is the constructor caller. If the constructor makes `msg.sender` the owner, you cannot exercise that role yourself. Use an explicit owner argument where appropriate. Never grant the W3GPT account privileges over valuable assets. Fixed runtime bytecode is required. External library links and deployments with immutable references are unsupported.
 
 Call `prepare_deployment` with a new UUID for each distinct intent. Keep the UUID unchanged across retries and use it as `deploymentId`. Reusing it with another payload or grant fails.
 
@@ -139,22 +183,22 @@ Call `prepare_deployment` with a new UUID for each distinct intent. Keep the UUI
 }
 ```
 
-Give the user the exact returned review link, request ID, chain, signing account, expected contract address, hashes, maximum cost and expiry. The user opens W3GPT, compares the source and arguments locally in the browser and chooses whether to approve. Never follow or submit a review link on someone’s behalf. The review window is at most five minutes. W3GPT rechecks the expiry, grant, signer, chain, nonce, fee, balance and creation data before signing. Transactions can only create contracts and carry zero native value. Bytecode and arguments become public.
+Give the user the exact returned review link, request ID, chain, signing account, expected contract address, hashes, maximum cost and expiry. The user opens W3GPT, compares the entry source, every listed dependency and the constructor arguments locally in the browser and chooses whether to approve. Never follow or submit a review link on someone’s behalf. The review window is at most five minutes. W3GPT rechecks the expiry, grant, signer, chain, nonce, fee, balance and creation data before signing. Transactions can only create contracts and carry zero native value. Bytecode and arguments become public.
 
-**5. Check status and recover.** Call `deployment_status` with `{"deploymentId":"<original UUID>"}`. Before a send, states include `awaiting_approval`, `declined` and `expired`. After an approval, `pending` or `unknown` requires another status check with the **same ID**. The signed-in owner can reopen a used review link or the returned `statusUrl` and choose **Refresh status**. Refreshing cannot sign or publish, even if the original assistant connection has been revoked. A lost response never authorizes a retry of the send. Do not replace a transaction on an uncertain outcome. Keep the returned transaction hash and explorer URL. Stop on `mismatch` or `reverted`.
+**6. Check status and recover.** Call `deployment_status` with `{"deploymentId":"<original UUID>"}`. Before a send, states include `awaiting_approval`, `declined` and `expired`. After an approval, `pending` or `unknown` requires another status check with the **same ID**. The signed-in owner can reopen a used review link or the returned `statusUrl` and choose **Refresh status**. Refreshing cannot sign or publish, even if the original assistant connection has been revoked. A lost response never authorizes a retry of the send. Do not replace a transaction on an uncertain outcome. Keep the returned transaction hash and explorer URL. Stop on `mismatch` or `reverted`.
 
 Only `confirmed` indicates a matching creation transaction, canonical successful receipt, expected address and runtime bytecode with at least two confirmations. Keep the receipt block hash and transaction hash for follow-up. Account and client records expire, so save the public links. If the status record has expired, check the explorer or contact the operator before deciding whether a new request is appropriate.
 
-**6. Publish source separately.** If the user wants permanent release, call `request_verification` with the same `deploymentId`. A separate W3GPT review controls submission of source, compiler settings and constructor data to Etherscan. Check `deployment_status` again. Only `verification: "verified"` means the published source and compiler match and the transaction and deployed bytecode have been checked. A submission ID, similar contract or queue response is insufficient. Surface the actual `pending`, `failed`, `unknown`, `declined` or `mismatch` state. A verified contract can contain serious bugs. No audit is performed.
+**7. Publish source separately.** If the user wants permanent release, call `request_verification` with the same `deploymentId`. A separate W3GPT review controls submission of source, compiler settings and constructor data to Etherscan. Check `deployment_status` again. Only `verification: "verified"` means the published source and compiler match and the transaction and deployed bytecode have been checked. A submission ID, similar contract or queue response is insufficient. Surface the actual `pending`, `failed`, `unknown`, `declined` or `mismatch` state. A verified contract can contain serious bugs. No audit is performed.
 
 ## Permissions, credentials and privacy
 
-| Permission         | Tools                               | Effect                                                       |
-| ------------------ | ----------------------------------- | ------------------------------------------------------------ |
-| `contracts.read`   | `get_networks`, `deployment_status` | Read capabilities and the caller’s deployment evidence       |
-| `contracts.build`  | `compile_contract`, `run_tests`     | Store encrypted build inputs and run bounded local checks    |
-| `contracts.deploy` | `prepare_deployment`                | Share creation data for an estimate and request human review |
-| `contracts.verify` | `request_verification`              | Request separate review of a public source release           |
+| Permission         | Tools                                               | Effect                                                                     |
+| ------------------ | --------------------------------------------------- | -------------------------------------------------------------------------- |
+| `contracts.read`   | `get_networks`, `deployment_status`                 | Read capabilities and the caller’s deployment evidence                     |
+| `contracts.build`  | `compile_contract`, `inspect_artifact`, `run_tests` | Store encrypted builds, inspect the interface and run bounded local checks |
+| `contracts.deploy` | `prepare_deployment`                                | Share creation data for an estimate and request human review               |
+| `contracts.verify` | `request_verification`                              | Request separate review of a public source release                         |
 
 The first two permissions are selected by default when requested. The two review permissions give the assistant no signing authority. If you need another permission, reconnect with the relevant scopes. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to invalidate the grant, including refresh tokens and pending reviews. Remove the local server or plugin in your client separately.
 

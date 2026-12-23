@@ -64,13 +64,16 @@ test.each(["legacy", "auto"] as const)(
         "compile_contract",
         "deployment_status",
         "get_networks",
+        "inspect_artifact",
         "prepare_deployment",
         "request_verification",
         "run_tests",
       ])
       for (const tool of listing.tools) {
         expect(tool._meta?.securitySchemes).toBeDefined()
-        expect(tool.annotations?.readOnlyHint).toBe(["get_networks", "deployment_status"].includes(tool.name))
+        expect(tool.annotations?.readOnlyHint).toBe(
+          ["get_networks", "deployment_status", "inspect_artifact"].includes(tool.name)
+        )
         expect(tool.inputSchema.additionalProperties).toBe(false)
       }
       const result = await client.callTool({ name: "get_networks", arguments: {} })

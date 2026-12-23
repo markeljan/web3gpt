@@ -6,7 +6,7 @@ import { DEFAULT_COMPILER_VERSION } from "@/lib/constants"
 export const runtime = "nodejs"
 export const maxDuration = 40
 export const dynamic = "force-dynamic"
-const revision = `counter-v1:${DEFAULT_COMPILER_VERSION}:${process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"}`
+const revision = `counter-v2:${DEFAULT_COMPILER_VERSION}:${process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"}`
 const cacheKey = `sample:${revision}`
 type Sample = Awaited<ReturnType<typeof runSample>>
 let running: Promise<Sample> | undefined

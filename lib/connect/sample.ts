@@ -1,6 +1,6 @@
 import "server-only"
-import { toHex } from "viem"
 import { describeArtifact } from "@/lib/connect/artifacts"
+import { sizes } from "@/lib/connect/inspect"
 import type { CompileInput, TestCase } from "@/lib/connect/schema"
 import { ConnectError } from "@/lib/connect/storage"
 import { compileInSandbox, testInSandbox } from "@/lib/connect/worker"
@@ -11,19 +11,35 @@ const sample: CompileInput = {
   chainId: 80_002,
   contractName: "Counter",
   constructorArgs: ["41"],
+  dependencies: [
+    {
+      path: "lib/CounterMath.sol",
+      source: `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.30;
+library CounterMath {
+    function add(uint256 a, uint256 b) internal pure returns (uint256) { return a + b; }
+}`,
+    },
+  ],
   source: `// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
+import "./lib/CounterMath.sol";
 contract Counter {
+    event Changed(uint256 count);
+    error NotAllowed();
     uint256 public count;
     constructor(uint256 n) { count = n; }
-    function inc() external { ++count; }
-    function reset() external pure { revert(); }
+    function add(uint256 amount) external {
+        count = CounterMath.add(count, amount);
+        emit Changed(count);
+    }
+    function reset() external pure { revert NotAllowed(); }
 }`,
 }
 const assertions: TestCase[] = [
-  { call: "inc()", expect: "success" },
-  { call: "count()", expect: "return", output: toHex(42, { size: 32 }) },
-  { call: "reset()", expect: "revert" },
+  { call: "add(uint256)", args: ["1"], expect: "success", emits: "Changed(uint256)", maxGas: 50_000 },
+  { call: "count()", expect: "return", returns: ["42"] },
+  { call: "reset()", expect: "revert", revertWith: "NotAllowed()" },
 ]
 
 export async function runSample() {
@@ -50,10 +66,11 @@ export async function runSample() {
     evmVersion,
     artifactId,
     runtimeBytecodeHash,
+    sizes: sizes(build),
+    sourceUnits: 1 + (sample.dependencies?.length ?? 0),
     testedAt: new Date().toISOString(),
     checks: tested.results.map(({ index, gasUsed, outcome, passed }) => ({
-      call: assertions[index].call,
-      expect: assertions[index].expect,
+      ...assertions[index],
       gasUsed,
       outcome,
       passed,

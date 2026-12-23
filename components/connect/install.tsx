@@ -25,7 +25,7 @@ const clients = [
 type Client = (typeof clients)[number]["key"]
 
 const prompt =
-  "Use W3GPT to compile a single-file Counter with solc 0.8.39 for Polygon Amoy (80002). Test that inc() changes count() from 0 to 1 in the local EVM. Show the artifact ID and test results. Stop before requesting a deployment."
+  "Use W3GPT to compile a Counter for Polygon Amoy (80002). Inspect its ABI, storage and bytecode size. Test that adding one changes the count from 41 to 42 and emits Changed(uint256). Report gas used and check that a forbidden reset reverts. Stop before deployment."
 const claudePlugin = "claude plugin install w3gpt --marketplace markeljan/web3gpt"
 const codexMarketplace = "codex plugin marketplace add markeljan/web3gpt"
 const codexPlugin = "codex plugin add w3gpt@w3gpt-tools"

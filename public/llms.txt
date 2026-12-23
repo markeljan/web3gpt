@@ -4,7 +4,7 @@
 
 ## Account-linked MCP tools
 
-For private single-file builds, bounded EVM tests and human-reviewed deployments on Polygon Amoy (80002) or Ethereum Sepolia (11155111), see [Connect](https://w3gpt.ai/connect) and the [MCP guide](https://w3gpt.ai/connect.md). Use Streamable HTTP at `https://w3gpt.ai/mcp` with OAuth. Never supply a chat ID, key or wallet seed to the connector. Give approval links to the user and never open them yourself. Publication needs separate consent. A source match conveys no audit. Check host availability before connecting.
+For private multi-file Solidity builds, ABI, selector, gas and storage inspection, stateful EVM tests and human-reviewed deployments on Polygon Amoy (80002) or Ethereum Sepolia (11155111), see [Connect](https://w3gpt.ai/connect) and the [MCP guide](https://w3gpt.ai/connect.md). Use Streamable HTTP at `https://w3gpt.ai/mcp` with OAuth. Never supply a chat ID, key or wallet seed to the connector. Give approval links to the user and never open them yourself. Publication needs separate consent. A source match conveys no audit. Check host availability before connecting.
 
 ## When to use Web3GPT
 

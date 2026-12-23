@@ -98,9 +98,11 @@ Open [W3GPT Connect](https://w3gpt.ai/connect) to copy the MCP URL or choose Cla
 ChatGPT or Codex. Check whether your host has enabled the connector. Sign in with your W3GPT
 account, start with read and build permissions, and revoke access on the same page.
 
-The connector compiles a single Solidity file with pinned solc and runs bounded, stateful
-EVM checks. It supports human-reviewed, zero-value creations on Polygon Amoy and Ethereum
-Sepolia. Publishing source requires a second review. A verified result means source and
+[Try a two-file Counter](https://w3gpt.ai/connect/demo) without signing in. An authorized
+assistant can compile up to nine supplied Solidity files with pinned solc, inspect the ABI,
+selectors, storage layout, bytecode size and gas estimates, and test calls from different
+senders. Assertions cover return values, reverts, event topics and gas budgets. When enabled,
+a human can review a zero-value creation on Polygon Amoy or Ethereum Sepolia. Publishing source requires a second review. A verified result means source and
 bytecode match. No security audit is performed.
 
 Try the full workflow locally with Bun 1.4.5 and Node.js 26. The demo needs no accounts, real

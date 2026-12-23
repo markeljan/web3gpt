@@ -58,7 +58,8 @@ export async function submit(artifact: Artifact, address: Address): Promise<Subm
 }
 
 export function sourceMatches(value: string, metadata: Metadata) {
-  if (sha256(value) === metadata.sourceSha256) {
+  const dependencies = metadata.dependencies ?? []
+  if (!dependencies.length && sha256(value) === metadata.sourceSha256) {
     return true
   }
   try {
@@ -66,7 +67,14 @@ export function sourceMatches(value: string, metadata: Metadata) {
     const json = value.startsWith("{{") && value.endsWith("}}") ? value.slice(1, -1) : value
     const { sources } = standard.parse(JSON.parse(json))
     const source = sources[`${metadata.contractName}.sol`]?.content
-    return Object.keys(sources).length === 1 && typeof source === "string" && sha256(source) === metadata.sourceSha256
+    return (
+      Object.keys(sources).length === 1 + dependencies.length &&
+      typeof source === "string" &&
+      sha256(source) === metadata.sourceSha256 &&
+      dependencies.every(
+        ({ path, sha256: digest }) => Object.hasOwn(sources, path) && sha256(sources[path].content) === digest
+      )
+    )
   } catch {
     return false
   }

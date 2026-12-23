@@ -10,6 +10,7 @@ const decision = z.strictObject({
   action: z.enum(["deploy", "verify"]),
   decision: z.enum(["approve", "decline"]),
   sourceSha256: z.string().length(66).optional(),
+  dependencyHashes: z.array(z.string().length(66)).max(8).optional(),
   constructorArgsSha256: z.string().length(66).optional(),
 })
 export const maxDuration = 90
