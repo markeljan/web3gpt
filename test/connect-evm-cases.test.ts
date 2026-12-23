@@ -40,7 +40,7 @@ contract TestLedger {
   expect(low.passed).toBe(false)
   expect(low.results[0].reason).toBe("GAS_BUDGET")
   expect(low.testId).toBeUndefined()
-  const cases = testInput.parse({
+  const { cases } = testInput.parse({
     artifactId,
     cases: [
       { call: "count()", expect: "return", returns: ["41"] },
@@ -55,7 +55,7 @@ contract TestLedger {
       { call: "deposit()", expect: "revert", simulatedValueWei: "8", revertWith: "Amount()" },
       { call: "total()", expect: "return", returns: ["7"] },
     ],
-  }).cases
+  })
   const passed = await runTests(grant, { artifactId, cases })
   expect(passed.passed).toBe(true)
   const gas = passed.results.map((r) => Number(r.gasUsed))
