@@ -1,4 +1,4 @@
-import { BookText, Code, MessagesSquare, Rocket } from "lucide-react"
+import { BookText, Code, MessagesSquare, Plug, Rocket } from "lucide-react"
 import { PLATFORM_URL } from "@/lib/agent-hub/platform-site"
 
 export type NavigationItem = {
@@ -19,6 +19,11 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     href: "/contracts",
     icon: Code,
     name: "Contracts",
+  },
+  {
+    href: "/connect",
+    icon: Plug,
+    name: "Connect AI",
   },
   {
     // The agents platform is its own site (lib/agent-hub/platform-site.ts).

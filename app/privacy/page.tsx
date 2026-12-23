@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <InfoPage title="Privacy policy" updated="December 3, 2026">
+    <InfoPage title="Privacy policy" updated="December 23, 2026">
       <p>
         Web3GPT keeps only what it needs to run the app and the public API. This page lists what that is. Anything you
         deploy to a blockchain or publish is public and permanent; treat it that way.
@@ -30,9 +30,25 @@ export default function PrivacyPage() {
             <strong>Published chats and custom agents</strong> are public: anyone with the link can read them.
           </li>
           <li>
-            <strong>Deployments.</strong> For each contract deployed through Web3GPT we record the chain, contract name,
-            address, deployer address and transaction hash, and list them publicly on the contracts page. Sources, ABI
-            and bytecode are uploaded to the public IPFS network and submitted to block explorers for verification.
+            <strong>Chat and skill API deployments.</strong> For each contract deployed through these tools we record
+            the chain, contract name, address, deployer address and transaction hash, and list them publicly on the
+            contracts page. Sources, ABI and bytecode are uploaded to the public IPFS network and submitted to block
+            explorers for verification.
+          </li>
+          <li>
+            <strong>AI connections.</strong> The MCP connector stores encrypted source and build inputs for up to 24
+            hours, along with private test and deployment records. It does not pin them to IPFS or add them to the
+            public contracts list. Estimating gas shares creation bytecode and arguments with an RPC provider. After
+            separate approvals, a transaction makes these public onchain and verification publishes the source and
+            settings to Etherscan. Your assistant provider also processes the inputs you give it.
+          </li>
+          <li>
+            <strong>Connection permissions.</strong> We store client registrations for up to a year, use a temporary
+            cookie for consent and keep grants for up to seven days. You can revoke a connection on the{" "}
+            <a className={linkClass} href="/connect">
+              Connect page
+            </a>
+            . Revocation stops future use of the grant.
           </li>
           <li>
             <strong>Product updates.</strong> If you subscribe, we keep your email address until you unsubscribe.

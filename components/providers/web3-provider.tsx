@@ -5,6 +5,7 @@ import { darkTheme, lightTheme, RainbowKitProvider } from "@rainbow-me/rainbowki
 import { wagmiConfig } from "@/lib/wagmi-config"
 import "@rainbow-me/rainbowkit/styles.css"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useEffect, useMemo, useState } from "react"
 import { cookieToInitialState, WagmiProvider } from "wagmi"
@@ -16,6 +17,7 @@ export function Web3Provider({
   children: React.ReactNode
   cookiesValue?: string | undefined
 }) {
+  const pathname = usePathname()
   const [queryClient] = useState(() => new QueryClient())
   const [rainbowKitTheme, setRainbowKitTheme] = useState<Theme | undefined>(undefined)
   const { theme } = useTheme()
@@ -51,7 +53,7 @@ export function Web3Provider({
   }, [theme])
 
   return (
-    <WagmiProvider config={wagmiConfig} initialState={initialState} reconnectOnMount={true}>
+    <WagmiProvider config={wagmiConfig} initialState={initialState} reconnectOnMount={pathname !== "/connect"}>
       <QueryClientProvider client={queryClient}>
         <RainbowKitProvider
           appInfo={{

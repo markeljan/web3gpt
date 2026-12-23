@@ -280,20 +280,21 @@ export async function decideConsent(owner: string, params: URLSearchParams, brow
     await limit("connections", owner, 12, DAY)
     const grantId = random()
     const code = random()
+    const lifetime = offline ? grantLifetime : accessLifetime + codeLifetime
     const grant: Grant = {
       id: grantId,
       owner,
       scope,
       clientId,
       offline,
-      expiresAt: Date.now() + grantLifetime * 1000,
+      expiresAt: Date.now() + lifetime * 1000,
       label: callbackLabel(redirect) ?? "CLI",
       resource: resource(),
     }
     const index = keyFor(`connections:${owner}`)
     await redis.zadd(index, { member: grantId, score: grant.expiresAt })
     await redis.expire(index, grantLifetime)
-    await put(`grant:${grantId}`, grant, grantLifetime)
+    await put(`grant:${grantId}`, grant, lifetime)
     await put(`code:${code}`, { clientId, grantId, challenge, redirect } satisfies Code, codeLifetime)
     target.searchParams.set("code", code)
   } else {

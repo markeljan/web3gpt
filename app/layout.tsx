@@ -1,5 +1,4 @@
 import "@/app/globals.css"
-import { Analytics } from "@vercel/analytics/react"
 import type { Metadata, Viewport } from "next"
 import { JetBrains_Mono as FontMono, Inter as FontSans } from "next/font/google"
 import { cookies } from "next/headers"
@@ -7,7 +6,7 @@ import { ThemeProvider } from "next-themes"
 import type { ReactNode } from "react"
 import { Header } from "@/components/header/header"
 import { MiniAppInitializer } from "@/components/miniapp-initializer"
-import { PostHogProvider } from "@/components/providers/posthog-provider"
+import { SiteAnalytics } from "@/components/providers/site-analytics"
 import { Web3Provider } from "@/components/providers/web3-provider"
 import { PermanentSidebar } from "@/components/sidebar/permanent-sidebar"
 import { SidebarContent } from "@/components/sidebar/sidebar-content"
@@ -142,8 +141,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
             </Web3Provider>
           </TooltipProvider>
         </ThemeProvider>
-        <Analytics />
-        <PostHogProvider />
+        <SiteAnalytics />
       </body>
     </html>
   )

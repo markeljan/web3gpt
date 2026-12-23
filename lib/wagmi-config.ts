@@ -19,7 +19,11 @@ export const wagmiConfig = createConfig({
     [
       {
         groupName: "Recommended",
-        wallets: [baseAccount, metaMaskWallet, rainbowWallet, walletConnectWallet, injectedWallet, safeWallet],
+        // A local build or MCP-only installation can run without a Reown
+        // project. Only initialize WalletConnect-backed connectors with an ID.
+        wallets: WALLETCONNECT_PROJECT_ID
+          ? [baseAccount, metaMaskWallet, rainbowWallet, walletConnectWallet, injectedWallet, safeWallet]
+          : [injectedWallet, safeWallet],
       },
     ],
     {

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "w3gpt": {
+      "type": "streamable-http",
+      "url": "https://w3gpt.ai/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://w3gpt.ai/oauth/authorize",
+            "tokenUrl": "https://w3gpt.ai/oauth/token",
+            "registrationUrl": "https://w3gpt.ai/oauth/register",
+            "client": {
+              "mode": "dcr"
+            },
+            "baseScopes": [
+              "contracts.read",
+              "contracts.build",
+              "contracts.deploy",
+              "contracts.verify"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

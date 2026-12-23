@@ -1,0 +1,94 @@
+import { expect, test } from "bun:test"
+import { readFile } from "node:fs/promises"
+import { renderToStaticMarkup } from "react-dom/server"
+import codex from "@/.agents/plugins/marketplace.json"
+import claude from "@/.claude-plugin/marketplace.json"
+import { ClaudeCodeSetup, Install } from "@/components/connect/install"
+import { Consent, Grants } from "@/components/connect/permissions"
+import { scopes } from "@/lib/connect/schema"
+import { buildPostHogPageviewUrl } from "@/lib/posthog"
+import config from "@/next.config"
+import claudeManifest from "@/plugins/w3gpt/.claude-plugin/plugin.json"
+import claudeMcp from "@/plugins/w3gpt/.mcp.json"
+import portable from "@/plugins/w3gpt/mcp.json"
+import manifest from "@/plugins/w3gpt/plugin.json"
+
+const canonical = "https://w3gpt.ai/mcp"
+test("both marketplace paths resolve to the same version, skill and remote OAuth service", async () => {
+  expect(claude.name).toBe("w3gpt-tools")
+  expect(codex.name).toBe(claude.name)
+  expect(codex.plugins[0].source.path).toBe(claude.plugins[0].source)
+  expect(codex.plugins[0].source.path).toBe("./plugins/w3gpt")
+  expect(manifest.name).toBe(claudeManifest.name)
+  expect(manifest.version).toBe(claudeManifest.version)
+  expect(claudeMcp.w3gpt).toEqual({ type: "http", url: canonical })
+  const { w3gpt } = portable.mcpServers
+  expect(w3gpt.type).toBe("streamable-http")
+  expect(w3gpt.url).toBe(canonical)
+  expect(w3gpt.extensions["com.openai"].auth).toEqual({
+    type: "oauth",
+    client: { mode: "dcr" },
+    authorizationUrl: "https://w3gpt.ai/oauth/authorize",
+    tokenUrl: "https://w3gpt.ai/oauth/token",
+    registrationUrl: "https://w3gpt.ai/oauth/register",
+    baseScopes: [...scopes],
+  })
+  const { onboardingSkill } = manifest.extensions["com.openai"]
+  const skill = await readFile(`plugins/w3gpt/${onboardingSkill}`, "utf8")
+  expect(skill).toContain("Never open a review link")
+  expect(skill).toContain("deployment_status")
+  expect(skill).toContain("request_verification")
+})
+
+test("unconfigured hosts show setup preview and local hosts offer their own URL", () => {
+  const preview = renderToStaticMarkup(<Install enabled={false} url={canonical} />)
+  expect(preview).toContain("Setup preview")
+  expect(preview).toContain("https://claude.ai/customize/connectors")
+  const code = renderToStaticMarkup(<ClaudeCodeSetup plugins url={canonical} />)
+  expect(code).toContain(`claude mcp add --transport http w3gpt ${canonical}`)
+  expect(code).toContain("claude plugin install w3gpt --marketplace markeljan/web3gpt")
+  expect(preview).toContain(`claude mcp add --web w3gpt ${canonical}`)
+  const local = renderToStaticMarkup(<Install enabled url="http://localhost:3000/mcp" />)
+  expect(local).toContain("http://localhost:3000/mcp")
+  expect(local).not.toContain("Setup preview")
+  expect(local).not.toContain("--web")
+  expect(local).not.toContain("markeljan/web3gpt")
+})
+
+test("default consent is limited to read and build, with a revocation form for the owner", () => {
+  const form = renderToStaticMarkup(
+    <Consent
+      id="test-only"
+      request={{
+        label: "Claude",
+        redirect: "https://claude.ai/api/mcp/auth_callback",
+        scope: [...scopes],
+        offline: true,
+      }}
+      user="Developer"
+    />
+  )
+  expect(form).toContain('action="/oauth/authorize"')
+  expect(form).toContain('value="deny"')
+  const inputs = form.match(/<input [^>]*>/gu) ?? []
+  for (const scope of scopes) {
+    const input = inputs.find((field) => field.includes(`name="${scope}"`))
+    expect(input).toBeDefined()
+    expect(input?.includes("checked")).toBe(scope === "contracts.read" || scope === "contracts.build")
+  }
+  const grants = renderToStaticMarkup(
+    <Grants items={[{ id: "owner-grant", label: "Claude", expiresAt: 1000, scope: ["contracts.read"] }]} />
+  )
+  expect(grants).toContain('action="/connect/revoke"')
+  expect(grants).toContain('value="owner-grant"')
+})
+
+test("the review page prohibits framing and keeps an Origin on same-site native consent forms", async () => {
+  const routes = await config.headers?.()
+  const headers = routes?.find((entry) => entry.source === "/connect/:path*")?.headers
+  expect(headers).toContainEqual({ key: "X-Frame-Options", value: "DENY" })
+  expect(headers).toContainEqual({ key: "Referrer-Policy", value: "strict-origin" })
+  expect(buildPostHogPageviewUrl("https://w3gpt.ai", "/connect", "consent=a&deploy=b&verify=c")).toBe(
+    "https://w3gpt.ai/connect"
+  )
+})
