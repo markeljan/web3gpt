@@ -31,6 +31,12 @@ Use `GET /connect/demo` without arguments to check that the deployed restricted 
 3. **Limited testnet rollout.** Obtain operator approval for the environment, endpoint providers and limited test funds. Keep signing and verification disabled initially. Test estimation with an authorized sample. Confirm the reported account, nonce, creation-input hash, expected address, gas and fee caps. Enable one capability at a time. Every live send requires the account holder’s browser review, even during a smoke test. Release source separately only with permission to publish. This implementation has no mainnet path.
 4. **Distribution.** Install the default-branch marketplaces only after the branch is merged and the host is ready. Test a clean Claude Code and Codex profile. Check ChatGPT custom plugin and Claude web authorization with approved test accounts. Directory submission, OAuth provider review and public release are separate operations.
 
+## Test runner changes
+
+Each ordered case runs as a separate Cancun transaction for EVM access warmth, transient storage and original SSTORE values. Persistent contract state and balances carry across calls. The gas metric is execution gas before refunds, excluding intrinsic transaction costs. Only sandbox cases can specify simulated value. No RPC accepts this option.
+
+Test IDs bind to a runner revision. The independent-call revision invalidates earlier pass records for new approvals and broadcasts. Keep outstanding status and verification records. For an unsigned, unsent request, use a new suite and request ID after checking the prior status. Never resubmit a transaction on an uncertain outcome. Disable broadcasts before rolling back to a version with different runner semantics.
+
 ## Externally signed creations
 
 A wallet preview requires an explicit public account, matching build and passing test suite. There is no implicit sponsor fallback. On the signed-in review page `/connect/decision` consumes a one-use approval tied to all file hashes, arguments, plan and browser challenge. It returns the matching creation input only to the owner browser. A separate explicit broadcast posts the signed EIP-1559 transaction to `/connect/broadcast` with the original review challenge. Both routes reject MCP bearer credentials.
@@ -47,7 +53,7 @@ The [Sourcify V2 API](https://docs.sourcify.dev/docs/api/) accepts Standard JSON
 
 ## Build review and code checks
 
-`compare_artifacts` works on private encrypted builds. It compares ABI, slots, nested type layout, bytecode size and gas. Existing 24-hour records can lack a storage digest. A null layout comparison asks the client to recompile both inputs. No data migration is required.
+`compare_artifacts` works on private encrypted builds. It compares ABI, slots, nested type layout, bytecode size and gas. Existing 24-hour records can lack a storage digest. A null layout comparison can persist until the older record expires. Recompile both inputs after expiry. No data migration is required.
 
 `check_deployed_code` is read-only and requires both read and build scopes. It sends only public network identifiers to the configured RPC, has a limit of 20 checks per user per ten minutes, and is disabled on preview hosts. It uses the block behind the head, checks that the canonical block hash is stable and, when supplied, compares the direct creation transaction and receipt. It never polls an explorer, publishes a file or changes deployment state. A matching response does not establish that the source was published.
 

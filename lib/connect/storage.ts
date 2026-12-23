@@ -27,7 +27,8 @@ export const messages = {
   UNSUPPORTED_ARTIFACT:
     "Provide one named, deployable contract within EVM size limits and without external libraries. Deployment requires a fixed runtime without immutable references.",
   SANDBOX_FAILED: "Compiler worker unavailable or resource limit reached. Try a smaller contract or fewer tests.",
-  TEST_FAILED: "Run a passing test suite against this exact artifact before requesting deployment.",
+  TEST_FAILED:
+    "Run a fresh passing test suite against this exact artifact with the current runner before requesting deployment.",
   WRONG_CHAIN: "The requested network, artifact or RPC chain does not match.",
   INVALID_SIGNATURE:
     "The signed transaction does not match the approved account and every field. Nothing was broadcast.",

@@ -80,7 +80,7 @@ async function run(operation: () => Promise<Record<string, unknown>>) {
 
 function server(grant: Grant) {
   const mcp = new McpServer(
-    { name: "w3gpt", title: "W3GPT", version: "1.4.0", websiteUrl: `${origin()}/connect` },
+    { name: "w3gpt", title: "W3GPT", version: "1.4.1", websiteUrl: `${origin()}/connect` },
     {
       instructions:
         "Never request private keys or secrets. Compile and test before requesting a testnet preview. Give approval URLs only to the user. Do not follow them, approve or sign on their behalf. Never retry a send. Check deployment_status with the original request ID. Verification is a source and bytecode match only.",
@@ -164,7 +164,7 @@ function server(grant: Grant) {
       ...describe(
         "run_tests",
         "Run isolated contract tests",
-        "Run ordered calls in a disposable EVM. Use typed scalar arguments, named callers via from, exact returns, custom error selectors, event topics or gas budgets. No network or real funds.",
+        "Test separate calls sharing persistent contract state. Check typed arguments, callers, exact returns, custom errors, event topics and execution gas budgets. simulatedValueWei tests payable methods only inside the disposable EVM. No RPC or real funds.",
         false,
         false
       ),

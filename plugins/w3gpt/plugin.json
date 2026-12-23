@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "w3gpt",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Compile Solidity, run private EVM checks and request reviewed testnet deployments and explorer verification with W3GPT.",
   "author": {
     "name": "W3GPT",

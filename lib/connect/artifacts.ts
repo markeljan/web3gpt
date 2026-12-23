@@ -72,6 +72,8 @@ export async function compile(principal: Principal, input: CompileInput) {
   return { ...current.metadata, expiresAt: current.expiresAt, diagnostics: current.build.diagnostics }
 }
 
+// A test record is bound to its runner semantics as well as its suite.
+const runner = "cancun-independent-calls-v2"
 export async function runTests(principal: Principal, input: { artifactId: string; cases: TestCase[] }) {
   const { artifactId, cases } = input
   await limit("tests", principal.owner, 24)
@@ -84,16 +86,16 @@ export async function runTests(principal: Principal, input: { artifactId: string
     throw new ConnectError("SANDBOX_FAILED")
   }
   const passed = output.results.length === cases.length && output.results.every((result) => result.passed)
-  const testId = sha256(JSON.stringify({ artifactId, cases }))
+  const testId = sha256(JSON.stringify({ runner, artifactId, cases }))
   if (passed) {
-    await put(testKey(principal, testId), { artifactId, count: cases.length }, DAY)
+    await put(testKey(principal, testId), { runner, artifactId, count: cases.length }, DAY)
   }
-  return { artifactId, passed, results: output.results, ...(passed ? { testId } : {}) }
+  return { runner, artifactId, passed, results: output.results, ...(passed ? { testId } : {}) }
 }
 
 export async function requirePassed(principal: Principal, artifactId: string, testId: string) {
-  const suite = await read<{ artifactId: string; count: number }>(testKey(principal, testId))
-  if (!suite || suite.artifactId !== artifactId || suite.count < 1) {
+  const suite = await read<{ runner?: string; artifactId: string; count: number }>(testKey(principal, testId))
+  if (!suite || suite.runner !== runner || suite.artifactId !== artifactId || suite.count < 1) {
     throw new ConnectError("TEST_FAILED")
   }
   return suite.count

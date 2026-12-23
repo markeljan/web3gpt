@@ -2,7 +2,7 @@
 // a host filename, URL, JS program, host callback, command argument or shell input.
 import { createCustomCommon, Hardfork, Mainnet } from "@ethereumjs/common"
 import { createEVM } from "@ethereumjs/evm"
-import { bytesToHex, createAddressFromString, hexToBytes } from "@ethereumjs/util"
+import { bytesToHex, createAddressFromString, createZeroAddress, hexToBytes } from "@ethereumjs/util"
 import type { SolcOutput } from "solc"
 import type { Hex } from "viem"
 import { checkCase, encodeArguments, prepareCase } from "@/lib/connect/assertions"
@@ -101,11 +101,33 @@ async function compile({
   }
 }
 
+type TestEvm = Awaited<ReturnType<typeof createEVM>>
+
+// runCall is a message-level API. Account and contract state persists between
+// cases, while access warmth, original SSTORE values and transient state are
+// transaction-local. Reapply the Cancun warm set for every independent call.
+async function transaction(evm: TestEvm, options: Parameters<TestEvm["runCall"]>[0]) {
+  await evm.journal.cleanup()
+  evm.stateManager.originalStorageCache.clear()
+  evm.transientStorage.clear()
+  for (const address of evm.precompiles.keys()) {
+    evm.journal.addAlwaysWarmAddress(address)
+  }
+  evm.journal.addAlwaysWarmAddress(createZeroAddress().toString())
+  if (options.caller) {
+    evm.journal.addAlwaysWarmAddress(options.caller.toString())
+  }
+  if (options.to) {
+    evm.journal.addAlwaysWarmAddress(options.to.toString())
+  }
+  return evm.runCall(options)
+}
+
 async function runTests({ build, cases, chainId }: Extract<WorkerJob, { kind: "test" }>): Promise<WorkerResult> {
   const common = createCustomCommon({ chainId }, Mainnet, { hardfork: Hardfork.Cancun })
   const evm = await createEVM({ common })
   const caller = createAddressFromString("0x1000000000000000000000000000000000000001")
-  const creation = await evm.runCall({
+  const creation = await transaction(evm, {
     caller,
     origin: caller,
     data: hexToBytes(`${build.creation}${build.constructorData.slice(2)}`),
@@ -131,10 +153,14 @@ async function runTests({ build, cases, chainId }: Extract<WorkerJob, { kind: "t
     }
     const sender = test.from ? createAddressFromString(test.from) : caller
     // biome-ignore lint/performance/noAwaitInLoops: each test observes the state left by the preceding call.
-    const { execResult } = await evm.runCall({
+    const { execResult } = await transaction(evm, {
       caller: sender,
       origin: sender,
       to,
+      // Only the disposable local EVM can simulate a value transfer. Seed a
+      // synthetic sender up to this call's bounded value if it is short.
+      value: BigInt(test.simulatedValueWei ?? "0"),
+      skipBalance: test.simulatedValueWei !== undefined,
       data: hexToBytes(check.data),
       gasLimit: 500000n,
     })
