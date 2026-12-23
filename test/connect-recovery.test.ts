@@ -4,7 +4,9 @@ import { httpSpy, simulation } from "@/test/helpers/connect-network"
 
 const { authenticate, revokeGrant } = await import("@/lib/connect/oauth")
 const { compile, runTests, findBuild } = await import("@/lib/connect/artifacts")
-const { decide, review, prepareDeployment, deploymentStatus } = await import("@/lib/connect/deployments")
+const { decide, review, prepareDeployment, deploymentStatus, statusForOwner } = await import(
+  "@/lib/connect/deployments"
+)
 const { failure, limit } = await import("@/lib/connect/storage")
 
 afterAll(() => httpSpy.mockRestore())
@@ -74,6 +76,17 @@ test("scope and TTL boundaries, closed budgets and no re-broadcast after a lost 
   await revokeGrant(grant.owner, grant.id)
   await expect(decide(grant.owner, revoked)).rejects.toThrow()
   expect(simulation.sends).toBe(1)
+  await expect(statusForOwner("999", current.deploymentId)).rejects.toThrow()
+  const receipt = await statusForOwner(grant.owner, current.deploymentId)
+  expect(receipt).toMatchObject({
+    status: "confirmed",
+    transactionHash: "transactionHash" in lost ? lost.transactionHash : "",
+  })
+  expect(receipt.statusUrl).toEndWith(`/connect?status=${current.deploymentId}`)
+  expect(receipt).not.toHaveProperty("challenge")
+  expect(simulation.sends).toBe(1)
+  expect(simulation.publications).toBe(0)
+  expect((await statusForOwner(grant.owner, revoked.deploymentId)).status).toBe("expired")
   await limit("tiny", "sample", 1)
   await expect(limit("tiny", "sample", 1)).rejects.toThrow()
   fakeStore.advance(86_401_000)

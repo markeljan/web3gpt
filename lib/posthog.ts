@@ -10,6 +10,7 @@ const SENSITIVE_QUERY_PARAMS = new Set([
   "chatid",
   "code",
   "consent",
+  "status",
   "deploy",
   "verify",
   "email",

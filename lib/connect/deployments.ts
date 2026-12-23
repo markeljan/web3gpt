@@ -51,6 +51,7 @@ async function loadPlan(owner: string, id: string, clientId?: string) {
 function publicPlan(plan: Plan) {
   return {
     deploymentId: plan.deploymentId,
+    statusUrl: `${origin()}/connect?status=${plan.deploymentId}`,
     artifact: plan.metadata,
     quote: plan.quote,
     expiresAt: plan.expiresAt,
@@ -151,6 +152,7 @@ export async function requestVerification(grant: Grant, id: string) {
   }
   return {
     deploymentId: id,
+    statusUrl: `${origin()}/connect?status=${id}`,
     status: "confirmed",
     transactionHash: hash,
     address: receipt.address,
@@ -176,7 +178,17 @@ async function verification(plan: Plan, address: Address): Promise<Verification>
 }
 
 export async function deploymentStatus(principal: Principal, id: string) {
-  const plan = await loadPlan(principal.owner, id, principal.clientId)
+  return statusForPlan(await loadPlan(principal.owner, id, principal.clientId))
+}
+
+// An authenticated human can recover a receipt after the client is closed or
+// revoked. No approval challenge is issued, and this path can only read status.
+export async function statusForOwner(owner: string, id: string) {
+  await limit("receipt", owner, 60)
+  return statusForPlan(await loadPlan(owner, id))
+}
+
+async function statusForPlan(plan: Plan) {
   const info = publicPlan(plan)
   const txHash = await read<Hash>(event(plan, "hash"))
   if (!txHash) {
@@ -187,7 +199,7 @@ export async function deploymentStatus(principal: Principal, id: string) {
     if (decision) {
       return { ...info, status: "unknown", retryable: false }
     }
-    if (plan.expiresAt <= Date.now()) {
+    if (plan.expiresAt <= Date.now() || !(await activeGrant(plan.grantId))) {
       return { ...info, status: "expired" }
     }
     return { ...info, status: "awaiting_approval", approvalUrl: reviewURL(plan, "deploy") }
@@ -242,10 +254,10 @@ async function requireGrant(plan: Plan, action: Action) {
 export async function review(owner: string, id: string, action: Action) {
   await limit("review", owner, 30)
   const plan = await loadPlan(owner, id)
-  const publication = await requireGrant(plan, action)
   if (await read(event(plan, action))) {
     throw new ConnectError("ALREADY_USED")
   }
+  const publication = await requireGrant(plan, action)
   const artifact = await findBuild(plan, plan.metadata.artifactId)
   const expiresAt = Math.min(artifact.expiresAt, action === "deploy" ? plan.expiresAt : Date.now() + reviewWindow)
   const challenge = random()

@@ -6,16 +6,17 @@ import { z } from "zod"
 import { Install } from "@/components/connect/install"
 import { Consent, Grants } from "@/components/connect/permissions"
 import { Review } from "@/components/connect/review"
+import { RequestStatus } from "@/components/connect/status"
 import { LoginButton } from "@/components/header/login-button"
 import { getSession } from "@/lib/auth"
-import { review } from "@/lib/connect/deployments"
+import { review, statusForOwner } from "@/lib/connect/deployments"
 import { connections, consentCookie, consentView } from "@/lib/connect/oauth"
 import { connectOrigin, failure, messages } from "@/lib/connect/storage"
 
 type Params = Record<string, string | string[] | undefined>
 type Props = { searchParams: Promise<Params> }
 const consentId = z.string().regex(/^[A-Za-z0-9_-]{43}$/u)
-const actions = ["consent", "deploy", "verify"] as const
+const actions = ["consent", "deploy", "verify", "status"] as const
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const params = await searchParams
@@ -44,6 +45,15 @@ function Unavailable({ message }: { message: string }) {
   )
 }
 
+async function Receipt({ owner, id }: { owner: string; id: string }) {
+  try {
+    const result = await statusForOwner(owner, id)
+    return <RequestStatus id={id} outcome={result} />
+  } catch (error) {
+    return <Unavailable message={failure(error).message} />
+  }
+}
+
 async function Action({ params }: { params: Params }) {
   const action = actions.find((key) => key in params)
   if (!action || Object.keys(params).length !== 1) {
@@ -62,7 +72,9 @@ async function Action({ params }: { params: Params }) {
     return (
       <div className="mx-auto max-w-md space-y-5 rounded-2xl border p-6 shadow-sm">
         <ShieldCheck className="text-primary size-8" />
-        <h1 className="text-2xl font-semibold tracking-tight">Sign in to review this request</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {action === "status" ? "Sign in to check this request" : "Sign in to review this request"}
+        </h1>
         <p className="text-muted-foreground text-sm leading-relaxed">
           Use your W3GPT account. You’ll see the details before you decide. Signing in grants no access and sends no
           transactions.
@@ -77,10 +89,17 @@ async function Action({ params }: { params: Params }) {
       const request = await consentView(id, browser)
       return <Consent id={id} request={request} user={user.name || user.id} />
     }
+    if (action === "status") {
+      return <Receipt id={id} owner={user.id} />
+    }
     const item = await review(user.id, id, action)
     return <Review item={item} key={item.challenge} />
   } catch (error) {
-    return <Unavailable message={failure(error).message} />
+    const { code, message } = failure(error)
+    if (code === "ALREADY_USED" && (action === "deploy" || action === "verify")) {
+      return <Receipt id={id} owner={user.id} />
+    }
+    return <Unavailable message={message} />
   }
 }
 

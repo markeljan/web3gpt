@@ -17,10 +17,10 @@ Never ask for credentials, seed phrases or signing keys. Keep source and constru
 
 ## Request a deployment
 
-1. Check `get_networks`. Explain the dedicated W3GPT testnet account will be the constructor caller and pay gas. Never use it to control valuable assets. A preview sends creation bytecode and arguments to an RPC provider. Ask before sharing those inputs if the user has not authorized this.
+1. Check `get_networks`. Explain the dedicated W3GPT testnet account will be the constructor caller and pay gas. Flag any constructor that gives `msg.sender` ownership. The user cannot transact as the W3GPT account. Never use it to control valuable assets. A preview sends creation bytecode and arguments to an RPC provider. Ask before sharing those inputs if the user has not authorized this.
 2. With `contracts.deploy`, call `prepare_deployment` with the exact `artifactId`, passing `testId`, `chainId` and a fresh UUID `requestId`. Preserve that UUID as `deploymentId`. Reuse the same payload and ID on a preview retry.
 3. Show the network and chain ID, account, artifact and source hashes, transaction hash or unsigned hash, maximum cost, expected address, expiry, request ID and W3GPT review link. Ask the human to open it themselves and compare the source and arguments. Never open a review link or click, automate, simulate or bypass approval for the user. Never sign or send.
-4. Read `deployment_status` with the original ID. If a receipt is pending, absent, mismatched or ambiguous, report that state. Do not request a replacement or repeat a send. Only report confirmation with matching receipt evidence. Provide explorer links exactly as returned.
+4. Read `deployment_status` with the original ID. Give the signed-in owner the returned `statusUrl` for a read-only receipt check, including after a client disconnect. If a receipt is pending, absent, mismatched or ambiguous, report that state. Do not request a replacement or repeat a send. Only report confirmation with matching receipt evidence. Provide explorer links exactly as returned.
 
 ## Verify source
 

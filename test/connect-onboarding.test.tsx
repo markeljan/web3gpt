@@ -5,6 +5,7 @@ import codex from "@/.agents/plugins/marketplace.json"
 import claude from "@/.claude-plugin/marketplace.json"
 import { ClaudeCodeSetup, Install } from "@/components/connect/install"
 import { Consent, Grants } from "@/components/connect/permissions"
+import { RequestStatus } from "@/components/connect/status"
 import { scopes } from "@/lib/connect/schema"
 import { buildPostHogPageviewUrl } from "@/lib/posthog"
 import config from "@/next.config"
@@ -88,7 +89,44 @@ test("the review page prohibits framing and keeps an Origin on same-site native 
   const headers = routes?.find((entry) => entry.source === "/connect/:path*")?.headers
   expect(headers).toContainEqual({ key: "X-Frame-Options", value: "DENY" })
   expect(headers).toContainEqual({ key: "Referrer-Policy", value: "strict-origin" })
-  expect(buildPostHogPageviewUrl("https://w3gpt.ai", "/connect", "consent=a&deploy=b&verify=c")).toBe(
+  expect(buildPostHogPageviewUrl("https://w3gpt.ai", "/connect", "consent=a&deploy=b&verify=c&status=d")).toBe(
     "https://w3gpt.ai/connect"
   )
+})
+
+test("status refresh is read-only and offers source links only for a confirmed match", () => {
+  const id = "9946fba4-c64c-4450-b965-2936b404a068"
+  const transactionUrl = "https://explorer.invalid/tx/example"
+  const sourceUrl = "https://explorer.invalid/address/contract#code"
+  const render = (status: string, verification: string) =>
+    renderToStaticMarkup(
+      <RequestStatus
+        id={id}
+        outcome={{
+          status,
+          verification,
+          transactionUrl,
+          sourceUrl,
+          address: "contract-address",
+          network: { name: "Polygon Amoy", chainId: 80_002, symbol: "POL" },
+          confirmations: "2",
+          blockNumber: "16",
+          costWei: "1000000000000000",
+        }}
+      />
+    )
+  const pending = render("pending", "verified")
+  expect(pending).toContain(`href="/connect?status=${id}"`)
+  expect(pending).toContain(transactionUrl)
+  expect(pending).not.toContain("contract-address")
+  expect(pending).not.toContain(sourceUrl)
+  expect(render("confirmed", "mismatch")).not.toContain(sourceUrl)
+  const confirmed = render("confirmed", "verified")
+  expect(confirmed).toContain("contract-address")
+  expect(confirmed).toContain("0.001 POL")
+  expect(confirmed).toContain("Receipt block")
+  expect(confirmed).toContain(sourceUrl)
+  expect(confirmed).toContain("No audit was performed")
+  expect(confirmed).not.toContain("Approve and send")
+  expect(confirmed).not.toContain("/connect/decision")
 })

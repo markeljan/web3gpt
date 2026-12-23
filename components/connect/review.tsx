@@ -3,18 +3,12 @@
 import { AlertTriangle, CheckCircle2, FileCheck2, ShieldCheck } from "lucide-react"
 import { useRef, useState } from "react"
 import { formatEther } from "viem"
+import type { Outcome } from "@/components/connect/status"
+import { Pairs, RequestStatus } from "@/components/connect/status"
 import { Button } from "@/components/ui/button"
 import type { review } from "@/lib/connect/deployments"
 
 type Item = Awaited<ReturnType<typeof review>>
-type Outcome = {
-  status?: string
-  verification?: string
-  message?: string
-  transactionUrl?: string
-  transactionHash?: string
-  explorerUrl?: string
-}
 const uncertain =
   "The outcome is uncertain. Ask your assistant to check deployment_status with this request ID before taking any further action."
 
@@ -24,45 +18,6 @@ async function digest(value: BufferSource) {
 }
 function textDigest(value: string) {
   return digest(new TextEncoder().encode(value))
-}
-
-function Pairs({ entries }: { entries: Record<string, string> }) {
-  return (
-    <dl className="divide-y">
-      {Object.entries(entries).map(([name, value]) => (
-        <div className="grid gap-1 py-2 text-sm sm:grid-cols-[11rem_1fr] sm:gap-4" key={name}>
-          <dt className="text-muted-foreground">{name}</dt>
-          <dd className="font-mono text-xs leading-5 break-all">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-function Confirmation({ item, outcome }: { item: Item; outcome: Outcome }) {
-  return (
-    <div aria-live="polite" className="space-y-5 rounded-2xl border p-6">
-      <h1 className="text-xl font-semibold">Request status</h1>
-      {outcome.message ? <p>{outcome.message}</p> : null}
-      <Pairs
-        entries={{
-          Request: item.deploymentId,
-          ...(outcome.status ? { Deployment: outcome.status } : {}),
-          ...(outcome.verification ? { "Source verification": outcome.verification } : {}),
-          ...(outcome.transactionHash ? { Transaction: outcome.transactionHash } : {}),
-        }}
-      />
-      {outcome.transactionUrl ? (
-        <a className="text-sm underline" href={outcome.transactionUrl} rel="noreferrer" target="_blank">
-          View transaction on explorer
-        </a>
-      ) : null}
-      <p className="text-muted-foreground text-sm">
-        Return to your assistant and check this request ID with <code>deployment_status</code>. Never repeat an
-        uncertain send.
-      </p>
-    </div>
-  )
 }
 
 function FileCheck({ id, expected, onChange }: { id: string; expected: string; onChange: (hash: string) => void }) {
@@ -204,7 +159,7 @@ export function Review({ item }: { item: Item }) {
     }
   }
   if (outcome) {
-    return <Confirmation item={item} outcome={outcome} />
+    return <RequestStatus id={item.deploymentId} outcome={outcome} />
   }
   const action = publishing ? "Publish source" : "Approve and send"
   return (
