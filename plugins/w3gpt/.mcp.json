@@ -1,0 +1,6 @@
+{
+  "w3gpt": {
+    "type": "http",
+    "url": "https://w3gpt.ai/mcp"
+  }
+}

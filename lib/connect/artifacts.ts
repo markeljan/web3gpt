@@ -1,0 +1,92 @@
+import "server-only"
+import { concatHex, keccak256 } from "viem"
+import type { Grant } from "@/lib/connect/oauth"
+import type { Build, CompileInput, TestCase } from "@/lib/connect/schema"
+import { ConnectError, DAY, hash, limit, put, read } from "@/lib/connect/storage"
+import { compileInSandbox, testInSandbox } from "@/lib/connect/worker"
+import { getChainEvmTarget } from "@/lib/solidity/compiler-version"
+
+export const sha256 = (text: string): `0x${string}` => `0x${hash(text)}`
+export const initCode = (build: Build) => concatHex([build.creation, build.constructorData])
+
+function describe(input: CompileInput, build: Build) {
+  const metadata = {
+    chainId: input.chainId,
+    contractName: input.contractName,
+    sourceSha256: sha256(input.source),
+    compilerInputSha256: sha256(build.input),
+    compilerVersion: build.compilerVersion,
+    constructorArgsSha256: sha256(JSON.stringify(input.constructorArgs ?? [])),
+    argumentCount: input.constructorArgs?.length ?? 0,
+    evmVersion: getChainEvmTarget(input.chainId),
+    optimizerRuns: 200,
+    creationBytecodeHash: keccak256(build.creation),
+    runtimeBytecodeHash: keccak256(build.runtime),
+    initCodeHash: keccak256(initCode(build)),
+    hasImmutables: build.hasImmutables,
+  }
+  return { ...metadata, artifactId: sha256(JSON.stringify(metadata)) }
+}
+export type Metadata = ReturnType<typeof describe>
+export type Artifact = { metadata: Metadata; build: Build; expiresAt: number }
+export type Principal = Pick<Grant, "owner" | "clientId">
+const artifactKey = ({ owner, clientId }: Principal, id: string) => `artifact:${owner}:${clientId}:${id}`
+const testKey = (principal: Principal, id: string) => `tests:${artifactKey(principal, id)}`
+
+export async function findBuild(principal: Principal, id: string) {
+  const artifact = await read<Artifact>(artifactKey(principal, id))
+  if (!artifact || artifact.expiresAt <= Date.now() || artifact.metadata.artifactId !== id) {
+    throw new ConnectError("NOT_FOUND")
+  }
+  return artifact
+}
+
+export async function compile(principal: Principal, input: CompileInput) {
+  if (!input.source.isWellFormed() || input.constructorArgs?.some((value) => !value.isWellFormed())) {
+    throw new ConnectError("INVALID_REQUEST")
+  }
+  if (Buffer.byteLength(input.source) > 49_152) {
+    throw new ConnectError("TOO_LARGE")
+  }
+  await limit("compile", principal.owner, 12)
+  const output = await compileInSandbox(input)
+  if (output.kind === "error") {
+    throw new ConnectError(output.code, output.diagnostics)
+  }
+  if (output.kind !== "compiled") {
+    throw new ConnectError("SANDBOX_FAILED")
+  }
+  const { build } = output
+  const metadata = describe(input, build)
+  const artifact = { metadata, build, expiresAt: Date.now() + DAY * 1000 }
+  const stored = await put(artifactKey(principal, metadata.artifactId), artifact, DAY)
+  const current = stored ? artifact : await findBuild(principal, metadata.artifactId)
+  return { ...current.metadata, expiresAt: current.expiresAt, diagnostics: current.build.diagnostics }
+}
+
+export async function runTests(principal: Principal, input: { artifactId: string; cases: TestCase[] }) {
+  const { artifactId, cases } = input
+  await limit("tests", principal.owner, 24)
+  const artifact = await findBuild(principal, artifactId)
+  const output = await testInSandbox(artifact.metadata.chainId, artifact.build, cases)
+  if (output.kind === "error") {
+    throw new ConnectError(output.code)
+  }
+  if (output.kind !== "tested") {
+    throw new ConnectError("SANDBOX_FAILED")
+  }
+  const passed = output.results.length === cases.length && output.results.every((result) => result.passed)
+  const testId = sha256(JSON.stringify({ artifactId, cases }))
+  if (passed) {
+    await put(testKey(principal, testId), { artifactId, count: cases.length }, DAY)
+  }
+  return { artifactId, passed, results: output.results, ...(passed ? { testId } : {}) }
+}
+
+export async function requirePassed(principal: Principal, artifactId: string, testId: string) {
+  const suite = await read<{ artifactId: string; count: number }>(testKey(principal, testId))
+  if (!suite || suite.artifactId !== artifactId || suite.count < 1) {
+    throw new ConnectError("TEST_FAILED")
+  }
+  return suite.count
+}

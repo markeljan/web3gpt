@@ -5,6 +5,10 @@
     "description": "Simple agent-first chat API for Web3GPT. Start a chat with no params, then continue with the returned chatId.\n\n## Versioning\n\nThe API is versioned in the URL path. `/api/v2` is the current major version; `/api` is an alias for it. Pin `/api/v2` to stay on this version. Within a major version, changes are additive only: new optional parameters, new response fields, new error codes. Breaking changes ship under a new path (`/api/v3`).\n\n## Deprecation\n\nWhen a version or operation is scheduled for removal, its responses carry a `Deprecation` header (RFC 9745) and a `Sunset` header (RFC 8594) with the removal date, and the change is listed in the skill guide (https://w3gpt.ai/skill.md). A deprecated version keeps working for at least 90 days after the `Deprecation` header first appears.",
     "version": "2.2.0"
   },
+  "externalDocs": {
+    "description": "Separate account-linked MCP service for private builds, tests and human-reviewed testnet deployments. The skill API and MCP use independent authorization.",
+    "url": "https://w3gpt.ai/connect.md"
+  },
   "servers": [
     {
       "url": "/api/v2",

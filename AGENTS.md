@@ -35,7 +35,8 @@ and metis-fun carries copies of its ABI, creation bytecode and addresses.
 bun install
 bun dev              # :3000
 bun run typecheck
-bun run test         # = bun test --isolate (see Testing)
+bun run test         # builds the worker, then bun test --isolate (Node 26 required)
+bun run connect:demo # loopback MCP, real solc and EVM, mocked network and explorer
 bun run lint         # must report 0 errors and 0 warnings
 bun run format       # ultracite fix
 bun run build        # no environment variables required
@@ -142,6 +143,19 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   `system` message: those are dropped, because history comes from the client and AI SDK 7 rejects
   system messages in `messages`. The system prompt is built on the server from the agent.
   `/api/chat` caps the body at 1 MB; `/api/skill` caps messages at 50k characters.
+
+### W3GPT Connect
+
+- `/connect` and `/oauth/*` use the signed-in account. `/mcp` requires a scoped, audience-bound
+  bearer grant. Never equate the public skill API's chat ID with an account.
+- See `lib/connect/`, `scripts/connect-worker.ts`, `public/connect.md` and `docs/connect-operations.md`.
+  Keep compiler and EVM jobs in the restricted worker. Do not resolve remote imports, run
+  host scripts or echo private source in diagnostics or logs.
+- Keep signing and publication out of MCP. Each requires a separate, one-use browser approval.
+  Never automatically retry a send, overwrite a nonce reservation or substitute the chat key.
+  Test only with local doubles unless the operator explicitly authorizes a live action.
+- Keep the two marketplaces and host manifests in sync. A local plugin installation is
+  independent of public directory publication.
 
 ### Deployments
 

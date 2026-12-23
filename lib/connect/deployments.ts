@@ -1,0 +1,375 @@
+import "server-only"
+import type { Address, Hash } from "viem"
+import type { Metadata, Principal } from "@/lib/connect/artifacts"
+import { findBuild, initCode, requirePassed, sha256 } from "@/lib/connect/artifacts"
+import type { Quote } from "@/lib/connect/chain"
+import { estimate, estimationEnabled, evidence, network, prepareSend, signingEnabled } from "@/lib/connect/chain"
+import type { Submission, Verification } from "@/lib/connect/explorer"
+import { submit, verificationStatus } from "@/lib/connect/explorer"
+import type { Grant } from "@/lib/connect/oauth"
+import { activeGrant } from "@/lib/connect/oauth"
+import type { PreviewInput } from "@/lib/connect/schema"
+import { ConnectError, DAY, limit, origin, put, random, read } from "@/lib/connect/storage"
+
+type Plan = Principal & {
+  grantId: string
+  deploymentId: string
+  metadata: Metadata
+  testId: string
+  testsPassed: number
+  quote: Quote
+  expiresAt: number
+}
+export type Action = "deploy" | "verify"
+type Challenge = { action: Action; digest: string; expiresAt: number }
+const reviewWindow = 5 * 60 * 1000
+const job = (owner: string, id: string) => `job:${owner}:${id}`
+const event = (plan: Plan, name: string) => `${job(plan.owner, plan.deploymentId)}:${name}`
+const digestOf = (plan: Plan) => sha256(JSON.stringify(plan))
+const reviewURL = (plan: Plan, action: Action) => `${origin()}/connect?${action}=${plan.deploymentId}`
+const available = () =>
+  process.env.VERCEL_ENV !== "preview" &&
+  process.env.W3GPT_CONNECT_VERIFY === "etherscan" &&
+  Boolean(process.env.ETHERSCAN_API_KEY)
+
+export function features() {
+  return {
+    estimationEnabled: estimationEnabled(),
+    deploymentEnabled: signingEnabled(),
+    verificationEnabled: available(),
+  }
+}
+
+async function loadPlan(owner: string, id: string, clientId?: string) {
+  const plan = await read<Plan>(job(owner, id))
+  if (!plan || plan.owner !== owner || plan.deploymentId !== id || (clientId && plan.clientId !== clientId)) {
+    throw new ConnectError("NOT_FOUND")
+  }
+  return plan
+}
+
+function publicPlan(plan: Plan) {
+  return {
+    deploymentId: plan.deploymentId,
+    statusUrl: `${origin()}/connect?status=${plan.deploymentId}`,
+    artifact: plan.metadata,
+    quote: plan.quote,
+    expiresAt: plan.expiresAt,
+    testsPassed: plan.testsPassed,
+    testId: plan.testId,
+    digest: digestOf(plan),
+    network: network(plan.metadata.chainId),
+  }
+}
+async function preview(plan: Plan, grant: Grant, input: PreviewInput) {
+  if (
+    plan.grantId !== grant.id ||
+    input.artifactId !== plan.metadata.artifactId ||
+    input.testId !== plan.testId ||
+    input.chainId !== plan.metadata.chainId
+  ) {
+    throw new ConnectError("REQUEST_CONFLICT")
+  }
+  const decision = await read<string>(event(plan, "deploy"))
+  if (decision || plan.expiresAt <= Date.now()) {
+    return deploymentStatus(grant, plan.deploymentId)
+  }
+  return { ...publicPlan(plan), status: "awaiting_approval", approvalUrl: reviewURL(plan, "deploy") }
+}
+
+export async function prepareDeployment(grant: Grant, input: PreviewInput) {
+  if (!grant.scope.includes("contracts.deploy")) {
+    throw new ConnectError("FORBIDDEN")
+  }
+  const key = job(grant.owner, input.requestId)
+  const prior = await read<Plan>(key)
+  if (prior) {
+    return preview(prior, grant, input)
+  }
+  const artifact = await findBuild(grant, input.artifactId)
+  const { metadata } = artifact
+  if (metadata.chainId !== input.chainId) {
+    throw new ConnectError("WRONG_CHAIN")
+  }
+  if (metadata.hasImmutables) {
+    throw new ConnectError("UNSUPPORTED_ARTIFACT")
+  }
+  const testsPassed = await requirePassed(grant, input.artifactId, input.testId)
+  await limit("estimate", grant.owner, 10)
+  const quote = await estimate(input.chainId, initCode(artifact.build))
+  if (quote.chainId !== metadata.chainId || quote.dataHash !== metadata.initCodeHash) {
+    throw new ConnectError("STALE_PLAN")
+  }
+  const plan: Plan = {
+    owner: grant.owner,
+    grantId: grant.id,
+    clientId: grant.clientId,
+    deploymentId: input.requestId,
+    metadata,
+    testsPassed,
+    testId: input.testId,
+    quote,
+    expiresAt: Math.min(Date.now() + reviewWindow, artifact.expiresAt, grant.expiresAt),
+  }
+  const saved = await put(key, plan, DAY)
+  return preview(saved ? plan : await loadPlan(grant.owner, input.requestId), grant, input)
+}
+
+async function confirmed(plan: Plan) {
+  const hash = await read<Hash>(event(plan, "hash"))
+  if (!hash) {
+    throw new ConnectError("NOT_CONFIRMED")
+  }
+  const receipt = await evidence(plan.quote, plan.metadata, hash)
+  if (receipt.status !== "confirmed") {
+    throw new ConnectError("NOT_CONFIRMED")
+  }
+  return { receipt, hash }
+}
+
+export async function requestVerification(grant: Grant, id: string) {
+  if (!grant.scope.includes("contracts.verify")) {
+    throw new ConnectError("FORBIDDEN")
+  }
+  const plan = await loadPlan(grant.owner, id, grant.clientId)
+  if (!available()) {
+    throw new ConnectError("VERIFY_DISABLED")
+  }
+  if (await read(event(plan, "verify"))) {
+    return deploymentStatus(grant, id)
+  }
+  const { receipt, hash } = await confirmed(plan)
+  await findBuild(grant, plan.metadata.artifactId)
+  // Bind the separate publication consent to a confirmed chain observation.
+  const key = event(plan, "publication")
+  const request = { grantId: grant.id, hash, blockHash: receipt.blockHash }
+  const created = await put(key, request, DAY)
+  if (!created) {
+    const prior = await read<typeof request>(key)
+    if (prior?.hash !== hash || prior.grantId !== grant.id || prior.blockHash !== receipt.blockHash) {
+      throw new ConnectError("STALE_PLAN")
+    }
+  }
+  return {
+    deploymentId: id,
+    statusUrl: `${origin()}/connect?status=${id}`,
+    status: "confirmed",
+    transactionHash: hash,
+    address: receipt.address,
+    verification: "awaiting_approval",
+    approvalUrl: reviewURL(plan, "verify"),
+  }
+}
+
+async function verification(plan: Plan, address: Address): Promise<Verification> {
+  const decision = await read<string>(event(plan, "verify"))
+  if (!decision) {
+    return (await read(event(plan, "publication"))) ? "awaiting_approval" : "unrequested"
+  }
+  if (decision === "declined") {
+    return "declined"
+  }
+  const result = await read<Submission>(event(plan, "submission"))
+  try {
+    return await verificationStatus(result ?? { state: "unknown" }, address, plan.metadata)
+  } catch {
+    return "unknown"
+  }
+}
+
+export async function deploymentStatus(principal: Principal, id: string) {
+  return statusForPlan(await loadPlan(principal.owner, id, principal.clientId))
+}
+
+// An authenticated human can recover a receipt after the client is closed or
+// revoked. No approval challenge is issued, and this path can only read status.
+export async function statusForOwner(owner: string, id: string) {
+  await limit("receipt", owner, 60)
+  return statusForPlan(await loadPlan(owner, id))
+}
+
+async function statusForPlan(plan: Plan) {
+  const info = publicPlan(plan)
+  const txHash = await read<Hash>(event(plan, "hash"))
+  if (!txHash) {
+    const decision = await read<string>(event(plan, "deploy"))
+    if (decision === "declined") {
+      return { ...info, status: "declined" }
+    }
+    if (decision) {
+      return { ...info, status: "unknown", retryable: false }
+    }
+    if (plan.expiresAt <= Date.now() || !(await activeGrant(plan.grantId))) {
+      return { ...info, status: "expired" }
+    }
+    return { ...info, status: "awaiting_approval", approvalUrl: reviewURL(plan, "deploy") }
+  }
+  const tx = { ...info, transactionHash: txHash, transactionUrl: `${info.network.explorer}/tx/${txHash}` }
+  const receipt = await evidence(plan.quote, plan.metadata, txHash).catch(() => null)
+  if (!receipt) {
+    return { ...tx, status: "unknown", retryable: false }
+  }
+  if (receipt.status !== "confirmed") {
+    if (receipt.status === "pending" && !(await read(event(plan, "sent")))) {
+      return { ...tx, status: "unknown", retryable: false }
+    }
+    return { ...tx, status: receipt.status }
+  }
+  const check = await verification(plan, receipt.address)
+  const explorerUrl = `${info.network.explorer}/address/${receipt.address}`
+  return {
+    ...tx,
+    ...receipt,
+    explorerUrl,
+    verification: check,
+    ...(check === "awaiting_approval" ? { approvalUrl: reviewURL(plan, "verify") } : {}),
+    ...(check === "verified"
+      ? {
+          sourceUrl: `${explorerUrl}#code`,
+          verificationMeaning: "Published source and deployed bytecode matched. Security was not audited.",
+        }
+      : {}),
+  }
+}
+
+async function requireGrant(plan: Plan, action: Action) {
+  const publication =
+    action === "verify"
+      ? await read<{ grantId: string; hash: Hash; blockHash: Hash }>(event(plan, "publication"))
+      : null
+  if (action === "verify" && !publication) {
+    throw new ConnectError("NOT_CONFIRMED")
+  }
+  const grant = await activeGrant(publication?.grantId ?? plan.grantId)
+  const scope = action === "verify" ? "contracts.verify" : "contracts.deploy"
+  if (!grant || grant.owner !== plan.owner || grant.clientId !== plan.clientId || !grant.scope.includes(scope)) {
+    throw new ConnectError("FORBIDDEN")
+  }
+  if (action === "deploy" && Date.now() >= plan.expiresAt) {
+    throw new ConnectError("STALE_PLAN")
+  }
+  return publication
+}
+
+export async function review(owner: string, id: string, action: Action) {
+  await limit("review", owner, 30)
+  const plan = await loadPlan(owner, id)
+  if (await read(event(plan, action))) {
+    throw new ConnectError("ALREADY_USED")
+  }
+  const publication = await requireGrant(plan, action)
+  const artifact = await findBuild(plan, plan.metadata.artifactId)
+  const expiresAt = Math.min(artifact.expiresAt, action === "deploy" ? plan.expiresAt : Date.now() + reviewWindow)
+  const challenge = random()
+  const ticket: Challenge = { action, digest: digestOf(plan), expiresAt }
+  await put(event(plan, `review:${challenge}`), ticket, 300)
+  return {
+    ...publicPlan(plan),
+    ...ticket,
+    challenge,
+    transactionHash: publication?.hash,
+    enabled: action === "deploy" ? signingEnabled() : available(),
+  }
+}
+
+async function claim(plan: Plan, action: Action, choice: "approved" | "declined") {
+  if (!(await put(event(plan, action), choice, DAY))) {
+    throw new ConnectError("ALREADY_USED")
+  }
+}
+
+function assertFresh(ticket: Challenge) {
+  if (ticket.expiresAt <= Date.now()) {
+    throw new ConnectError("STALE_PLAN")
+  }
+}
+
+// Keep signing out of the MCP surface. The caller is the authenticated,
+// same-origin browser handler. Persist a one-use decision AND reserve the
+// account's nonce before signing. Persist the computed tx hash before sending.
+// Nothing after a claim can release it or trigger an automatic re-send.
+async function send(plan: Plan, ticket: Challenge) {
+  const { quote, metadata } = plan
+  const { build } = await findBuild(plan, metadata.artifactId)
+  await requirePassed(plan, metadata.artifactId, plan.testId)
+  const sign = await prepareSend(quote, initCode(build))
+  await limit("deploy", plan.owner, 3, 3600)
+  await limit("deploy", "shared", 25, DAY)
+  await claim(plan, "deploy", "approved")
+  const locked = await put(`nonce:${quote.chainId}:${quote.account}:${quote.nonce}`, digestOf(plan), DAY)
+  if (!locked) {
+    throw new ConnectError("ALREADY_USED")
+  }
+  await requireGrant(plan, "deploy")
+  assertFresh(ticket)
+  const { txHash, broadcast } = await sign()
+  if (!(await put(event(plan, "hash"), txHash, DAY))) {
+    throw new ConnectError("AMBIGUOUS")
+  }
+  await requireGrant(plan, "deploy")
+  assertFresh(ticket)
+  await broadcast().catch(ambiguous)
+  await put(event(plan, "sent"), true, DAY)
+}
+
+function ambiguous(): never {
+  throw new ConnectError("AMBIGUOUS")
+}
+
+async function publish(plan: Plan, ticket: Challenge) {
+  if (!available()) {
+    throw new ConnectError("VERIFY_DISABLED")
+  }
+  const artifact = await findBuild(plan, plan.metadata.artifactId)
+  const { receipt, hash } = await confirmed(plan)
+  await limit("publish", plan.owner, 6, 3600)
+  const publication = await requireGrant(plan, "verify")
+  if (publication?.hash !== hash || publication.blockHash !== receipt.blockHash) {
+    throw new ConnectError("NOT_CONFIRMED")
+  }
+  assertFresh(ticket)
+  await claim(plan, "verify", "approved")
+  await requireGrant(plan, "verify")
+  assertFresh(ticket)
+  const result = await submit(artifact, receipt.address).catch(ambiguous)
+  await put(event(plan, "submission"), result, DAY)
+}
+
+export type Decision = {
+  deploymentId: string
+  action: Action
+  challenge: string
+  digest: string
+  decision: "approve" | "decline"
+  sourceSha256?: string
+  constructorArgsSha256?: string
+}
+export async function decide(owner: string, decision: Decision) {
+  const { deploymentId, action, challenge, digest } = decision
+  const plan = await loadPlan(owner, deploymentId)
+  const ticket = await read<Challenge>(event(plan, `review:${challenge}`))
+  if (!ticket || ticket.action !== action || ticket.digest !== digest || digest !== digestOf(plan)) {
+    throw new ConnectError("STALE_PLAN")
+  }
+  assertFresh(ticket)
+  await requireGrant(plan, action)
+  if (await read(event(plan, action))) {
+    throw new ConnectError("ALREADY_USED")
+  }
+  if (decision.decision === "decline") {
+    await claim(plan, action, "declined")
+  } else {
+    if (
+      decision.sourceSha256 !== plan.metadata.sourceSha256 ||
+      decision.constructorArgsSha256 !== plan.metadata.constructorArgsSha256
+    ) {
+      throw new ConnectError("STALE_PLAN")
+    }
+    if (action === "deploy") {
+      await send(plan, ticket)
+    } else {
+      await publish(plan, ticket)
+    }
+  }
+  return deploymentStatus(plan, deploymentId)
+}

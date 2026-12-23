@@ -1,0 +1,20 @@
+{
+  "name": "w3gpt-tools",
+  "interface": {
+    "displayName": "W3GPT"
+  },
+  "plugins": [
+    {
+      "name": "w3gpt",
+      "source": {
+        "source": "local",
+        "path": "./plugins/w3gpt"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

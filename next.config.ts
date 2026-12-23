@@ -8,6 +8,17 @@ const PLATFORM_URL = (process.env.NEXT_PUBLIC_METIS_FUN_URL || "https://metis.fu
 const config: NextConfig = {
   async headers() {
     return [
+      ...["/connect/:path*", "/oauth/:path*"].map((source) => ({
+        source,
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          // Native POST forms need an Origin for CSRF protection. A
+          // no-referrer document makes browsers send "Origin: null".
+          { key: "Referrer-Policy", value: source.startsWith("/connect") ? "strict-origin" : "no-referrer" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      })),
       {
         headers: [
           {
@@ -31,6 +42,7 @@ const config: NextConfig = {
       },
     ]
   },
+  outputFileTracingIncludes: { "/mcp": ["./.connect/worker.cjs"] },
   images: {
     remotePatterns: [
       {

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "w3gpt",
+  "version": "1.0.0",
+  "description": "Compile Solidity, run private EVM checks and request reviewed testnet deployments and explorer verification with W3GPT.",
+  "author": {
+    "name": "W3GPT",
+    "url": "https://w3gpt.ai"
+  },
+  "homepage": "https://w3gpt.ai/connect",
+  "repository": "https://github.com/markeljan/web3gpt",
+  "license": "MIT",
+  "keywords": ["solidity", "contracts", "testnet", "web3", "evm"],
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/w3gpt/SKILL.md",
+      "interface": {
+        "displayName": "W3GPT",
+        "shortDescription": "Compile, test and deploy Solidity on testnets",
+        "longDescription": "Compile Solidity, run private EVM checks and request reviewed testnet deployments and explorer verification with W3GPT.",
+        "developerName": "W3GPT",
+        "category": "Developer Tools",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://w3gpt.ai/connect",
+        "privacyPolicyURL": "https://w3gpt.ai/privacy",
+        "defaultPrompt": [
+          "Compile a Counter and check its increment function in a private EVM.",
+          "Review the status of my existing W3GPT deployment."
+        ],
+        "brandColor": "#15803D",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
+}

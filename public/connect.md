@@ -1,0 +1,165 @@
+# W3GPT for Claude, ChatGPT and Codex
+
+[Set up or revoke a connection](https://w3gpt.ai/connect) · [Privacy](https://w3gpt.ai/privacy) · [Source](https://github.com/markeljan/web3gpt)
+
+The remote Model Context Protocol (MCP) endpoint is `https://w3gpt.ai/mcp`. Check the [Connect page](https://w3gpt.ai/connect) on your host first. A **Setup preview** banner means the service is disabled there. The plugin manifests point at the canonical production URL. A marketplace installation does not publish a directory listing or enable a server.
+
+The [skill API](https://w3gpt.ai/skill.md) and existing `w3gpt` SDK keep their own chat and confirmation flow. A chat ID cannot authorize MCP. Connect through your W3GPT account and select the permissions you want.
+
+## Run a local demo first
+
+In a checkout with Bun 1.4.5 and Node.js 26 on your PATH, run
+
+```sh
+bun install --frozen-lockfile
+bun run connect:demo
+```
+
+The demo uses no credentials or public services. It exercises OAuth handlers with a test identity, a real MCP client on loopback, pinned solc and a disposable EVM. It increments a Counter from 41 to 42 and rejects a deliberately wrong assertion. It then simulates two simultaneous approvals for one deployment. An ephemeral test account signs once. A local RPC fixture executes the creation, models the receipt and checks transaction recovery. A mock explorer demonstrates failed, mismatched and successful readback after separate publication consent. No public transaction, source upload or model call occurs.
+
+## Choose one installation path
+
+Use either the direct MCP configuration or a plugin in a client. Installing both can duplicate tools. Hosted assistants need a publicly reachable HTTPS address. Use the direct CLI commands with your own URL for a development server. The desktop app and web product may have different workspace policies.
+
+### Claude web and desktop
+
+1. Open [Claude Connectors](https://claude.ai/customize/connectors). Select **Add** → **Add custom connector**.
+2. Paste `https://w3gpt.ai/mcp` and use OAuth with **Automatic registration (DCR)**. Add the connector and select **Connect**.
+3. Sign in to W3GPT in the browser, inspect the return address and allow selected permissions. Your organization may require an owner to add it first.
+
+If you are signed in to a recent Claude Code CLI with an eligible paid Claude account, this command starts the **web connector** setup. Finish in your browser.
+
+```sh
+claude mcp add --web w3gpt https://w3gpt.ai/mcp
+```
+
+See [Claude’s custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) and [terminal setup](https://claude.com/changelog/add-connectors-from-your-terminal).
+
+### Claude Code
+
+For an MCP server scoped to the current project, run
+
+```sh
+claude mcp add --transport http w3gpt https://w3gpt.ai/mcp
+```
+
+For the plugin with its bundled workflow skill, use this alternative once the repository marketplace is on the default branch.
+
+```sh
+claude plugin install w3gpt --marketplace markeljan/web3gpt
+```
+
+Open Claude Code, run `/mcp`, select W3GPT and authenticate. To review the package locally before merging, run `claude plugin validate plugins/w3gpt --strict --profile directory` and `claude plugin install w3gpt --marketplace "$PWD"` from the checkout in an isolated profile. See [Claude Code MCP](https://code.claude.com/docs/en/mcp) and the [plugin reference](https://code.claude.com/docs/en/plugins/manifest-reference).
+
+### ChatGPT
+
+1. Open [ChatGPT Plugins](https://chatgpt.com/plugins). Choose **+** → **Add custom MCP server** where available. Workspace owners may need to enable custom plugins or developer access.
+2. Name the server W3GPT, paste `https://w3gpt.ai/mcp` and choose OAuth with dynamic registration.
+3. Review the tools, create the plugin, install it and authorize in W3GPT. Select it with `@` in a new chat.
+
+This is a custom installation. A public listing requires a separate submission and review. See [Connect to ChatGPT](https://developers.openai.com/plugins/deploy/connect-chatgpt) and [OpenAI authentication](https://developers.openai.com/plugins/build/auth).
+
+### Codex
+
+```sh
+codex mcp add w3gpt --url https://w3gpt.ai/mcp
+```
+
+Complete the browser sign-in. If it did not start, run `codex mcp login w3gpt`. Start a new session and check `/mcp`.
+
+For the plugin with its workflow skill, use the following alternative once the repository marketplace is on the default branch.
+
+```sh
+codex plugin marketplace add markeljan/web3gpt
+codex plugin add w3gpt@w3gpt-tools
+```
+
+The **Add to Codex** button on W3GPT starts the desktop install flow **after** the client knows `w3gpt-tools`. The CLI also accepts `codex plugin marketplace add "$PWD"` from a local checkout, followed by the same plugin add command. See [building plugins](https://developers.openai.com/plugins/build/plugins), [MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) and [desktop link requirements](https://learn.chatgpt.com/docs/reference/commands).
+
+## Try a build
+
+Start with read and build access. No wallet or gas is needed for these tools. Your assistant can generate a short source file or submit one you have authorized. Keep private keys, tokens, wallet seeds and unrelated project files out of the prompt, source and arguments.
+
+> Use W3GPT to compile a single-file Counter with solc 0.8.39 for Polygon Amoy (80002). Check that inc() changes count() from 0 to 1 in the local EVM. Show the artifact ID and results. Stop before deployment.
+
+The following examples are MCP tool arguments. Use a Streamable HTTP client, discover the tools with `tools/list` and send them through `tools/call`. Error results include `isError` and a safe `structuredContent.code`. Read the structured fields instead of parsing explanatory text.
+
+**1. Check the host.** `get_networks` takes `{}` and reports compiler, limits, deployment and verification availability. This connector supports Polygon Amoy (`80002`) and Ethereum Sepolia (`11155111`). Mainnets are refused.
+
+**2. Compile privately.** Give `compile_contract` a concrete contract name and one UTF-8 source file, up to 49,152 bytes. The combined JSON-RPC request is limited to 96 KiB. No import resolution or arbitrary build scripts run. Up to 16 positional scalar constructor values are accepted as strings. Use decimal integers, `true` or `false`, hex bytes or addresses, or plain text.
+
+```json
+{
+  "chainId": 80002,
+  "contractName": "Counter",
+  "source": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.30;\ncontract Counter { uint public count; function inc() external { count++; } }"
+}
+```
+
+Keep the exact source bytes, including line endings. The file name is `Counter.sol`. The worker uses `v0.8.39+commit.ce47f2c8` with Cancun and 200 optimizer runs. The result contains `artifactId`, SHA-256 digests of the source, Standard JSON compiler input and constructor string array, Keccak-256 hashes of creation bytecode, runtime bytecode and complete creation input, and the expiry time in Unix milliseconds. Diagnostics include safe codes, categories and UTF-8 byte offsets. Source text, raw revert data and compiler excerpts stay out of tool results.
+
+**3. Test privately.** Pass the returned `artifactId` to `run_tests`. Each suite runs the constructor in a fresh EVM and checks 1–12 ordered calls sharing state. No RPC or user-supplied JavaScript runs. The gas budgets are 5,000,000 for creation and 500,000 per call. Use a known no-argument signature or complete ABI-encoded calldata. `success` accepts any normal return, `return` requires exact ABI bytes and `revert` requires an explicit revert. Exhausting gas fails the test.
+
+```json
+{
+  "artifactId": "<artifactId from compile_contract>",
+  "cases": [
+    { "call": "inc()", "expect": "success" },
+    {
+      "call": "count()",
+      "expect": "return",
+      "output": "0x0000000000000000000000000000000000000000000000000000000000000001"
+    }
+  ]
+}
+```
+
+Results report pass/fail, outcome and gas per case. Only a passing suite yields a `testId`. The EVM uses a synthetic sender and empty state. Its results do not predict balances, external contracts, block conditions or production safety.
+
+**4. Request a testnet preview only when asked.** Estimates disclose creation data and constructor arguments to the network provider. A dedicated W3GPT account pays gas and is the constructor caller. If the constructor makes `msg.sender` the owner, you cannot exercise that role yourself. Use an explicit owner argument where appropriate. Never grant the W3GPT account privileges over valuable assets. Fixed runtime bytecode is required. External library links and deployments with immutable references are unsupported.
+
+Call `prepare_deployment` with a new UUID for each distinct intent. Keep the UUID unchanged across retries and use it as `deploymentId`. Reusing it with another payload or grant fails.
+
+```json
+{
+  "artifactId": "<artifactId>",
+  "testId": "<passing testId for that artifact>",
+  "chainId": 80002,
+  "requestId": "<fresh UUID>"
+}
+```
+
+Give the user the exact returned review link, request ID, chain, signing account, expected contract address, hashes, maximum cost and expiry. The user opens W3GPT, compares the source and arguments locally in the browser and chooses whether to approve. Never follow or submit a review link on someone’s behalf. The review window is at most five minutes. W3GPT rechecks the expiry, grant, signer, chain, nonce, fee, balance and creation data before signing. Transactions can only create contracts and carry zero native value. Bytecode and arguments become public.
+
+**5. Check status and recover.** Call `deployment_status` with `{"deploymentId":"<original UUID>"}`. Before a send, states include `awaiting_approval`, `declined` and `expired`. After an approval, `pending` or `unknown` requires another status check with the **same ID**. The signed-in owner can reopen a used review link or the returned `statusUrl` and choose **Refresh status**. Refreshing cannot sign or publish, even if the original assistant connection has been revoked. A lost response never authorizes a retry of the send. Do not replace a transaction on an uncertain outcome. Keep the returned transaction hash and explorer URL. Stop on `mismatch` or `reverted`.
+
+Only `confirmed` indicates a matching creation transaction, canonical successful receipt, expected address and runtime bytecode with at least two confirmations. Keep the receipt block hash and transaction hash for follow-up. Account and client records expire, so save the public links. If the status record has expired, check the explorer or contact the operator before deciding whether a new request is appropriate.
+
+**6. Publish source separately.** If the user wants permanent release, call `request_verification` with the same `deploymentId`. A separate W3GPT review controls submission of source, compiler settings and constructor data to Etherscan. Check `deployment_status` again. Only `verification: "verified"` means the published source and compiler match and the transaction and deployed bytecode have been checked. A submission ID, similar contract or queue response is insufficient. Surface the actual `pending`, `failed`, `unknown`, `declined` or `mismatch` state. A verified contract can contain serious bugs. No audit is performed.
+
+## Permissions, credentials and privacy
+
+| Permission         | Tools                               | Effect                                                       |
+| ------------------ | ----------------------------------- | ------------------------------------------------------------ |
+| `contracts.read`   | `get_networks`, `deployment_status` | Read capabilities and the caller’s deployment evidence       |
+| `contracts.build`  | `compile_contract`, `run_tests`     | Store encrypted build inputs and run bounded local checks    |
+| `contracts.deploy` | `prepare_deployment`                | Share creation data for an estimate and request human review |
+| `contracts.verify` | `request_verification`              | Request separate review of a public source release           |
+
+The first two permissions are selected by default when requested. The two review permissions give the assistant no signing authority. If you need another permission, reconnect with the relevant scopes. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to invalidate the grant, including refresh tokens and pending reviews. Remove the local server or plugin in your client separately.
+
+The MCP server issues a `401` challenge pointing at [protected resource metadata](https://w3gpt.ai/.well-known/oauth-protected-resource/mcp). [Issuer metadata](https://w3gpt.ai/.well-known/oauth-authorization-server) advertises registration, authorization, token and revocation endpoints. Use dynamic registration, authorization code with S256 PKCE, unpredictable `state` and the exact MCP URL as `resource` on both authorization and token requests. Only registered ChatGPT, Claude and loopback CLI callbacks are accepted. Send bearer credentials only in the Authorization header. Access tokens last up to 15 minutes. Clients requesting `offline_access` may renew for up to seven days with rotating refresh tokens. Replaying a used credential invalidates that grant. See the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
+
+Build inputs are encrypted in the W3GPT store and scoped to the authorizing account and registered client. Build, test and deployment records have a 24-hour TTL. There is no automatic IPFS publication or public dashboard entry. The assistant you use may retain prompts or source under its own policies. Signing or publication cannot be undone by revoking a grant.
+
+## Limits and errors
+
+A user can make 150 MCP requests, 12 builds, 24 test runs and 10 estimates per ten-minute window. Each worker has a 12-second timeout, a bounded heap, restricted file access and no network access. Signing is capped at 3 attempts per user per hour and 25 shared attempts per day. The gas limit includes 25% headroom and is capped at 3,000,000. The fee cap is at most 150 gwei. The maximum cost is 0.1 POL on Amoy or 0.03 ETH on Sepolia.
+
+- `401` or `403` means you need to authenticate or allow a required scope. The challenge identifies the resource and scopes.
+- `429` means a fixed window has reached its limit. Respect `Retry-After` when present.
+- `COMPILE_ERROR`, `INVALID_ARGUMENTS` or `INVALID_TEST` means revise the input. `SANDBOX_FAILED` may indicate a resource limit or an unsupported host runtime.
+- `RUNTIME_MISMATCH` means the constructor installed different code from the compiler’s fixed runtime. No passing test record was issued.
+- `WRONG_CHAIN`, `COST_LIMIT`, `TEST_FAILED` and `STALE_PLAN` block signing. Never change chain, fee or inputs silently.
+- `REQUEST_CONFLICT`, `ALREADY_USED`, `AMBIGUOUS` or a transport timeout means check the original request. Never retry a send.
+- `NOT_CONFIGURED`, `DEPLOY_DISABLED` or `VERIFY_DISABLED` means the operator has not enabled the relevant capability. Follow the [operator notes](https://github.com/markeljan/web3gpt/blob/main/docs/connect-operations.md) for setup.

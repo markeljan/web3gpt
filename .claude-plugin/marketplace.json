@@ -1,0 +1,16 @@
+{
+  "name": "w3gpt-tools",
+  "owner": {
+    "name": "W3GPT",
+    "url": "https://w3gpt.ai"
+  },
+  "plugins": [
+    {
+      "name": "w3gpt",
+      "source": "./plugins/w3gpt",
+      "description": "Compile Solidity, run private EVM checks and request reviewed testnet deployments and explorer verification with W3GPT.",
+      "category": "development"
+    }
+  ],
+  "description": "Smart contract development with W3GPT."
+}
