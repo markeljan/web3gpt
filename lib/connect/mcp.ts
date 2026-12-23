@@ -80,7 +80,7 @@ async function run(operation: () => Promise<Record<string, unknown>>) {
 
 function server(grant: Grant) {
   const mcp = new McpServer(
-    { name: "w3gpt", title: "W3GPT", version: "1.3.0", websiteUrl: `${origin()}/connect` },
+    { name: "w3gpt", title: "W3GPT", version: "1.4.0", websiteUrl: `${origin()}/connect` },
     {
       instructions:
         "Never request private keys or secrets. Compile and test before requesting a testnet preview. Give approval URLs only to the user. Do not follow them, approve or sign on their behalf. Never retry a send. Check deployment_status with the original request ID. Verification is a source and bytecode match only.",
@@ -209,7 +209,7 @@ function server(grant: Grant) {
       ...describe(
         "request_verification",
         "Request source publication",
-        "Request a separate human review to permanently publish source to the explorer after a matching confirmed deployment. Only report verified when deployment_status confirms the match. No security audit.",
+        "Request separate human review to permanently publish every source file after a confirmed deployment. Show the returned verificationProvider and the approval link to the user. Only report verified when deployment_status confirms the match. No security audit.",
         false,
         true
       ),

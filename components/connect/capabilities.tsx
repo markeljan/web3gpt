@@ -14,6 +14,7 @@ function Capability({ label, enabled }: { label: string; enabled: boolean }) {
 }
 
 export function Capabilities({ available }: { available: Availability }) {
+  const publication = available.verificationProvider === "sourcify" ? "Publish via Sourcify" : "Publish via Etherscan"
   return (
     <section aria-labelledby="capabilities" className="space-y-3">
       <h2 className="text-lg font-semibold" id="capabilities">
@@ -29,7 +30,10 @@ export function Capabilities({ available }: { available: Availability }) {
         />
         <Capability enabled={available.walletDeploymentEnabled} label="Your testnet wallet" />
         <Capability enabled={available.deploymentEnabled} label="W3GPT testnet signer" />
-        <Capability enabled={available.verificationEnabled} label="Publish source" />
+        <Capability
+          enabled={available.verificationEnabled}
+          label={available.verificationEnabled ? publication : "Publish source"}
+        />
       </dl>
       <p className="text-muted-foreground text-sm leading-relaxed">
         Polygon Amoy (80002) and Ethereum Sepolia (11155111) only. An assistant can request a review. Only you can

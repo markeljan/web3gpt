@@ -68,6 +68,7 @@ test("availability and copy prompts show what the host actually enables", () => 
         estimationEnabled: false,
         deploymentEnabled: false,
         verificationEnabled: false,
+        verificationProvider: null,
       }}
     />
   )

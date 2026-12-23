@@ -20,6 +20,7 @@ import { submit, verificationStatus } from "@/lib/connect/explorer"
 import type { Grant } from "@/lib/connect/oauth"
 import { activeGrant } from "@/lib/connect/oauth"
 import type { PreviewInput } from "@/lib/connect/schema"
+import { sourcifyStatus, submitSourcify } from "@/lib/connect/sourcify"
 import { ConnectError, DAY, limit, origin, put, random, read } from "@/lib/connect/storage"
 
 type Plan = Principal & {
@@ -39,10 +40,19 @@ const job = (owner: string, id: string) => `job:${owner}:${id}`
 const event = (plan: Plan, name: string) => `${job(plan.owner, plan.deploymentId)}:${name}`
 const digestOf = (plan: Plan) => sha256(JSON.stringify(plan))
 const reviewURL = (plan: Plan, action: Action) => `${origin()}/connect?${action}=${plan.deploymentId}`
-const available = () =>
-  process.env.VERCEL_ENV !== "preview" &&
-  process.env.W3GPT_CONNECT_VERIFY === "etherscan" &&
-  Boolean(process.env.ETHERSCAN_API_KEY)
+type Publisher = "etherscan" | "sourcify"
+type Publication = { grantId: string; hash: Hash; blockHash: Hash; provider?: Publisher }
+function publisher(): Publisher | null {
+  if (process.env.VERCEL_ENV === "preview") {
+    return null
+  }
+  if (process.env.W3GPT_CONNECT_VERIFY === "sourcify") {
+    return "sourcify"
+  }
+  return process.env.W3GPT_CONNECT_VERIFY === "etherscan" && process.env.ETHERSCAN_API_KEY ? "etherscan" : null
+}
+// Records created before provider selection were reviewed for Etherscan.
+const providerFor = (request: Publication) => request.provider ?? "etherscan"
 
 export function features() {
   return {
@@ -50,7 +60,8 @@ export function features() {
     codeCheckEnabled: process.env.VERCEL_ENV !== "preview",
     estimationEnabled: estimationEnabled(),
     deploymentEnabled: signingEnabled(),
-    verificationEnabled: available(),
+    verificationEnabled: Boolean(publisher()),
+    verificationProvider: publisher(),
   }
 }
 
@@ -154,7 +165,8 @@ export async function requestVerification(grant: Grant, id: string) {
     throw new ConnectError("FORBIDDEN")
   }
   const plan = await loadPlan(grant.owner, id, grant.clientId)
-  if (!available()) {
+  const provider = publisher()
+  if (!provider) {
     throw new ConnectError("VERIFY_DISABLED")
   }
   if (await read(event(plan, "verify"))) {
@@ -164,11 +176,16 @@ export async function requestVerification(grant: Grant, id: string) {
   await findBuild(grant, plan.metadata.artifactId)
   // Bind the separate publication consent to a confirmed chain observation.
   const key = event(plan, "publication")
-  const request = { grantId: grant.id, hash, blockHash: receipt.blockHash }
+  const request: Publication = { grantId: grant.id, hash, blockHash: receipt.blockHash, provider }
   const created = await put(key, request, DAY)
   if (!created) {
     const prior = await read<typeof request>(key)
-    if (prior?.hash !== hash || prior.grantId !== grant.id || prior.blockHash !== receipt.blockHash) {
+    if (
+      prior?.hash !== hash ||
+      prior.grantId !== grant.id ||
+      prior.blockHash !== receipt.blockHash ||
+      providerFor(prior) !== provider
+    ) {
       throw new ConnectError("STALE_PLAN")
     }
   }
@@ -179,20 +196,39 @@ export async function requestVerification(grant: Grant, id: string) {
     transactionHash: hash,
     address: receipt.address,
     verification: "awaiting_approval",
+    verificationProvider: provider,
     approvalUrl: reviewURL(plan, "verify"),
   }
 }
 
-async function verification(plan: Plan, address: Address): Promise<Verification> {
+async function verification(
+  plan: Plan,
+  address: Address,
+  publication: Publication | null,
+  hash: Hash,
+  blockHash: Hash
+): Promise<Verification> {
   const decision = await read<string>(event(plan, "verify"))
   if (!decision) {
-    return (await read(event(plan, "publication"))) ? "awaiting_approval" : "unrequested"
+    return publication ? "awaiting_approval" : "unrequested"
   }
   if (decision === "declined") {
     return "declined"
   }
+  if (!publication || publication.hash !== hash || publication.blockHash !== blockHash) {
+    return "unknown"
+  }
   const result = await read<Submission>(event(plan, "submission"))
   try {
+    if (providerFor(publication) === "sourcify") {
+      return await sourcifyStatus(
+        result ?? { state: "unknown" },
+        address,
+        plan.metadata,
+        hash,
+        event(plan, "published")
+      )
+    }
     return await verificationStatus(result ?? { state: "unknown" }, address, plan.metadata)
   } catch {
     return "unknown"
@@ -241,17 +277,23 @@ async function statusForPlan(plan: Plan) {
     }
     return { ...tx, status: receipt.status }
   }
-  const check = await verification(plan, receipt.address)
+  const publication = await read<Publication>(event(plan, "publication"))
+  const provider = publication ? providerFor(publication) : null
+  const check = await verification(plan, receipt.address, publication, txHash, receipt.blockHash)
   const explorerUrl = `${info.network.explorer}/address/${receipt.address}`
   return {
     ...tx,
     ...receipt,
     explorerUrl,
     verification: check,
+    verificationProvider: provider,
     ...(check === "awaiting_approval" ? { approvalUrl: reviewURL(plan, "verify") } : {}),
     ...(check === "verified"
       ? {
-          sourceUrl: `${explorerUrl}#code`,
+          sourceUrl:
+            provider === "sourcify"
+              ? `https://repo.sourcify.dev/${plan.metadata.chainId}/${receipt.address}`
+              : `${explorerUrl}#code`,
           verificationMeaning: "Published source and deployed bytecode matched. Security was not audited.",
         }
       : {}),
@@ -259,10 +301,7 @@ async function statusForPlan(plan: Plan) {
 }
 
 async function requireGrant(plan: Plan, action: Action) {
-  const publication =
-    action === "verify"
-      ? await read<{ grantId: string; hash: Hash; blockHash: Hash }>(event(plan, "publication"))
-      : null
+  const publication = action === "verify" ? await read<Publication>(event(plan, "publication")) : null
   if (action === "verify" && !publication) {
     throw new ConnectError("NOT_CONFIRMED")
   }
@@ -294,7 +333,8 @@ export async function review(owner: string, id: string, action: Action) {
     ...ticket,
     challenge,
     transactionHash: publication?.hash,
-    enabled: action === "deploy" ? canSend(plan) : available(),
+    verificationProvider: publication ? providerFor(publication) : null,
+    enabled: action === "deploy" ? canSend(plan) : Boolean(publication && providerFor(publication) === publisher()),
   }
 }
 
@@ -346,7 +386,8 @@ function ambiguous(): never {
 }
 
 async function publish(plan: Plan, ticket: Challenge) {
-  if (!available()) {
+  const provider = publisher()
+  if (!provider) {
     throw new ConnectError("VERIFY_DISABLED")
   }
   const artifact = await findBuild(plan, plan.metadata.artifactId)
@@ -356,11 +397,19 @@ async function publish(plan: Plan, ticket: Challenge) {
   if (publication?.hash !== hash || publication.blockHash !== receipt.blockHash) {
     throw new ConnectError("NOT_CONFIRMED")
   }
+  if (providerFor(publication) !== provider) {
+    throw new ConnectError("STALE_PLAN")
+  }
   assertFresh(ticket)
   await claim(plan, "verify", "approved")
   await requireGrant(plan, "verify")
   assertFresh(ticket)
-  const result = await submit(artifact, receipt.address).catch(ambiguous)
+  if (publisher() !== provider) {
+    throw new ConnectError("VERIFY_DISABLED")
+  }
+  const submission =
+    provider === "sourcify" ? submitSourcify(artifact, receipt.address, hash) : submit(artifact, receipt.address)
+  const result = await submission.catch(ambiguous)
   await put(event(plan, "submission"), result, DAY)
 }
 

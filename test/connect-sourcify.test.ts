@@ -1,0 +1,194 @@
+import { expect, test } from "bun:test"
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
+import { serve } from "bun"
+import { keccak256 } from "viem"
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
+import { unsigned } from "@/lib/connect/transaction"
+import { fakeStore, handlers, login, post, site } from "@/test/helpers/connect"
+import { httpSpy, localFetch, repo, simulation } from "@/test/helpers/connect-network"
+
+const { POST, GET } = await import("@/app/mcp/route")
+const { POST: decide } = await import("@/app/connect/decision/route")
+const { POST: broadcast } = await import("@/app/connect/broadcast/route")
+const { review } = await import("@/lib/connect/deployments")
+
+function browser(path: "decision" | "broadcast", body: unknown) {
+  const req = new Request(`${site}/connect/${path}`, {
+    method: "POST",
+    headers: { origin: site, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  return path === "decision" ? decide(req) : broadcast(req)
+}
+function accept(item: Awaited<ReturnType<typeof review>>) {
+  return {
+    deploymentId: item.deploymentId,
+    action: item.action,
+    digest: item.digest,
+    challenge: item.challenge,
+    decision: "approve",
+    sourceSha256: item.artifact.sourceSha256,
+    constructorArgsSha256: item.artifact.constructorArgsSha256,
+    dependencyHashes: item.artifact.dependencies?.map((d) => d.sha256),
+  }
+}
+function note(message: string) {
+  if (process.env.W3GPT_DEMO === "1") {
+    console.info(`[local wallet demo] ${message}`)
+  }
+}
+
+test("clean MCP client → Sepolia wallet consent → one send → separate Sourcify approval → exact readback", async () => {
+  const chainId = 11_155_111
+  simulation.chainId = chainId
+  process.env.W3GPT_CONNECT_SEPOLIA_RPC_URL = "https://rpc.invalid"
+  process.env.W3GPT_CONNECT_WALLET = "testnet"
+  process.env.W3GPT_CONNECT_VERIFY = "sourcify"
+  delete process.env.W3GPT_CONNECT_SEND
+  delete process.env.W3GPT_CONNECT_TESTNET_KEY
+  delete process.env.ETHERSCAN_API_KEY
+  const { access, flow, tokens } = await login()
+  let refreshToken = tokens.refresh_token
+  const signer = privateKeyToAccount(generatePrivateKey())
+  const server = serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (req) => (req.method === "POST" ? POST(req) : GET(req)),
+  })
+  const client = new Client({ name: "wallet-demo", version: "1" }, { versionNegotiation: { mode: "auto" } })
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("/mcp", server.url), {
+        requestInit: { headers: access },
+        fetch: localFetch,
+      })
+    )
+    const discovered = await client.listTools()
+    expect(discovered.tools.map((t) => t.name)).not.toContain("broadcast")
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const result = await client.callTool({ name, arguments: args })
+      const text = JSON.stringify(result)
+      expect(
+        text.includes("PRIVATE_") ||
+          text.includes("pragma solidity") ||
+          text.includes(access.authorization.slice(7)) ||
+          text.includes("verificationId")
+      ).toBe(false)
+      return result.structuredContent as Record<string, unknown>
+    }
+    expect(await call("get_networks")).toMatchObject({
+      walletDeploymentEnabled: true,
+      deploymentEnabled: false,
+      verificationEnabled: true,
+      verificationProvider: "sourcify",
+    })
+    const header = "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.30;\n"
+    const file = { path: "lib/Value.sol", source: `${header}// PRIVATE_DEPENDENCY\nuint constant ANSWER=42;` }
+    const source = `${header}import "./lib/Value.sol"; contract Proof {function answer() public pure returns(uint){return ANSWER;}}`
+    const { artifactId } = await call("compile_contract", {
+      chainId,
+      contractName: "Proof",
+      source,
+      dependencies: [file],
+    })
+    const tests = await call("run_tests", {
+      artifactId,
+      cases: [{ call: "answer()", expect: "return", returns: ["42"] }],
+    })
+    expect(tests.passed).toBe(true)
+    const deploymentId = crypto.randomUUID()
+    const payload = {
+      chainId,
+      artifactId,
+      requestId: deploymentId,
+      testId: tests.testId,
+      walletAddress: signer.address,
+    }
+    const plan = await call("prepare_deployment", payload)
+    expect(plan).toMatchObject({ status: "awaiting_approval", signer: "wallet" })
+    const status = () => call("deployment_status", { deploymentId })
+    const publish = () => call("request_verification", { deploymentId })
+    expect((await publish()).code).toBe("NOT_CONFIRMED")
+    const step = await review("123", deploymentId, "deploy")
+    const decision = await browser("decision", accept(step))
+    const { data } = await decision.json()
+    expect(keccak256(data)).toBe(step.quote.dataHash)
+    const signedTransaction = await signer.signTransaction(unsigned(step.quote, data))
+    const waiting = await status()
+    expect(waiting.status).toBe("awaiting_signature")
+    expect(JSON.stringify(waiting).includes(data)).toBe(false)
+    const signed = { deploymentId, digest: step.digest, challenge: step.challenge, signedTransaction }
+    expect((await browser("broadcast", signed)).status).toBe(200)
+    expect((await status()).status).toBe("pending")
+    simulation.receiptVisible = true
+    const confirmed = await status()
+    expect(confirmed.status).toBe("confirmed")
+    expect(confirmed.transactionHash).toBe(keccak256(signedTransaction))
+    expect(JSON.stringify(confirmed).includes(signedTransaction)).toBe(false)
+    expect(repo.submissions).toBe(0)
+    note(
+      "Tested a two-file build on a disposable Sepolia EVM. A synthetic owner approved, signed and sent one creation. No server signing key was used."
+    )
+    const request = await publish()
+    expect(request).toMatchObject({ verification: "awaiting_approval", verificationProvider: "sourcify" })
+    const release = await review("123", deploymentId, "verify")
+    expect(release.verificationProvider).toBe("sourcify")
+    process.env.W3GPT_CONNECT_VERIFY = "etherscan"
+    process.env.ETHERSCAN_API_KEY = "mock-only"
+    expect((await browser("decision", accept(release))).status).toBe(400)
+    expect(repo.submissions + simulation.publications).toBe(0)
+    process.env.W3GPT_CONNECT_VERIFY = "sourcify"
+    delete process.env.ETHERSCAN_API_KEY
+    expect((await browser("decision", accept(release))).status).toBe(200)
+    expect((await browser("decision", accept(release))).status).toBe(409)
+    expect(repo.submissions).toBe(1)
+    expect((await status()).verification).toBe("pending")
+    const poll = async (mode: typeof repo.mode, renew = false) => {
+      repo.mode = mode
+      fakeStore.advance(301_000)
+      if (renew) {
+        const renewal = await handlers.token(
+          post("/oauth/token", {
+            grant_type: "refresh_token",
+            client_id: flow.auth.client.client_id,
+            resource: flow.auth.resource,
+            refresh_token: refreshToken,
+          })
+        )
+        expect(renewal.status).toBe(200)
+        const fresh = await renewal.json()
+        expect(fresh.refresh_token !== refreshToken).toBe(true)
+        refreshToken = fresh.refresh_token
+        access.authorization = `Bearer ${fresh.access_token}`
+      }
+      return status()
+    }
+    expect((await poll("error")).verification).toBe("failed")
+    expect((await poll("similar")).verification).toBe("mismatch")
+    expect((await poll("wrongTx", true)).verification).toBe("mismatch")
+    expect((await poll("altered")).verification).toBe("mismatch")
+    expect((await poll("busy")).verification).toBe("unknown")
+    const { reads } = repo
+    fakeStore.advance(15_000)
+    await status()
+    expect(repo.reads).toBe(reads)
+    const verified = await poll("match", true)
+    expect(verified.verification).toBe("verified")
+    expect(verified.sourceUrl).toContain(`https://repo.sourcify.dev/${chainId}/`)
+    const prior = repo.reads
+    expect((await status()).verification).toBe("verified")
+    expect(repo.reads).toBe(prior)
+    simulation.alteredRuntime = true
+    expect((await status()).status).toBe("mismatch")
+    expect(simulation.sends).toBe(1)
+    expect(repo.submissions).toBe(1)
+    expect(simulation.publications).toBe(0)
+    note(
+      "The separate release rejected a provider change, partial matches and altered dependencies. Only exact Sourcify readback and matching chain evidence passed. All services were local doubles."
+    )
+  } finally {
+    httpSpy.mockRestore()
+    await client.close()
+    await server.stop(true)
+  }
+}, 60_000)
