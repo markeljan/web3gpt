@@ -1,11 +1,11 @@
 import "server-only"
 import { track } from "@vercel/analytics/server"
 import { createWalletClient, encodeDeployData, publicActions } from "viem"
-import { privateKeyToAccount } from "viem/accounts"
 import { compileContract } from "@/lib/actions/deploy-contract"
 import { storeDeploymentAction, storeVerificationAction } from "@/lib/actions/verification"
 import { getChainById } from "@/lib/config"
 import { ipfsUploadDir } from "@/lib/data/ipfs"
+import { getDeployerAccount, webDeploymentSigner } from "@/lib/solidity/agent-deployer"
 import { assertTimeToSend, signalUntil } from "@/lib/solidity/deploy-deadline"
 import { getDeployedContractAddress } from "@/lib/solidity/deployment-receipt"
 import { getDeploymentTransport } from "@/lib/solidity/deployment-transport"
@@ -13,21 +13,6 @@ import { getContractFileName } from "@/lib/solidity/utils"
 import type { DeployContractParams, DeployContractResult, VerifyContractParams } from "@/lib/types"
 import { getExplorerUrl, getIpfsUrl } from "@/lib/utils"
 
-let cachedDeployerAccount: ReturnType<typeof privateKeyToAccount> | undefined
-
-const getDeployerAccount = () => {
-  if (cachedDeployerAccount) {
-    return cachedDeployerAccount
-  }
-
-  const privateKey = process.env.DEPLOYER_PRIVATE_KEY
-  if (!privateKey) {
-    throw new Error("DEPLOYER_PRIVATE_KEY is not set")
-  }
-
-  cachedDeployerAccount = privateKeyToAccount(`0x${privateKey}`)
-  return cachedDeployerAccount
-}
 const DEPLOYMENT_RECEIPT_TIMEOUT_MS = 45_000
 
 export const deployContract = async ({
@@ -76,7 +61,7 @@ export const deployContract = async ({
   assertTimeToSend(sendBy)
   const deployHash = await walletClient.deployContract({
     abi,
-    account: deployerAccount,
+    account: webDeploymentSigner(deployerAccount, viemChain.id, deployData, sendBy),
     args: constructorArgs,
     bytecode,
   })

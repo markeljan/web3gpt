@@ -31,7 +31,15 @@ const codexMarketplace = "codex plugin marketplace add markeljan/web3gpt"
 const codexPlugin = "codex plugin add w3gpt@w3gpt-tools"
 const codexLink = "codex://plugins/install/w3gpt?marketplace=w3gpt-tools"
 
-function Snippet({ text, label = "Copy command", prose = false }: { text: string; label?: string; prose?: boolean }) {
+export function Snippet({
+  text,
+  label = "Copy command",
+  prose = false,
+}: {
+  text: string
+  label?: string
+  prose?: boolean
+}) {
   const [state, setState] = useState<"ready" | "copied" | "manual">("ready")
   const buttonText = state === "copied" ? "Copied" : label
   async function copy() {
@@ -188,6 +196,20 @@ function CodexSetup({ url, plugins }: { url: string; plugins: boolean }) {
           "Start a new Codex session and check /mcp for w3gpt.",
         ]}
       />
+      <details className="rounded-xl border p-3 text-sm">
+        <summary className="cursor-pointer font-medium">Request deployment and verification permissions</summary>
+        <div className="mt-3 space-y-3">
+          <p>
+            Use this command for a fresh sign-in. Select deployment and verification on W3GPT. Each action still
+            requires a separate review.
+          </p>
+          <Snippet text="codex mcp login w3gpt --oauth-client-registration dcr --scopes contracts.read,contracts.build,contracts.deploy,contracts.verify,offline_access" />
+          <p>
+            Codex supplies the resource automatically. Remove a duplicate <code>oauth_resource</code> setting if sign-in
+            reports <code>invalid_request</code>.
+          </p>
+        </div>
+      </details>
       {plugins ? (
         <details className="group border-t pt-4">
           <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">

@@ -18,6 +18,7 @@ import { networks } from "@/lib/connect/schema"
 import { ConnectError } from "@/lib/connect/storage"
 import { checkedSignature, matchesQuote, unsigned } from "@/lib/connect/transaction"
 import { ETHERSCAN_V2_URLS } from "@/lib/etherscan"
+import { agentSepolia, agentSponsorAddress, getDeployerAccount } from "@/lib/solidity/agent-deployer"
 import { getDeploymentRpcUrls } from "@/lib/solidity/deployment-transport"
 
 const trailingSlash = /\/$/u
@@ -46,7 +47,8 @@ export function network(id: number) {
   }
 }
 
-// Deliberately separate from the existing chat deployer. This key must only
+export const agentCostCap = 1_000_000_000_000_000n
+// The existing dedicated testnet key remains independent. This key must only
 // ever own disposable test funds. No connector route accepts a private key or an RPC URL.
 function account() {
   const key = process.env.W3GPT_CONNECT_TESTNET_KEY
@@ -145,16 +147,39 @@ async function conditions(client: Awaited<ReturnType<typeof rpc>>, address: Addr
   return { nonce, balance, gas, fees }
 }
 
-export async function estimate(chainId: number, data: Hex, walletAddress?: Address): Promise<Quote> {
+function agentAddress(chainId: number) {
+  if (chainId !== agentSepolia) {
+    throw new ConnectError("WRONG_CHAIN")
+  }
+  const address = agentSponsorAddress()
+  if (!address) {
+    throw new ConnectError("DEPLOY_DISABLED")
+  }
+  return address
+}
+
+function agentCost(cost: bigint) {
+  if (cost > agentCostCap) {
+    throw new ConnectError("COST_LIMIT")
+  }
+}
+
+export async function estimate(chainId: number, data: Hex, walletAddress?: Address, sponsor?: "w3gpt"): Promise<Quote> {
+  if (sponsor && walletAddress) {
+    throw new ConnectError("INVALID_REQUEST")
+  }
   if (walletAddress && !walletEnabled()) {
     throw new ConnectError("DEPLOY_DISABLED")
   }
-  const address = walletAddress ?? account().address
+  const address = sponsor ? agentAddress(chainId) : (walletAddress ?? account().address)
   const client = await rpc(chainId)
   const { nonce, balance, gas, fees } = await conditions(client, address, data)
   const gasLimit = withGasHeadroom(gas)
   const { maxFeePerGas: fee, maxPriorityFeePerGas: tip } = fees
   checkCost(gasLimit, fee, tip, balance, chainId)
+  if (sponsor) {
+    agentCost(gasLimit * fee)
+  }
   const quote = {
     account: address,
     chainId,
@@ -201,7 +226,14 @@ function transport(client: Awaited<ReturnType<typeof rpc>>, quote: Quote, signed
   }
 }
 
-export async function prepareSend(quote: Quote, data: Hex) {
+function deploymentSigner(quote: Quote, sponsor?: "w3gpt") {
+  if (sponsor) {
+    if (!isAddressEqual(agentAddress(quote.chainId), quote.account)) {
+      throw new ConnectError("STALE_PLAN")
+    }
+    agentCost(BigInt(quote.maxCostWei))
+    return getDeployerAccount()
+  }
   if (!signingEnabled()) {
     throw new ConnectError("DEPLOY_DISABLED")
   }
@@ -209,8 +241,17 @@ export async function prepareSend(quote: Quote, data: Hex) {
   if (!isAddressEqual(quote.account, signer.address)) {
     throw new ConnectError("STALE_PLAN")
   }
+  return signer
+}
+
+export async function prepareSend(quote: Quote, data: Hex, sponsor?: "w3gpt") {
+  deploymentSigner(quote, sponsor)
   const client = await recheck(quote, data)
-  return async () => transport(client, quote, await signer.signTransaction(unsigned(quote, data)))
+  return async () => {
+    const signer = deploymentSigner(quote, sponsor)
+    const signed = await signer.signTransaction(unsigned(quote, data))
+    return transport(client, quote, signed)
+  }
 }
 
 export async function checkWalletRequest(quote: Quote, data: Hex) {

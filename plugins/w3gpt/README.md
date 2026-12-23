@@ -19,4 +19,6 @@ codex plugin add w3gpt@w3gpt-tools
 
 Open `/mcp` in your client, complete sign-in in the browser and start with read and build access. Then ask “Use W3GPT to compile a Counter on Polygon Amoy and test incrementing it. Stop before deployment.”
 
+For sponsored gas, ask “Check `get_networks` for `agentSponsor` and prepare a W3GPT-sponsored Sepolia preview for my passing build. Show the exact transaction and stop for review.” Only the signed-in owner can approve sending. Source publication needs separate approval.
+
 The MCP server must be enabled on the host. Builds expire after 24 hours. Keep secrets and private keys out of chat and source. RPC estimates disclose bytecode and arguments. A broadcast makes them public, and explorer verification publishes the complete source. Verification says nothing about safety. Revoke access on [Connect](https://w3gpt.ai/connect). See the [developer guide](https://w3gpt.ai/connect.md) for local testing and setup.

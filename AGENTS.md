@@ -152,7 +152,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   Keep compiler and EVM jobs in the restricted worker. Do not resolve remote imports, run
   host scripts or echo private source in diagnostics or logs.
 - Keep signing and publication out of MCP. Each requires a separate, one-use browser approval.
-  Never automatically retry a send, overwrite a nonce reservation or substitute the chat key.
+  Never automatically retry a send, overwrite a nonce reservation or copy the chat key into
+  the dedicated signer. Only explicit `sponsor: "w3gpt"` on production Sepolia may request the
+  pinned web deployer. Keep the shared nonce lock and both web and Connect limits.
   Test only with local doubles unless the operator explicitly authorizes a live action.
 - Keep the two marketplaces and host manifests in sync. A local plugin installation is
   independent of public directory publication.
