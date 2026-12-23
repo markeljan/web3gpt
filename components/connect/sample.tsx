@@ -42,8 +42,8 @@ export function CounterSample() {
           Try a contract without signing in
         </h2>
         <p className="text-muted-foreground text-sm leading-relaxed">
-          Compile a sample Counter and check that it increments from 41 to 42 and rejects a reset. This uses a local
-          EVM. No wallet, fees or public deployment.
+          Compile Counter with a math library. Check that adding one emits an event, the count reaches 42 and a reset
+          fails with the right error. The local EVM needs no wallet or gas payment.
         </p>
       </div>
       <Button className="h-10 gap-2" disabled={busy} onClick={start} type="button" variant="outline">
@@ -65,7 +65,7 @@ export function CounterSample() {
               {sample.checks.map((check) => (
                 <li className="flex flex-wrap justify-between gap-1 text-sm" key={check.call}>
                   <code>
-                    {check.call} · {check.outcome}
+                    {check.call} · {check.emits ?? check.revertWith ?? check.returns?.join(", ") ?? check.outcome}
                   </code>
                   <span className="text-muted-foreground">{check.gasUsed} gas</span>
                 </li>
@@ -73,7 +73,8 @@ export function CounterSample() {
             </ul>
             <div className="text-muted-foreground space-y-1 text-xs leading-relaxed">
               <p>
-                solc {sample.compilerVersion} · {sample.evmVersion}
+                solc {sample.compilerVersion} · {sample.evmVersion} · {sample.sourceUnits} files ·{" "}
+                {sample.sizes.runtimeBytes} runtime bytes
               </p>
               <p className="break-all">
                 Build hash <code>{sample.artifactId}</code>

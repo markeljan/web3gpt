@@ -6,6 +6,7 @@ import { compile, runTests } from "@/lib/connect/artifacts"
 import { network } from "@/lib/connect/chain"
 import { deploymentStatus, features, prepareDeployment, requestVerification } from "@/lib/connect/deployments"
 import { guard, json, privateHeaders, readJson, safeError } from "@/lib/connect/http"
+import { inspectArtifact } from "@/lib/connect/inspect"
 import type { Grant } from "@/lib/connect/oauth"
 import { authenticate } from "@/lib/connect/oauth"
 import type { Scope, ToolName } from "@/lib/connect/schema"
@@ -77,7 +78,7 @@ async function run(operation: () => Promise<Record<string, unknown>>) {
 
 function server(grant: Grant) {
   const mcp = new McpServer(
-    { name: "w3gpt", title: "W3GPT", version: "1.0.0", websiteUrl: `${origin()}/connect` },
+    { name: "w3gpt", title: "W3GPT", version: "1.1.0", websiteUrl: `${origin()}/connect` },
     {
       instructions:
         "Never request private keys or secrets. Compile and test before requesting a testnet preview. Give approval URLs only to the user. Do not follow them, approve or sign on their behalf. Never retry a send. Check deployment_status with the original request ID. Verification is a source and bytecode match only.",
@@ -104,7 +105,7 @@ function server(grant: Grant) {
       ...describe(
         "compile_contract",
         "Compile a Solidity contract",
-        "Compile one private source file with pinned solc and no imports. Returns SHA-256 source and input IDs, Keccak bytecode hashes and safe diagnostics. Builds expire after 24 hours.",
+        "Compile private Solidity with pinned solc, an entry file and up to 8 supplied local dependencies. No remote imports. Returns hashes, file locations and safe diagnostics. Builds expire after 24 hours.",
         false,
         false
       ),
@@ -114,12 +115,26 @@ function server(grant: Grant) {
   )
 
   mcp.registerTool(
+    "inspect_artifact",
+    {
+      ...describe(
+        "inspect_artifact",
+        "Inspect a compiled Solidity contract",
+        "Inspect the ABI, function and error selectors, event topics, top-level storage layout, bytecode sizes or compiler gas estimates. Use nextOffset for the next page. Returns no source or bytecode.",
+        true,
+        false
+      ),
+      inputSchema: tools.inspect_artifact.input,
+    },
+    (args) => run(() => inspectArtifact(grant, args))
+  )
+  mcp.registerTool(
     "run_tests",
     {
       ...describe(
         "run_tests",
         "Run isolated contract tests",
-        "Deploy locally and check sequential calls in a fresh, gas-limited EVM. Test results include gas and pass/fail. No network or real funds.",
+        "Run ordered calls in a disposable EVM. Use typed scalar arguments, named callers via from, exact returns, custom error selectors, event topics or gas budgets. No network or real funds.",
         false,
         false
       ),

@@ -1,11 +1,14 @@
+import type { Abi } from "viem"
 import { z } from "zod"
+import { MAX_DEPENDENCIES, MAX_SOURCE_BYTES, unitName } from "@/lib/connect/project"
 
 export const networks = [80_002, 11_155_111] as const
 export const scopes = ["contracts.read", "contracts.build", "contracts.deploy", "contracts.verify"] as const
 export type Scope = (typeof scopes)[number]
 export const permissions: Record<Scope, string> = {
   "contracts.read": "Read network support, deployment receipts and verification status.",
-  "contracts.build": "Submit Solidity, compile and run local EVM checks. Builds stay private for 24 hours.",
+  "contracts.build":
+    "Compile private Solidity, inspect ABI, storage and gas, and run local EVM checks. Builds expire in 24 hours.",
   "contracts.deploy": "Estimate gas and request a testnet deployment. Each send needs your approval here.",
   "contracts.verify": "Request public explorer verification. Publishing source needs a separate approval here.",
 }
@@ -13,6 +16,7 @@ export const permissions: Record<Scope, string> = {
 const hexBytes = /^0x(?:[\da-fA-F]{2})*$/u
 const identifier = /^[a-zA-Z_][a-zA-Z_0-9]*$/u
 const sha = /^0x[0-9a-f]{64}$/u
+const values = z.array(z.string().max(1024)).max(16)
 const safeName = z.string().min(1).max(64).regex(identifier)
 const bytes = z.string().max(2050).regex(hexBytes)
 const network = z
@@ -23,12 +27,28 @@ const deploymentId = z.uuid().describe("The requestId used to prepare this deplo
 
 export const compileInput = z.strictObject({
   chainId: network,
-  contractName: safeName.describe("Name of the concrete contract in this one file."),
+  contractName: safeName.describe("Name of the concrete contract in the entry file."),
   source: z
     .string()
     .min(1)
-    .max(49_152)
-    .describe("Single UTF-8 Solidity file. No imports or secrets. Must accept solc 0.8.39."),
+    .max(MAX_SOURCE_BYTES)
+    .describe(
+      "UTF-8 entry source, named <contractName>.sol. Include every imported file in dependencies. No secrets. Must accept solc 0.8.39."
+    ),
+  dependencies: z
+    .array(
+      z.strictObject({
+        path: z
+          .string()
+          .max(144)
+          .regex(unitName)
+          .describe("Relative Solidity source-unit name, e.g. lib/Math.sol. No URLs, backslashes or parent traversal."),
+        source: z.string().min(1).max(MAX_SOURCE_BYTES),
+      })
+    )
+    .max(MAX_DEPENDENCIES)
+    .optional()
+    .describe("Up to 8 additional .sol files. Combined UTF-8 limit 49152 bytes. No network or filesystem imports."),
   constructorArgs: z
     .array(z.string().max(1024))
     .max(16)
@@ -42,9 +62,35 @@ const testCase = z.strictObject({
     .string()
     .min(1)
     .max(2050)
-    .describe("A zero-argument function signature such as count() or ABI-encoded 0x calldata."),
+    .describe("Exact canonical ABI signature such as set(uint256) with args, or 0x calldata."),
   expect: z.enum(["success", "revert", "return"]),
-  output: bytes.optional().describe("Exact ABI-encoded return bytes. Required only with expect=return."),
+  args: values.optional().describe("Positional scalar arguments as strings. Omit with raw calldata."),
+  from: z
+    .string()
+    .regex(/^0x[\da-fA-F]{40}$/u)
+    .optional()
+    .describe("Synthetic EVM caller. Defaults to the constructor caller. No wallet or RPC."),
+  output: bytes.optional().describe("Exact ABI return bytes. With expect=return supply output or returns."),
+  returns: values.optional().describe("Expected scalar return values as strings for a named ABI function."),
+  revertWith: z
+    .string()
+    .min(1)
+    .max(256)
+    .optional()
+    .describe("Require this error signature, e.g. NotOwner(address), or four-byte 0x selector with expect=revert."),
+  emits: z
+    .string()
+    .min(1)
+    .max(256)
+    .optional()
+    .describe("Require a named event from this contract, e.g. Changed(uint256). Checks the topic, not data."),
+  maxGas: z
+    .number()
+    .int()
+    .min(1)
+    .max(500_000)
+    .optional()
+    .describe("Upper bound on execution gas for this call. A higher result fails the check."),
 })
 export const testInput = z.strictObject({
   artifactId,
@@ -62,10 +108,22 @@ export const previewInput = z.strictObject({
   testId: z.string().regex(sha).describe("A passing testId for the same artifact."),
 })
 export type PreviewInput = z.infer<typeof previewInput>
+export const inspectInput = z.strictObject({
+  artifactId,
+  section: z
+    .enum(["abi", "methods", "storage", "gas"])
+    .optional()
+    .describe(
+      "Choose the function and error ABI, method selectors, top-level storage slots, or static gas estimates. Defaults to abi."
+    ),
+  offset: z.number().int().min(0).max(65_535).optional(),
+  limit: z.number().int().min(1).max(40).optional(),
+})
 export const statusInput = z.strictObject({ deploymentId })
 export const tools = {
   get_networks: { input: z.strictObject({}), scope: "contracts.read" },
   compile_contract: { input: compileInput, scope: "contracts.build" },
+  inspect_artifact: { input: inspectInput, scope: "contracts.build" },
   run_tests: { input: testInput, scope: "contracts.build" },
   prepare_deployment: { input: previewInput, scope: "contracts.deploy" },
   deployment_status: { input: statusInput, scope: "contracts.read" },
@@ -73,24 +131,43 @@ export const tools = {
 } as const
 export type ToolName = keyof typeof tools
 
-export type Diagnostic = { code: string; severity: "error" | "warning"; kind: string; start?: number; end?: number }
+export type Diagnostic = {
+  file?: string
+  line?: number
+  column?: number
+  hint?: string
+  code: string
+  severity: "error" | "warning"
+  kind: string
+  start?: number
+  end?: number
+}
 export type Build = {
   compilerVersion: string
   input: string
   creation: `0x${string}`
   constructorData: `0x${string}`
   runtime: `0x${string}`
+  abi?: Abi
+  storage?: { label: string; slot: string; offset: number; type: string; bytes: string; encoding: string }[]
+  gas?: Record<string, string>
   methods: Record<string, string>
   hasImmutables: boolean
   diagnostics: Diagnostic[]
 }
-export type CaseResult = { index: number; passed: boolean; gasUsed: string; outcome: "return" | "revert" | "exception" }
+export type CaseResult = {
+  reason?: "OUTCOME" | "RETURN_VALUE" | "REVERT_SELECTOR" | "MISSING_EVENT" | "GAS_BUDGET"
+  index: number
+  passed: boolean
+  gasUsed: string
+  outcome: "return" | "revert" | "exception"
+}
 export type WorkerJob =
   | { kind: "compile"; request: CompileInput; evmVersion: string; version: string }
   | {
       kind: "test"
       chainId: number
-      build: Pick<Build, "creation" | "constructorData" | "methods" | "runtime" | "hasImmutables">
+      build: Pick<Build, "creation" | "constructorData" | "methods" | "runtime" | "hasImmutables" | "abi">
       cases: TestCase[]
     }
 export type WorkerResult =
@@ -99,6 +176,8 @@ export type WorkerResult =
   | {
       kind: "error"
       code:
+        | "INVALID_REQUEST"
+        | "TOO_LARGE"
         | "COMPILE_ERROR"
         | "INVALID_ARGUMENTS"
         | "INVALID_TEST"

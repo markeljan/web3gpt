@@ -15,9 +15,12 @@ export const messages = {
   NOT_FOUND: "No matching record for this account. It may have expired.",
   RATE_LIMITED: "Too many requests. Wait before trying again.",
   COMPILE_ERROR:
-    "Fix the Solidity diagnostics at the listed UTF-8 byte offsets. Use a single file compatible with solc 0.8.39.",
+    "Check the file locations, hints and UTF-8 byte offsets. Supply every imported file and use solc 0.8.39.",
   INVALID_ARGUMENTS: "Check the number and types of the scalar constructor arguments.",
-  INVALID_TEST: "Use known zero-argument signatures or 0x calldata. Only return assertions require output.",
+  INVALID_TEST:
+    "Use an exact ABI signature and scalar arguments or raw calldata. Check the return, revert and event conditions.",
+  RECOMPILE_REQUIRED:
+    "This build predates ABI inspection. Recompile the same sources to inspect the interface or storage.",
   RUNTIME_MISMATCH: "The constructor installed different code from the compiled runtime. No test record was issued.",
   CONSTRUCTOR_FAILED: "Creation failed in the local EVM. Check the constructor and gas budget.",
   UNSUPPORTED_ARTIFACT:

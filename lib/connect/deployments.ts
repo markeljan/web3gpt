@@ -343,6 +343,7 @@ export type Decision = {
   decision: "approve" | "decline"
   sourceSha256?: string
   constructorArgsSha256?: string
+  dependencyHashes?: string[]
 }
 export async function decide(owner: string, decision: Decision) {
   const { deploymentId, action, challenge, digest } = decision
@@ -361,6 +362,8 @@ export async function decide(owner: string, decision: Decision) {
   } else {
     if (
       decision.sourceSha256 !== plan.metadata.sourceSha256 ||
+      (decision.dependencyHashes?.length ?? 0) !== (plan.metadata.dependencies?.length ?? 0) ||
+      plan.metadata.dependencies?.some((file, index) => decision.dependencyHashes?.[index] !== file.sha256) ||
       decision.constructorArgsSha256 !== plan.metadata.constructorArgsSha256
     ) {
       throw new ConnectError("STALE_PLAN")

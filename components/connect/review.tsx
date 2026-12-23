@@ -20,7 +20,17 @@ function textDigest(value: string) {
   return digest(new TextEncoder().encode(value))
 }
 
-function FileCheck({ id, expected, onChange }: { id: string; expected: string; onChange: (hash: string) => void }) {
+function FileCheck({
+  id,
+  expected,
+  path,
+  onChange,
+}: {
+  id: string
+  expected: string
+  path?: string
+  onChange: (hash: string) => void
+}) {
   const round = useRef(0)
   const [message, setMessage] = useState("")
   async function check(getHash: () => Promise<string>) {
@@ -43,12 +53,13 @@ function FileCheck({ id, expected, onChange }: { id: string; expected: string; o
     <div className="space-y-3">
       <label className="flex items-center gap-2 font-medium" htmlFor={id}>
         <FileCheck2 className="text-primary size-5" />
-        Compare the source you reviewed
+        {path ? <span className="break-all">Compare dependency {path}</span> : "Compare the source you reviewed"}
       </label>
       <p className="text-muted-foreground text-sm">
         Select the exact Solidity file or paste its contents. Your browser checks it locally. Only the digest goes to
         W3GPT.
       </p>
+      {path ? <p className="text-muted-foreground font-mono text-xs break-all">SHA-256 {expected}</p> : null}
       <input
         accept=".sol,text/plain"
         className="file:bg-muted w-full cursor-pointer text-sm file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-2"
@@ -62,7 +73,7 @@ function FileCheck({ id, expected, onChange }: { id: string; expected: string; o
       <details>
         <summary className="cursor-pointer text-sm underline underline-offset-4">Paste Solidity instead</summary>
         <textarea
-          aria-label="Reviewed Solidity source"
+          aria-label={path ? `Reviewed source for ${path}` : "Reviewed Solidity source"}
           autoComplete="off"
           className="mt-3 min-h-32 w-full rounded-lg border p-3 font-mono text-xs"
           maxLength={49_152}
@@ -128,9 +139,14 @@ export function Review({ item }: { item: Item }) {
   const [busy, setBusy] = useState(false)
   const [checked, setChecked] = useState(false)
   const [sourceHash, setSourceHash] = useState("")
+  const dependencies = artifact.dependencies ?? []
+  const [dependencyHashes, setDependencyHashes] = useState<Record<string, string>>({})
   const [argsHash, setArgsHash] = useState<string>(artifact.argumentCount === 0 ? artifact.constructorArgsSha256 : "")
   const [outcome, setOutcome] = useState<Outcome | null>(null)
-  const matches = sourceHash === artifact.sourceSha256 && argsHash === artifact.constructorArgsSha256
+  const matches =
+    dependencies.every((file) => dependencyHashes[file.path] === file.sha256) &&
+    sourceHash === artifact.sourceSha256 &&
+    argsHash === artifact.constructorArgsSha256
   const canApprove = checked && matches && item.enabled && !busy
   async function submit(decision: "approve" | "decline") {
     if (busy || (decision === "approve" && !canApprove)) {
@@ -147,7 +163,13 @@ export function Review({ item }: { item: Item }) {
           digest: item.digest,
           challenge: item.challenge,
           decision,
-          ...(decision === "approve" ? { sourceSha256: sourceHash, constructorArgsSha256: argsHash } : {}),
+          ...(decision === "approve"
+            ? {
+                sourceSha256: sourceHash,
+                constructorArgsSha256: argsHash,
+                dependencyHashes: dependencies.map((d) => dependencyHashes[d.path]),
+              }
+            : {}),
         }),
       })
       const result: Outcome = await response.json()
@@ -217,6 +239,15 @@ export function Review({ item }: { item: Item }) {
         </details>
       </section>
       <FileCheck expected={artifact.sourceSha256} id="review-source" onChange={setSourceHash} />
+      {dependencies.map((file, index) => (
+        <FileCheck
+          expected={file.sha256}
+          id={`dependency-${index}`}
+          key={file.path}
+          onChange={(value) => setDependencyHashes((previous) => ({ ...previous, [file.path]: value }))}
+          path={file.path}
+        />
+      ))}
       {artifact.argumentCount > 0 ? (
         <ArgsCheck expected={artifact.constructorArgsSha256} onChange={setArgsHash} />
       ) : null}

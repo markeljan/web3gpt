@@ -4,7 +4,7 @@ See the [client guide](../public/connect.md) for the four install paths, example
 
 ## Environment and deployment
 
-Use Bun 1.4.5 and **Node.js 26** for the build, tests and MCP server. The worker requires the Node permission model with network denial. `bun run build` creates `.connect/worker.cjs` before Next.js compiles the routes. `next.config.ts` includes it in the file trace for `/mcp`. The host must support launching that exact executable and bundle as a bounded child process. A missing bundle or unsupported permission model returns `SANDBOX_FAILED`. Never substitute an unrestricted in-process compiler.
+Use Bun 1.4.5 and **Node.js 26** for the build, tests and MCP server. The worker requires the Node permission model with network denial. `bun run build` creates `.connect/worker.cjs` before Next.js compiles the routes. `next.config.ts` includes it in the file traces for `/mcp` and `/connect/demo`. The host must support launching that exact executable and bundle as a bounded child process. A missing bundle or unsupported permission model returns `SANDBOX_FAILED`. Never substitute an unrestricted in-process compiler.
 
 | Variable                                                | Effect                                                                                                                                                                                                                                                                        |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -21,7 +21,7 @@ Leave the connector origin and secret unset for a disabled setup preview. With t
 
 ### Production check
 
-Use `GET /connect/demo` without arguments to check that the deployed restricted worker can compile the bundled Counter and run all three assertions. It only serves the fixed fixture. A successful response includes a timestamp and a cache indicator. Results expire after five minutes and are keyed by deployment revision. The endpoint shares a limit of twelve cold runs every ten minutes, plus thirty reads per client IP per ten minutes. It never calls a chain, stores customer inputs or accepts a test ID. For a private integration test, use your own OAuth grant from the chosen client.
+Use `GET /connect/demo` without arguments to check that the deployed restricted worker can compile the bundled two-file Counter and check its event, gas budget, typed return and custom error. It only serves the fixed fixture. A successful response includes a timestamp and a cache indicator. Results expire after five minutes and are keyed by deployment revision. The endpoint shares a limit of twelve cold runs every ten minutes, plus thirty reads per client IP per ten minutes. It never calls a chain, stores customer inputs or accepts a test ID. For a private integration test, use your own OAuth grant from the chosen client.
 
 ### Staged acceptance
 

@@ -1,6 +1,7 @@
 import "server-only"
 import { concatHex, keccak256 } from "viem"
 import type { Grant } from "@/lib/connect/oauth"
+import { projectSources } from "@/lib/connect/project"
 import type { Build, CompileInput, TestCase } from "@/lib/connect/schema"
 import { ConnectError, DAY, hash, limit, put, read } from "@/lib/connect/storage"
 import { compileInSandbox, testInSandbox } from "@/lib/connect/worker"
@@ -10,7 +11,13 @@ export const sha256 = (text: string): `0x${string}` => `0x${hash(text)}`
 export const initCode = (build: Build) => concatHex([build.creation, build.constructorData])
 
 export function describeArtifact(input: CompileInput, build: Build) {
+  const project = projectSources(input)
+  if (project.error) {
+    throw new ConnectError(project.error)
+  }
+  const dependencies = project.files.map(({ path, source }) => ({ path, sha256: sha256(source) }))
   const metadata = {
+    ...(dependencies.length ? { dependencies } : {}),
     chainId: input.chainId,
     contractName: input.contractName,
     sourceSha256: sha256(input.source),
@@ -42,11 +49,12 @@ export async function findBuild(principal: Principal, id: string) {
 }
 
 export async function compile(principal: Principal, input: CompileInput) {
-  if (!input.source.isWellFormed() || input.constructorArgs?.some((value) => !value.isWellFormed())) {
+  if (input.constructorArgs?.some((value) => !value.isWellFormed())) {
     throw new ConnectError("INVALID_REQUEST")
   }
-  if (Buffer.byteLength(input.source) > 49_152) {
-    throw new ConnectError("TOO_LARGE")
+  const { error } = projectSources(input)
+  if (error) {
+    throw new ConnectError(error)
   }
   await limit("compile", principal.owner, 12)
   const output = await compileInSandbox(input)
