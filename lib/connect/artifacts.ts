@@ -9,7 +9,7 @@ import { getChainEvmTarget } from "@/lib/solidity/compiler-version"
 export const sha256 = (text: string): `0x${string}` => `0x${hash(text)}`
 export const initCode = (build: Build) => concatHex([build.creation, build.constructorData])
 
-function describe(input: CompileInput, build: Build) {
+export function describeArtifact(input: CompileInput, build: Build) {
   const metadata = {
     chainId: input.chainId,
     contractName: input.contractName,
@@ -57,7 +57,7 @@ export async function compile(principal: Principal, input: CompileInput) {
     throw new ConnectError("SANDBOX_FAILED")
   }
   const { build } = output
-  const metadata = describe(input, build)
+  const metadata = describeArtifact(input, build)
   const artifact = { metadata, build, expiresAt: Date.now() + DAY * 1000 }
   const stored = await put(artifactKey(principal, metadata.artifactId), artifact, DAY)
   const current = stored ? artifact : await findBuild(principal, metadata.artifactId)
