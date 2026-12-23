@@ -1,0 +1,87 @@
+import "server-only"
+import { getSession } from "@/lib/auth"
+import { guard, json, safeError } from "@/lib/connect/http"
+import {
+  authorize,
+  decideConsent,
+  form,
+  OAuthError,
+  register,
+  resourceMetadata,
+  revokeGrant,
+  revokeToken,
+  serverMetadata,
+  tokenResponse,
+} from "@/lib/connect/oauth"
+import { ConnectError, origin } from "@/lib/connect/storage"
+
+function oauthError(error: unknown) {
+  if (error instanceof OAuthError) {
+    return json({ error: error.problem }, error.problem === "invalid_client" ? 401 : 400)
+  }
+  if (error instanceof ConnectError && error.code === "INVALID_REQUEST") {
+    return json({ error: "invalid_request" }, 400)
+  }
+  return safeError(error)
+}
+
+export async function discovery(request: Request, kind: "server" | "resource") {
+  try {
+    await guard(request, "discovery", 360)
+    return json(kind === "server" ? serverMetadata() : resourceMetadata())
+  } catch (error) {
+    return safeError(error)
+  }
+}
+
+export async function sessionOwner() {
+  const owner = (await getSession())?.user.id
+  if (!owner) {
+    throw new ConnectError("UNAUTHORIZED")
+  }
+  return owner
+}
+
+export async function start(request: Request) {
+  try {
+    await guard(request, "authorize", 60)
+    return await authorize(request)
+  } catch (error) {
+    return oauthError(error)
+  }
+}
+
+export async function consent(request: Request, browser?: string) {
+  try {
+    await guard(request, "consent", 60, true)
+    return await decideConsent(await sessionOwner(), await form(request), browser)
+  } catch (error) {
+    return oauthError(error)
+  }
+}
+
+export async function oauthPost(request: Request, action: "register" | "token" | "revoke") {
+  try {
+    await guard(request, action, action === "register" ? 60 : 240)
+    if (action === "register") {
+      return await register(request)
+    }
+    if (action === "token") {
+      return await tokenResponse(request)
+    }
+    return await revokeToken(request)
+  } catch (error) {
+    return oauthError(error)
+  }
+}
+
+export async function disconnect(request: Request) {
+  try {
+    await guard(request, "disconnect", 60, true)
+    const id = (await form(request)).get("grant") ?? ""
+    await revokeGrant(await sessionOwner(), id)
+    return Response.redirect(`${origin()}/connect?disconnected=1`, 303)
+  } catch (error) {
+    return safeError(error)
+  }
+}
