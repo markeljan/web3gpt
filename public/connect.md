@@ -77,6 +77,14 @@ codex mcp add w3gpt --url https://w3gpt.ai/mcp
 
 Complete the browser sign-in. If it did not start, run `codex mcp login w3gpt`. Start a new session and check `/mcp`.
 
+For a direct server login with deployment and verification available, use the command below. Select the permissions you want on W3GPT. Read and build start selected. Deployment, publication and renewable access are optional. Each transaction and source release still needs a separate browser decision.
+
+```sh
+codex mcp login w3gpt --oauth-client-registration dcr --scopes contracts.read,contracts.build,contracts.deploy,contracts.verify,offline_access
+```
+
+Codex sends the MCP resource automatically. Avoid setting `--oauth-resource` or an extra `oauth_resource` in the W3GPT config. A repeated resource causes `invalid_request`. Remove the override, save the file and start a new login. Never share the callback URL.
+
 For the plugin with its workflow skill, use the following alternative.
 
 ```sh
@@ -205,7 +213,8 @@ Omit `transactionHash` for a runtime-only comparison. `runtime_match` means the 
 **5. Request a testnet preview only when asked.** Check `get_networks` first. An estimate shares creation bytecode, arguments and the public account with the RPC. Use a disposable account with only test funds. Fixed runtime bytecode is required. External library links and immutable references are unsupported.
 
 - If `walletDeploymentEnabled` is true, supply `walletAddress`. That account will call the constructor, pay gas and control any permissions given to `msg.sender`. Use only a public testnet EOA address, never a key, seed, wallet file or signed transaction.
-- Only hosts with `estimationEnabled` can omit `walletAddress` for a W3GPT-sponsored estimate. `deploymentEnabled` separately indicates that a dedicated W3GPT account can sign after approval. You cannot exercise its permissions. Avoid giving a sponsor ownership. A disabled mode never falls back to another signer.
+- For **W3GPT-sponsored Sepolia**, look for `agentSponsor` on `get_networks`. Check its `chainId`, `account` and `maxCostWei`. Pass `"sponsor":"w3gpt"` with chain ID `11155111` and omit `walletAddress`. This is the same gas payer as the web app. The shared account becomes the constructor caller. Use an explicit owner argument when your contract needs an owner. Never assign the sponsor ownership or administrative privileges.
+- Omit both fields only for a dedicated server signer with `estimationEnabled`. Its separate `deploymentEnabled` flag controls signing. These legacy flags do not describe the shared agent. A disabled mode never falls back to another signer.
 
 Call `prepare_deployment` with a new UUID for each distinct intent. Keep it unchanged across retries and use it as `deploymentId`. Reusing it with another account, payload or grant fails.
 
@@ -219,7 +228,33 @@ Call `prepare_deployment` with a new UUID for each distinct intent. Keep it unch
 }
 ```
 
-Give the user the exact review link, request ID, chain, account, expected contract address, hashes, maximum cost and expiry. Never follow or submit a review link for someone else.
+**Sponsored example for API and MCP clients**
+
+After OAuth and MCP initialization, POST a JSON-RPC `tools/call` to `https://w3gpt.ai/mcp` with your client's scoped access. Use your Sepolia build and passing test IDs. Keep credentials in the client. A chat ID cannot authorize this request.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "tools/call",
+  "params": {
+    "name": "prepare_deployment",
+    "arguments": {
+      "artifactId": "<Sepolia artifactId>",
+      "testId": "<passing testId>",
+      "chainId": 11155111,
+      "sponsor": "w3gpt",
+      "requestId": "<fresh UUID>"
+    }
+  }
+}
+```
+
+Check that the response has `sponsor: "w3gpt"`, `signer: "sponsored"`, the advertised account, null recipient, zero value and at most 0.001 test ETH in gas. Give the user the exact review link, request ID, chain, account, expected contract address, hashes, maximum cost and expiry. Never follow or submit a review link for someone else.
+
+**For the person using W3GPT gas**
+
+Open the review within five minutes. Compare every local file, the constructor arguments, artifact, expected address, account, nonce and fees. **Approve and send** authorizes that exact creation once. A competing web deployment can change the nonce. If that happens, check status before requesting another preview. Publishing source needs a new, separate review after confirmation.
 
 **For the person signing with a wallet**
 
@@ -253,7 +288,7 @@ Build inputs are encrypted in the W3GPT store and scoped to the authorizing acco
 
 ## Limits and errors
 
-A user can make 150 MCP requests, 12 builds, 24 test runs, 20 code checks and 10 estimates per ten-minute window. Each worker has a 12-second timeout, a bounded heap, restricted file access and no network access. Signing is capped at 3 attempts per user per hour and 25 shared attempts per day. The gas limit includes 25% headroom and is capped at 3,000,000. The fee cap is at most 150 gwei. The maximum cost is 0.1 POL on Amoy or 0.03 ETH on Sepolia.
+A user can make 150 MCP requests, 12 builds, 24 test runs, 20 code checks and 10 estimates per ten-minute window. Each worker has a 12-second timeout, a bounded heap, restricted file access and no network access. Signing is capped at 3 attempts per user per hour and 25 shared attempts per day. The gas limit includes 25% headroom and is capped at 3,000,000. The fee cap is at most 150 gwei. The maximum cost is 0.1 POL on Amoy or 0.03 ETH on Sepolia. W3GPT agent sponsorship has a stricter 0.001 test ETH ceiling and also consumes the web app’s signed-in testnet allowance.
 
 - `401` or `403` means you need to authenticate or allow a required scope. The challenge identifies the resource and scopes.
 - `429` means a fixed window has reached its limit. Respect `Retry-After` when present.

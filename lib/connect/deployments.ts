@@ -5,6 +5,7 @@ import type { Metadata, Principal } from "@/lib/connect/artifacts"
 import { findBuild, initCode, requirePassed, sha256 } from "@/lib/connect/artifacts"
 import type { Quote } from "@/lib/connect/chain"
 import {
+  agentCostCap,
   checkWalletRequest,
   estimate,
   estimationEnabled,
@@ -22,9 +23,12 @@ import { activeGrant } from "@/lib/connect/oauth"
 import type { PreviewInput } from "@/lib/connect/schema"
 import { sourcifyStatus, submitSourcify } from "@/lib/connect/sourcify"
 import { ConnectError, DAY, limit, origin, put, random, read } from "@/lib/connect/storage"
+import { checkDeployAllowance, getCallerId } from "@/lib/deploy-limits"
+import { agentSepolia, agentSponsorAddress, reserveAgentNonce } from "@/lib/solidity/agent-deployer"
 
 type Plan = Principal & {
   ownWallet?: true
+  sponsor?: "w3gpt"
   grantId: string
   deploymentId: string
   metadata: Metadata
@@ -55,7 +59,9 @@ function publisher(): Publisher | null {
 const providerFor = (request: Publication) => request.provider ?? "etherscan"
 
 export function features() {
+  const agent = agentSponsorAddress()
   return {
+    ...(agent ? { agentSponsor: { account: agent, chainId: agentSepolia, maxCostWei: String(agentCostCap) } } : {}),
     walletDeploymentEnabled: walletEnabled(),
     codeCheckEnabled: process.env.VERCEL_ENV !== "preview",
     estimationEnabled: estimationEnabled(),
@@ -78,6 +84,7 @@ function publicPlan(plan: Plan) {
     deploymentId: plan.deploymentId,
     statusUrl: `${origin()}/connect?status=${plan.deploymentId}`,
     signer: plan.ownWallet ? "wallet" : "sponsored",
+    ...(plan.sponsor ? { sponsor: plan.sponsor } : {}),
     artifact: plan.metadata,
     quote: plan.quote,
     expiresAt: plan.expiresAt,
@@ -90,6 +97,7 @@ function publicPlan(plan: Plan) {
 async function preview(plan: Plan, grant: Grant, input: PreviewInput) {
   if (
     plan.grantId !== grant.id ||
+    plan.sponsor !== input.sponsor ||
     Boolean(plan.ownWallet) !== Boolean(input.walletAddress) ||
     (input.walletAddress && input.walletAddress.toLowerCase() !== plan.quote.account.toLowerCase()) ||
     input.artifactId !== plan.metadata.artifactId ||
@@ -108,6 +116,12 @@ async function preview(plan: Plan, grant: Grant, input: PreviewInput) {
 export async function prepareDeployment(grant: Grant, input: PreviewInput) {
   if (!grant.scope.includes("contracts.deploy")) {
     throw new ConnectError("FORBIDDEN")
+  }
+  if (input.sponsor && input.walletAddress) {
+    throw new ConnectError("INVALID_REQUEST")
+  }
+  if (input.sponsor && input.chainId !== agentSepolia) {
+    throw new ConnectError("WRONG_CHAIN")
   }
   if (input.walletAddress && (!isAddress(input.walletAddress) || input.walletAddress === zeroAddress)) {
     throw new ConnectError("INVALID_REQUEST")
@@ -128,12 +142,13 @@ export async function prepareDeployment(grant: Grant, input: PreviewInput) {
   const testsPassed = await requirePassed(grant, input.artifactId, input.testId)
   await limit("estimate", grant.owner, 10)
   const wallet = input.walletAddress ? getAddress(input.walletAddress) : undefined
-  const quote = await estimate(input.chainId, initCode(artifact.build), wallet)
+  const quote = await estimate(input.chainId, initCode(artifact.build), wallet, input.sponsor)
   if (quote.chainId !== metadata.chainId || quote.dataHash !== metadata.initCodeHash) {
     throw new ConnectError("STALE_PLAN")
   }
   const plan: Plan = {
     ...(wallet ? { ownWallet: true as const } : {}),
+    ...(input.sponsor ? { sponsor: input.sponsor } : {}),
     owner: grant.owner,
     grantId: grant.id,
     clientId: grant.clientId,
@@ -364,12 +379,21 @@ async function send(plan: Plan, ticket: Challenge) {
   const { quote, metadata } = plan
   const { build } = await findBuild(plan, metadata.artifactId)
   await requirePassed(plan, metadata.artifactId, plan.testId)
-  const sign = await prepareSend(quote, initCode(build))
+  const sign = await prepareSend(quote, initCode(build), plan.sponsor)
   await limit("deploy", plan.owner, 3, 3600)
   await limit("deploy", "shared", 25, DAY)
+  if (plan.sponsor) {
+    const allowance = await checkDeployAllowance({
+      chainId: quote.chainId,
+      callerId: getCallerId({ userId: plan.owner }),
+    })
+    if (!allowance.ok) {
+      throw new ConnectError("RATE_LIMITED")
+    }
+  }
   await claim(plan, "deploy", "approved")
   const locked = await put(`nonce:${quote.chainId}:${quote.account}:${quote.nonce}`, digestOf(plan), DAY)
-  if (!locked) {
+  if (!locked || (plan.sponsor && !(await reserveAgentNonce(quote.account, quote.nonce)))) {
     throw new ConnectError("ALREADY_USED")
   }
   await requireGrant(plan, "deploy")
@@ -417,6 +441,9 @@ async function publish(plan: Plan, ticket: Challenge) {
 }
 
 function canSend(plan: Plan) {
+  if (plan.sponsor) {
+    return plan.metadata.chainId === agentSepolia && plan.quote.account === agentSponsorAddress()
+  }
   return plan.ownWallet ? walletEnabled() : signingEnabled()
 }
 

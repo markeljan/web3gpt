@@ -6,7 +6,7 @@
     "version": "2.2.0"
   },
   "externalDocs": {
-    "description": "Separate account-linked MCP service for private builds, tests and human-reviewed testnet deployments. The skill API and MCP use independent authorization.",
+    "description": "Account-linked MCP API for private builds, tests and human-reviewed deployments, including optional W3GPT-sponsored Sepolia gas. The skill API and MCP use independent authorization.",
     "url": "https://w3gpt.ai/connect.md"
   },
   "servers": [

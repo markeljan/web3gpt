@@ -231,6 +231,7 @@ export function Review({ item }: { item: Item }) {
           entries={{
             "Chain ID": String(quote.chainId),
             "Signing account": quote.account,
+            ...(item.sponsor === "w3gpt" ? { "Gas sponsor": "W3GPT shared agent deployer · Sepolia" } : {}),
             "Contract address": quote.expectedAddress,
             "Max network cost": `${formatEther(BigInt(quote.maxCostWei))} ${network.symbol} (${quote.maxCostWei} wei)`,
             "Transaction type": "EIP-1559 creation · 0 wei",

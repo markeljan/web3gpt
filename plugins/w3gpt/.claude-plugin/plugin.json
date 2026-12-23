@@ -1,6 +1,6 @@
 {
   "name": "w3gpt",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Compile Solidity, run private EVM checks and request reviewed testnet deployments and explorer verification with W3GPT.",
   "author": {
     "name": "W3GPT",

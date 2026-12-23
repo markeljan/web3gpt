@@ -72,6 +72,26 @@ test("availability and copy prompts show what the host actually enables", () => 
       }}
     />
   )
+  expect(panel).not.toContain("sponsored preview")
+  const account = "0x0000000000000000000000000000000000000001"
+  const sponsor = renderToStaticMarkup(
+    <Capabilities
+      available={{
+        agentSponsor: { account, chainId: 11_155_111, maxCostWei: "1000000000000000" },
+        walletDeploymentEnabled: false,
+        codeCheckEnabled: true,
+        estimationEnabled: false,
+        deploymentEnabled: false,
+        verificationEnabled: true,
+        verificationProvider: "sourcify",
+      }}
+    />
+  )
+  expect(sponsor).toContain(account)
+  expect(sponsor).toContain("Request a sponsored preview")
+  expect(sponsor).toContain("0.001 test ETH")
+  expect(sponsor).toContain("Publish via Sourcify")
+  expect(sponsor.match(/>Enabled</gu)).toHaveLength(6)
   expect(panel).toContain("Inspect and compare builds")
   expect(panel.match(/>Enabled</gu)).toHaveLength(3)
   expect(panel.match(/>Off</gu)).toHaveLength(4)

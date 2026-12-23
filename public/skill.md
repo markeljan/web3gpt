@@ -14,6 +14,11 @@ and the [MCP client guide](https://w3gpt.ai/connect.md). The separate `https://w
 uses the signed-in account. A skill chat ID cannot grant connector access. Give all review links
 to the human and never submit them yourself. The chat API below keeps its existing behavior.
 
+For an exact, reviewed API deployment using the app’s gas payer, use the
+[scoped MCP API example](https://w3gpt.ai/connect.md). Check `get_networks.agentSponsor`,
+then pass `"sponsor":"w3gpt"` and Sepolia chain ID `11155111` to `prepare_deployment`.
+Omit `walletAddress`. Sending and releasing source require separate decisions by the signed-in owner.
+
 ## Quick start
 
 1. Start a chat and keep the returned `chatId`. It is the only credential for the

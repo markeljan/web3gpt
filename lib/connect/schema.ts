@@ -122,12 +122,18 @@ export const testInput = z.strictObject({
 })
 export type TestCase = z.infer<typeof testCase>
 export const previewInput = z.strictObject({
+  sponsor: z
+    .literal("w3gpt")
+    .optional()
+    .describe(
+      "Explicitly request the web app’s W3GPT agent deployer for Sepolia when get_networks.agentSponsor is available. Omit walletAddress. A human must approve the exact transaction."
+    ),
   walletAddress: z
     .string()
     .regex(/^0x[0-9a-fA-F]{40}$/u)
     .optional()
     .describe(
-      "Public address of your disposable testnet EOA. The human signs only in their own wallet after browser review. Omit only for a host with a dedicated W3GPT signer."
+      "Public address of your disposable testnet EOA. The human signs only in their own wallet after browser review. Omit for explicit W3GPT sponsorship or a configured dedicated signer."
     ),
   artifactId,
   chainId: network,
