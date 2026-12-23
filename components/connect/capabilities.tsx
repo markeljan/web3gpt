@@ -23,8 +23,12 @@ export function Capabilities({ available }: { available: Availability }) {
         <Capability enabled label="Compile and test" />
         <Capability enabled label="Inspect and compare builds" />
         <Capability enabled={available.codeCheckEnabled} label="Check deployed code" />
-        <Capability enabled={available.estimationEnabled} label="Estimate network gas" />
-        <Capability enabled={available.deploymentEnabled} label="Send to a testnet" />
+        <Capability
+          enabled={available.estimationEnabled || available.walletDeploymentEnabled}
+          label="Estimate network gas"
+        />
+        <Capability enabled={available.walletDeploymentEnabled} label="Your testnet wallet" />
+        <Capability enabled={available.deploymentEnabled} label="W3GPT testnet signer" />
         <Capability enabled={available.verificationEnabled} label="Publish source" />
       </dl>
       <p className="text-muted-foreground text-sm leading-relaxed">

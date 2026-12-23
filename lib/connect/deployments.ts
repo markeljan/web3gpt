@@ -1,9 +1,20 @@
 import "server-only"
 import type { Address, Hash } from "viem"
+import { getAddress, isAddress, zeroAddress } from "viem"
 import type { Metadata, Principal } from "@/lib/connect/artifacts"
 import { findBuild, initCode, requirePassed, sha256 } from "@/lib/connect/artifacts"
 import type { Quote } from "@/lib/connect/chain"
-import { estimate, estimationEnabled, evidence, network, prepareSend, signingEnabled } from "@/lib/connect/chain"
+import {
+  checkWalletRequest,
+  estimate,
+  estimationEnabled,
+  evidence,
+  network,
+  prepareSend,
+  prepareWalletSend,
+  signingEnabled,
+  walletEnabled,
+} from "@/lib/connect/chain"
 import type { Submission, Verification } from "@/lib/connect/explorer"
 import { submit, verificationStatus } from "@/lib/connect/explorer"
 import type { Grant } from "@/lib/connect/oauth"
@@ -12,6 +23,7 @@ import type { PreviewInput } from "@/lib/connect/schema"
 import { ConnectError, DAY, limit, origin, put, random, read } from "@/lib/connect/storage"
 
 type Plan = Principal & {
+  ownWallet?: true
   grantId: string
   deploymentId: string
   metadata: Metadata
@@ -34,6 +46,7 @@ const available = () =>
 
 export function features() {
   return {
+    walletDeploymentEnabled: walletEnabled(),
     codeCheckEnabled: process.env.VERCEL_ENV !== "preview",
     estimationEnabled: estimationEnabled(),
     deploymentEnabled: signingEnabled(),
@@ -53,6 +66,7 @@ function publicPlan(plan: Plan) {
   return {
     deploymentId: plan.deploymentId,
     statusUrl: `${origin()}/connect?status=${plan.deploymentId}`,
+    signer: plan.ownWallet ? "wallet" : "sponsored",
     artifact: plan.metadata,
     quote: plan.quote,
     expiresAt: plan.expiresAt,
@@ -65,6 +79,8 @@ function publicPlan(plan: Plan) {
 async function preview(plan: Plan, grant: Grant, input: PreviewInput) {
   if (
     plan.grantId !== grant.id ||
+    Boolean(plan.ownWallet) !== Boolean(input.walletAddress) ||
+    (input.walletAddress && input.walletAddress.toLowerCase() !== plan.quote.account.toLowerCase()) ||
     input.artifactId !== plan.metadata.artifactId ||
     input.testId !== plan.testId ||
     input.chainId !== plan.metadata.chainId
@@ -82,6 +98,9 @@ export async function prepareDeployment(grant: Grant, input: PreviewInput) {
   if (!grant.scope.includes("contracts.deploy")) {
     throw new ConnectError("FORBIDDEN")
   }
+  if (input.walletAddress && (!isAddress(input.walletAddress) || input.walletAddress === zeroAddress)) {
+    throw new ConnectError("INVALID_REQUEST")
+  }
   const key = job(grant.owner, input.requestId)
   const prior = await read<Plan>(key)
   if (prior) {
@@ -97,11 +116,13 @@ export async function prepareDeployment(grant: Grant, input: PreviewInput) {
   }
   const testsPassed = await requirePassed(grant, input.artifactId, input.testId)
   await limit("estimate", grant.owner, 10)
-  const quote = await estimate(input.chainId, initCode(artifact.build))
+  const wallet = input.walletAddress ? getAddress(input.walletAddress) : undefined
+  const quote = await estimate(input.chainId, initCode(artifact.build), wallet)
   if (quote.chainId !== metadata.chainId || quote.dataHash !== metadata.initCodeHash) {
     throw new ConnectError("STALE_PLAN")
   }
   const plan: Plan = {
+    ...(wallet ? { ownWallet: true as const } : {}),
     owner: grant.owner,
     grantId: grant.id,
     clientId: grant.clientId,
@@ -197,6 +218,10 @@ async function statusForPlan(plan: Plan) {
     if (decision === "declined") {
       return { ...info, status: "declined" }
     }
+    if (plan.ownWallet && decision?.startsWith("wallet:") && !(await read(event(plan, "broadcast")))) {
+      const expired = plan.expiresAt <= Date.now() || !(await activeGrant(plan.grantId))
+      return { ...info, status: expired ? "expired" : "awaiting_signature", retryable: false }
+    }
     if (decision) {
       return { ...info, status: "unknown", retryable: false }
     }
@@ -269,7 +294,7 @@ export async function review(owner: string, id: string, action: Action) {
     ...ticket,
     challenge,
     transactionHash: publication?.hash,
-    enabled: action === "deploy" ? signingEnabled() : available(),
+    enabled: action === "deploy" ? canSend(plan) : available(),
   }
 }
 
@@ -290,6 +315,9 @@ function assertFresh(ticket: Challenge) {
 // account's nonce before signing. Persist the computed tx hash before sending.
 // Nothing after a claim can release it or trigger an automatic re-send.
 async function send(plan: Plan, ticket: Challenge) {
+  if (plan.ownWallet) {
+    throw new ConnectError("STALE_PLAN")
+  }
   const { quote, metadata } = plan
   const { build } = await findBuild(plan, metadata.artifactId)
   await requirePassed(plan, metadata.artifactId, plan.testId)
@@ -336,6 +364,77 @@ async function publish(plan: Plan, ticket: Challenge) {
   await put(event(plan, "submission"), result, DAY)
 }
 
+function canSend(plan: Plan) {
+  return plan.ownWallet ? walletEnabled() : signingEnabled()
+}
+
+// Only the owner browser can receive the exact init code. Consume the review
+// before handing off to a signer. Neither status nor an OAuth client can read it.
+async function beginWallet(plan: Plan, ticket: Challenge, challenge: string) {
+  if (!plan.ownWallet) {
+    throw new ConnectError("FORBIDDEN")
+  }
+  const { build } = await findBuild(plan, plan.metadata.artifactId)
+  await requirePassed(plan, plan.metadata.artifactId, plan.testId)
+  const data = initCode(build)
+  await checkWalletRequest(plan.quote, data)
+  await requireGrant(plan, "deploy")
+  assertFresh(ticket)
+  if (!(await put(event(plan, "deploy"), `wallet:${sha256(challenge)}`, DAY))) {
+    throw new ConnectError("ALREADY_USED")
+  }
+  return { status: "awaiting_signature" as const, data }
+}
+
+export type SignedDecision = { deploymentId: string; challenge: string; digest: string; signedTransaction: string }
+
+export async function broadcastWallet(owner: string, decision: SignedDecision) {
+  const { deploymentId, challenge, digest, signedTransaction } = decision
+  const plan = await loadPlan(owner, deploymentId)
+  if (!(plan.ownWallet && walletEnabled())) {
+    throw new ConnectError("DEPLOY_DISABLED")
+  }
+  if (await read(event(plan, "broadcast"))) {
+    throw new ConnectError("ALREADY_USED")
+  }
+  const ticket = await read<Challenge>(event(plan, `review:${challenge}`))
+  if (
+    ticket?.action !== "deploy" ||
+    ticket.digest !== digest ||
+    digestOf(plan) !== digest ||
+    (await read(event(plan, "deploy"))) !== `wallet:${sha256(challenge)}`
+  ) {
+    throw new ConnectError("STALE_PLAN")
+  }
+  await requireGrant(plan, "deploy")
+  assertFresh(ticket)
+  const { build } = await findBuild(plan, plan.metadata.artifactId)
+  await requirePassed(plan, plan.metadata.artifactId, plan.testId)
+  const { quote } = plan
+  const { txHash, broadcast } = await prepareWalletSend(quote, initCode(build), signedTransaction)
+  await limit("wallet-deploy", plan.owner, 3, 3600)
+  await limit("wallet-deploy", "shared", 25, DAY)
+  // Never lock an unrelated public account based on an unsigned preview.
+  // Only a matching signature may reserve the account and nonce.
+  if (!(await put(event(plan, "broadcast"), true, DAY))) {
+    throw new ConnectError("ALREADY_USED")
+  }
+  if (!(await put(`nonce:${quote.chainId}:${quote.account}:${quote.nonce}`, digest, DAY))) {
+    throw new ConnectError("ALREADY_USED")
+  }
+  if (!(await put(event(plan, "hash"), txHash, DAY))) {
+    throw new ConnectError("AMBIGUOUS")
+  }
+  await requireGrant(plan, "deploy")
+  assertFresh(ticket)
+  if (!walletEnabled()) {
+    throw new ConnectError("DEPLOY_DISABLED")
+  }
+  await broadcast().catch(ambiguous)
+  await put(event(plan, "sent"), true, DAY)
+  return deploymentStatus(plan, deploymentId)
+}
+
 export type Decision = {
   deploymentId: string
   action: Action
@@ -370,6 +469,9 @@ export async function decide(owner: string, decision: Decision) {
       throw new ConnectError("STALE_PLAN")
     }
     if (action === "deploy") {
+      if (plan.ownWallet) {
+        return beginWallet(plan, ticket, challenge)
+      }
       await send(plan, ticket)
     } else {
       await publish(plan, ticket)

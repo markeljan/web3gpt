@@ -16,6 +16,7 @@ import type { Metadata } from "@/lib/connect/artifacts"
 import { rpcFetch } from "@/lib/connect/outbound"
 import { networks } from "@/lib/connect/schema"
 import { ConnectError } from "@/lib/connect/storage"
+import { checkedSignature, matchesQuote, unsigned } from "@/lib/connect/transaction"
 import { ETHERSCAN_V2_URLS } from "@/lib/etherscan"
 import { getDeploymentRpcUrls } from "@/lib/solidity/deployment-transport"
 
@@ -46,7 +47,7 @@ export function network(id: number) {
 }
 
 // Deliberately separate from the existing chat deployer. This key must only
-// ever own disposable test funds. No connector route accepts a signer or RPC.
+// ever own disposable test funds. No connector route accepts a private key or an RPC URL.
 function account() {
   const key = process.env.W3GPT_CONNECT_TESTNET_KEY
   if (process.env.VERCEL_ENV === "preview" || !(key && testKey.test(key))) {
@@ -72,6 +73,8 @@ export function estimationEnabled() {
     return false
   }
 }
+export const walletEnabled = () =>
+  process.env.VERCEL_ENV !== "preview" && process.env.W3GPT_CONNECT_WALLET === "testnet"
 export const signingEnabled = () => process.env.W3GPT_CONNECT_SEND === "testnet" && estimationEnabled()
 
 // Use one transport per operation. Never retry a broadcast or switch providers
@@ -110,19 +113,6 @@ export type Quote = {
   unsignedTxHash: Hash
 }
 
-function unsigned(quote: Omit<Quote, "unsignedTxHash">, data: Hex) {
-  return {
-    chainId: quote.chainId,
-    nonce: quote.nonce,
-    gas: BigInt(quote.gas),
-    maxFeePerGas: BigInt(quote.maxFeePerGas),
-    maxPriorityFeePerGas: BigInt(quote.maxPriorityFeePerGas),
-    type: "eip1559" as const,
-    value: 0n,
-    data,
-  }
-}
-
 function checkCost(gas: bigint, fee: bigint, tip: bigint, balance: bigint, chainId: number) {
   if (
     gas < 53000n ||
@@ -155,8 +145,11 @@ async function conditions(client: Awaited<ReturnType<typeof rpc>>, address: Addr
   return { nonce, balance, gas, fees }
 }
 
-export async function estimate(chainId: number, data: Hex): Promise<Quote> {
-  const { address } = account()
+export async function estimate(chainId: number, data: Hex, walletAddress?: Address): Promise<Quote> {
+  if (walletAddress && !walletEnabled()) {
+    throw new ConnectError("DEPLOY_DISABLED")
+  }
+  const address = walletAddress ?? account().address
   const client = await rpc(chainId)
   const { nonce, balance, gas, fees } = await conditions(client, address, data)
   const gasLimit = withGasHeadroom(gas)
@@ -178,47 +171,64 @@ export async function estimate(chainId: number, data: Hex): Promise<Quote> {
   return { ...quote, unsignedTxHash: keccak256(serializeTransaction(unsigned(quote, data))) }
 }
 
-export async function prepareSend(quote: Quote, data: Hex) {
-  if (!signingEnabled()) {
-    throw new ConnectError("DEPLOY_DISABLED")
-  }
-  const signer = account()
-  const tx = unsigned(quote, data)
-  if (
-    !(
-      isAddressEqual(quote.account, signer.address) &&
-      isAddressEqual(quote.expectedAddress, getContractAddress({ from: signer.address, nonce: BigInt(tx.nonce) }))
-    ) ||
-    quote.dataHash !== keccak256(data) ||
-    quote.unsignedTxHash !== keccak256(serializeTransaction(tx)) ||
-    quote.maxCostWei !== String(tx.gas * tx.maxFeePerGas) ||
-    quote.valueWei !== "0" ||
-    quote.to !== null
-  ) {
+async function recheck(quote: Quote, data: Hex) {
+  if (!matchesQuote(quote, data)) {
     throw new ConnectError("STALE_PLAN")
   }
+  const tx = unsigned(quote, data)
   const client = await rpc(quote.chainId)
   const { nonce, balance, gas, fees } = await conditions(client, quote.account, data)
   if (nonce !== quote.nonce || gas > tx.gas || fees.maxFeePerGas > tx.maxFeePerGas) {
     throw new ConnectError("STALE_PLAN")
   }
   checkCost(tx.gas, tx.maxFeePerGas, tx.maxPriorityFeePerGas, balance, quote.chainId)
-  return async () => {
-    const signed = await signer.signTransaction(tx)
-    const txHash = keccak256(signed)
-    return {
-      txHash,
-      broadcast: async () => {
-        if ((await client.getChainId()) !== quote.chainId) {
-          throw new ConnectError("WRONG_CHAIN")
-        }
-        const result = await client.sendRawTransaction({ serializedTransaction: signed })
-        if (result !== txHash) {
-          throw new ConnectError("AMBIGUOUS")
-        }
-      },
-    }
+  return client
+}
+
+function transport(client: Awaited<ReturnType<typeof rpc>>, quote: Quote, signed: Hex) {
+  const txHash = keccak256(signed)
+  return {
+    txHash,
+    broadcast: async () => {
+      if ((await client.getChainId()) !== quote.chainId) {
+        throw new ConnectError("WRONG_CHAIN")
+      }
+      const result = await client.sendRawTransaction({ serializedTransaction: signed })
+      if (result !== txHash) {
+        throw new ConnectError("AMBIGUOUS")
+      }
+    },
   }
+}
+
+export async function prepareSend(quote: Quote, data: Hex) {
+  if (!signingEnabled()) {
+    throw new ConnectError("DEPLOY_DISABLED")
+  }
+  const signer = account()
+  if (!isAddressEqual(quote.account, signer.address)) {
+    throw new ConnectError("STALE_PLAN")
+  }
+  const client = await recheck(quote, data)
+  return async () => transport(client, quote, await signer.signTransaction(unsigned(quote, data)))
+}
+
+export async function checkWalletRequest(quote: Quote, data: Hex) {
+  if (!walletEnabled()) {
+    throw new ConnectError("DEPLOY_DISABLED")
+  }
+  await recheck(quote, data)
+}
+export async function prepareWalletSend(quote: Quote, data: Hex, signed: string) {
+  if (!walletEnabled()) {
+    throw new ConnectError("DEPLOY_DISABLED")
+  }
+  const canonical = await checkedSignature(quote, data, signed)
+  if (!canonical) {
+    throw new ConnectError("INVALID_SIGNATURE")
+  }
+  const client = await recheck(quote, data)
+  return transport(client, quote, canonical)
 }
 
 export async function evidence(quote: Quote, metadata: Metadata, txHash: Hash) {

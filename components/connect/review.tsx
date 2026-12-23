@@ -2,11 +2,14 @@
 
 import { AlertTriangle, CheckCircle2, FileCheck2, ShieldCheck } from "lucide-react"
 import { useRef, useState } from "react"
+import type { Hex } from "viem"
 import { formatEther } from "viem"
 import type { Outcome } from "@/components/connect/status"
 import { Pairs, RequestStatus } from "@/components/connect/status"
+import { WalletApproval } from "@/components/connect/wallet"
 import { Button } from "@/components/ui/button"
 import type { review } from "@/lib/connect/deployments"
+import { matchesQuote } from "@/lib/connect/transaction"
 
 type Item = Awaited<ReturnType<typeof review>>
 const uncertain =
@@ -136,6 +139,8 @@ function ArgsCheck({ expected, onChange }: { expected: string; onChange: (hash: 
 export function Review({ item }: { item: Item }) {
   const { artifact, quote, network } = item
   const publishing = item.action === "verify"
+  const wallet = !publishing && item.signer === "wallet"
+  const [walletData, setWalletData] = useState<Hex>()
   const [busy, setBusy] = useState(false)
   const [checked, setChecked] = useState(false)
   const [sourceHash, setSourceHash] = useState("")
@@ -172,7 +177,17 @@ export function Review({ item }: { item: Item }) {
             : {}),
         }),
       })
-      const result: Outcome = await response.json()
+      const result: Outcome & { data?: Hex } = await response.json()
+      if (
+        response.ok &&
+        wallet &&
+        result.status === "awaiting_signature" &&
+        result.data &&
+        matchesQuote(quote, result.data)
+      ) {
+        setWalletData(result.data)
+        return
+      }
       setOutcome(result.status || result.message ? result : { message: uncertain })
     } catch {
       setOutcome({ message: uncertain })
@@ -183,7 +198,17 @@ export function Review({ item }: { item: Item }) {
   if (outcome) {
     return <RequestStatus id={item.deploymentId} outcome={outcome} />
   }
-  const action = publishing ? "Publish source" : "Approve and send"
+  if (walletData) {
+    return <WalletApproval data={walletData} item={item} />
+  }
+  const deployAction = wallet ? "Approve and continue to wallet" : "Approve and send"
+  const action = publishing ? "Publish source" : deployAction
+  const signerWarning = wallet
+    ? "Only continue if this is your own disposable testnet account. Your wallet pays gas and calls the constructor. After signing you must choose whether to broadcast. Bytecode and arguments become public when sent."
+    : "W3GPT’s testnet account will sign once and pay gas. It will be the constructor caller. Never grant this account control over assets. Bytecode and arguments become public."
+  const warning = publishing
+    ? "This will permanently release the complete source and compiler settings to Etherscan. A source match does not establish security."
+    : signerWarning
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
@@ -195,9 +220,7 @@ export function Review({ item }: { item: Item }) {
       </div>
       <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-950 dark:bg-amber-950 dark:text-amber-100">
         <AlertTriangle aria-hidden className="mt-1 size-4 shrink-0" />
-        {publishing
-          ? "This will permanently release the complete source and compiler settings to Etherscan. A source match does not establish security."
-          : "W3GPT’s testnet account will sign once and pay gas. It will be the constructor caller. Never grant this account control over assets. Bytecode and arguments become public."}
+        {warning}
       </div>
       <section className="rounded-xl border p-4">
         <h2 className="mb-2 font-semibold">

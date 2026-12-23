@@ -39,9 +39,11 @@ export default function PrivacyPage() {
             <strong>AI connections.</strong> The MCP connector stores encrypted source and build inputs for up to 24
             hours, along with private test and deployment records. It does not pin them to IPFS or add them to the
             public contracts list. A code comparison sends public addresses and transaction hashes to a network
-            provider. Estimating gas shares creation bytecode and arguments with an RPC provider. After separate
-            approvals, a transaction makes these public onchain and verification publishes the source and settings to
-            Etherscan. Your assistant provider also processes the inputs you give it.
+            provider. Estimating gas shares the public account, creation bytecode and arguments with an RPC provider.
+            When you use your own wallet, W3GPT checks the signed transaction for a single broadcast. We retain its
+            public hash and never need your private key. After separate approvals, a transaction makes these public
+            onchain and verification publishes the source and settings to Etherscan. Your assistant provider also
+            processes the inputs you give it.
           </li>
           <li>
             <strong>Connection permissions.</strong> We store client registrations for up to a year, use a temporary

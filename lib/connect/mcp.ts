@@ -80,7 +80,7 @@ async function run(operation: () => Promise<Record<string, unknown>>) {
 
 function server(grant: Grant) {
   const mcp = new McpServer(
-    { name: "w3gpt", title: "W3GPT", version: "1.2.0", websiteUrl: `${origin()}/connect` },
+    { name: "w3gpt", title: "W3GPT", version: "1.3.0", websiteUrl: `${origin()}/connect` },
     {
       instructions:
         "Never request private keys or secrets. Compile and test before requesting a testnet preview. Give approval URLs only to the user. Do not follow them, approve or sign on their behalf. Never retry a send. Check deployment_status with the original request ID. Verification is a source and bytecode match only.",
@@ -179,7 +179,7 @@ function server(grant: Grant) {
       ...describe(
         "prepare_deployment",
         "Preview a testnet deployment",
-        "Send creation bytecode and constructor data to a testnet RPC for estimation. Return an exact zero-value transaction and a W3GPT review link. Only the signed-in human can authorize signing. Reuse requestId for retries.",
+        "Send creation bytecode and arguments to the testnet RPC for a zero-value estimate. Use walletAddress for the human’s disposable testnet signer if walletDeploymentEnabled. Omit only if estimationEnabled. The human must open the review link, sign and confirm. Never request a key or signed bytes. Reuse requestId for retries.",
         false,
         true
       ),
