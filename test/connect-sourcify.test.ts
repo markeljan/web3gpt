@@ -47,13 +47,13 @@ function note(message: string) {
 }
 
 type Call = (name: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>
-const guideBlocks = /^```json\n([\s\S]*?)^```/gmu
+const guideBlocks = /^```json\r?\n(?<json>[\s\S]*?)^```/gmu
 
 async function guideWalkthrough(call: Call) {
   // Exercise the exact copyable JSON examples. Never forward files, addresses
   // or URLs selected by a user. This client connects to loopback only.
   const guide = await readFile("public/connect.md", "utf8")
-  const blocks = Array.from(guide.matchAll(guideBlocks), (match) => JSON.parse(match[1]))
+  const blocks = Array.from(guide.matchAll(guideBlocks), (match) => JSON.parse(match.groups?.json ?? ""))
   const project = compileInput.parse(blocks[0])
   const { artifactId } = await call("compile_contract", project)
   expect(artifactId).toBe("0x3113084a3bf9028d7c71e78247245bd96ececa51e44c3a47f03455e234663782")
