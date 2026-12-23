@@ -95,7 +95,7 @@ test("an exact owner-approved external wallet transaction is submitted once with
     expect(JSON.stringify(await prepare())).not.toContain(data)
     expect(simulation.sends).toBe(0)
 
-    const quote = first.quote
+    const { quote } = first
     const tx = unsigned(quote, data)
     const raw = await account.signTransaction(tx)
     const matches = async (candidate: string) => Boolean(await checkedSignature(quote, data, candidate))

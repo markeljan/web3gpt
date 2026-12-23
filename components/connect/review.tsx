@@ -206,6 +206,9 @@ export function Review({ item }: { item: Item }) {
   const signerWarning = wallet
     ? "Only continue if this is your own disposable testnet account. Your wallet pays gas and calls the constructor. After signing you must choose whether to broadcast. Bytecode and arguments become public when sent."
     : "W3GPT’s testnet account will sign once and pay gas. It will be the constructor caller. Never grant this account control over assets. Bytecode and arguments become public."
+  const warning = publishing
+    ? "This will permanently release the complete source and compiler settings to Etherscan. A source match does not establish security."
+    : signerWarning
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
@@ -217,9 +220,7 @@ export function Review({ item }: { item: Item }) {
       </div>
       <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-950 dark:bg-amber-950 dark:text-amber-100">
         <AlertTriangle aria-hidden className="mt-1 size-4 shrink-0" />
-        {publishing
-          ? "This will permanently release the complete source and compiler settings to Etherscan. A source match does not establish security."
-          : signerWarning}
+        {warning}
       </div>
       <section className="rounded-xl border p-4">
         <h2 className="mb-2 font-semibold">
