@@ -162,7 +162,83 @@ export const httpSpy = spyOn(globalThis, "fetch").mockImplementation(
   )
 )
 
-mock.module("@/lib/connect/outbound", () => ({ rpcFetch: globalThis.fetch }))
+export const repo = {
+  mode: "pending" as "pending" | "error" | "altered" | "match" | "similar" | "busy" | "wrongTx",
+  submissions: 0,
+  reads: 0,
+}
+const verificationId = crypto.randomUUID()
+let submitted:
+  | {
+      stdJsonInput: { sources: Record<string, { content: string }> }
+      compilerVersion: string
+      contractIdentifier: string
+    }
+  | undefined
+
+// Synthetic Sourcify V2 boundary. Fail on an unexpected destination before any
+// transport. Never print the submitted Standard JSON, signed bytes or ticket.
+function publication(url: URL, type: string, body?: string) {
+  if (url.origin !== "https://sourcify.dev" || type !== "sourcify") {
+    throw new Error("Wrong verification service")
+  }
+  const path = `/server/v2/${body ? "verify" : "contract"}/${simulation.chainId}/${address}`
+  if (body) {
+    repo.submissions++
+    const input = JSON.parse(body)
+    if (
+      url.pathname.toLowerCase() !== path ||
+      input.creationTransactionHash !== transaction.hash ||
+      input.stdJsonInput.language !== "Solidity" ||
+      input.compilerVersion !== "0.8.39+commit.ce47f2c8" ||
+      input.contractIdentifier !== "Proof.sol:Proof"
+    ) {
+      throw new Error("Wrong artifact")
+    }
+    submitted = input
+    return { status: 202, text: JSON.stringify({ verificationId }) }
+  }
+  repo.reads++
+  if (repo.mode === "busy") {
+    return { status: 429, retryAfter: "90", text: "PRIVATE_PROVIDER" }
+  }
+  if (url.pathname === `/server/v2/verify/${verificationId}`) {
+    return {
+      status: 200,
+      text: JSON.stringify({
+        verificationId,
+        isJobCompleted: repo.mode !== "pending",
+        ...(repo.mode === "error" ? { error: { message: "PRIVATE_PROVIDER" } } : {}),
+      }),
+    }
+  }
+  if (!submitted || url.pathname.toLowerCase() !== path || !url.searchParams.get("fields")?.includes("stdJsonInput")) {
+    throw new Error("Wrong readback")
+  }
+  const stdJsonInput = structuredClone(submitted.stdJsonInput)
+  if (repo.mode === "altered") {
+    stdJsonInput.sources["lib/Value.sol"].content = "PRIVATE_OTHER"
+  }
+  const transactionHash = repo.mode === "wrongTx" ? toHex(0, { size: 32 }) : transaction.hash
+  return {
+    status: 200,
+    text: JSON.stringify({
+      chainId: String(simulation.chainId),
+      address,
+      creationMatch: "exact_match",
+      runtimeMatch: repo.mode === "similar" ? "match" : "exact_match",
+      deployment: { transactionHash },
+      compilation: {
+        compilerVersion: submitted.compilerVersion,
+        language: "Solidity",
+        fullyQualifiedName: submitted.contractIdentifier,
+      },
+      stdJsonInput,
+      runtimeBytecode: { onchainBytecode: runtime },
+    }),
+  }
+}
+mock.module("@/lib/connect/outbound", () => ({ rpcFetch: globalThis.fetch, boundedRequest: publication }))
 
 function explorerRequest(chainId: number, params: URLSearchParams) {
   if (chainId !== simulation.chainId) {

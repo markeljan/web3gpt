@@ -1,6 +1,6 @@
 # W3GPT
 
-Build a Solidity project from supplied files. Inspect the ABI, selectors, storage layout and gas. Test return values, events, access restrictions and gas budgets in a private EVM. Compare revisions and check a public testnet deployment against your build without sending source to the chain provider. Review testnet gas and approve one exact deployment in W3GPT. Use a disposable testnet EOA and a sign-only wallet or independent offline signer. Never share signed bytes with a coding agent. A second review controls publishing the source to an explorer.
+Build a Solidity project from supplied files. Inspect the ABI, selectors, storage layout and gas. Test return values, events, access restrictions and gas budgets in a private EVM. Compare revisions and check a public testnet deployment against your build without sending source to the chain provider. Review testnet gas and approve one exact deployment in W3GPT. Use a disposable testnet EOA and a sign-only wallet or independent offline signer. Never share signed bytes with a coding agent. A second review names the public verification provider, Sourcify or Etherscan, before releasing all source files.
 
 This plugin connects to [W3GPT](https://w3gpt.ai/connect) over HTTP with OAuth. It contains a skill and one remote MCP server. It runs no local scripts. Use one installation path.
 

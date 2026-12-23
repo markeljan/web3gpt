@@ -30,4 +30,4 @@ Never ask for credentials, seed phrases or signing keys. Keep source and constru
 
 ## Verify source
 
-Only after confirmation and a user request to publish, explain publication is permanent. Use `request_verification` with `contracts.verify` and the same `deploymentId`. Give the separate review link to the human. Never follow the link. Check `deployment_status`. Only `verification: "verified"` establishes a published source and bytecode match. It is no security audit.
+Only after confirmation and a user request to publish, explain publication is permanent. Use `request_verification` with `contracts.verify` and the same `deploymentId`. Show the named `verificationProvider`, remind the human that all dependency files and settings become public, and give them the separate review link. Allow time for readback. For Sourcify, leave at least 12 seconds between polls. Stop on an unknown result and do not request a second submission. Never follow the link. Check `deployment_status`. Only `verification: "verified"` establishes a published source and bytecode match. It is no security audit.

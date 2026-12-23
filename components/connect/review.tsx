@@ -206,8 +206,9 @@ export function Review({ item }: { item: Item }) {
   const signerWarning = wallet
     ? "Only continue if this is your own disposable testnet account. Your wallet pays gas and calls the constructor. After signing you must choose whether to broadcast. Bytecode and arguments become public when sent."
     : "W3GPT’s testnet account will sign once and pay gas. It will be the constructor caller. Never grant this account control over assets. Bytecode and arguments become public."
+  const providerName = item.verificationProvider === "sourcify" ? "Sourcify" : "Etherscan"
   const warning = publishing
-    ? "This will permanently release the complete source and compiler settings to Etherscan. A source match does not establish security."
+    ? `This will permanently release all source files and compiler settings to ${providerName}. Public data can be copied by other explorers. A match does not establish security.`
     : signerWarning
   return (
     <div className="mx-auto max-w-2xl space-y-6">

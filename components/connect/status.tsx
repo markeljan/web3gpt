@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 export type Outcome = {
   status?: string
   verification?: string
+  verificationProvider?: string | null
   message?: string
   network?: { name: string; symbol: string; chainId: number }
   artifact?: { contractName: string }
@@ -73,6 +74,9 @@ export function RequestStatus({ id, outcome }: { id: string; outcome: Outcome })
           ...(outcome.artifact ? { Contract: outcome.artifact.contractName } : {}),
           ...(status ? { Deployment: status } : {}),
           ...(confirmed && verification ? { "Source verification": verification } : {}),
+          ...(confirmed && outcome.verificationProvider
+            ? { "Verification provider": outcome.verificationProvider }
+            : {}),
           ...(outcome.transactionHash ? { Transaction: outcome.transactionHash } : {}),
           ...(confirmed && outcome.address ? { Address: outcome.address } : {}),
           ...(confirmed && outcome.blockNumber ? { "Receipt block": outcome.blockNumber } : {}),

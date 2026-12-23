@@ -104,7 +104,7 @@ selectors, storage layout, bytecode size and gas estimates, and test calls from 
 senders. Compare revisions for interface and storage changes or match a testnet address and
 creation receipt against the build. Assertions cover returns, reverts, events and gas. When enabled,
 a human can review and sign a zero-value creation on Polygon Amoy or Ethereum Sepolia
-using a sign-only testnet wallet or an offline signer. Publishing source requires a second review. A verified result means source and
+using a sign-only testnet wallet or an offline signer. Publishing all supplied files to Sourcify or Etherscan requires a second review. A verified result means source and
 bytecode match. No security audit is performed.
 
 Try the full workflow locally with Bun 1.4.5 and Node.js 26. The demo needs no accounts, real

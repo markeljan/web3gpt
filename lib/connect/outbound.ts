@@ -6,12 +6,21 @@ import { ConnectError } from "@/lib/connect/storage"
 // Use bounded HTTPS outside Next's instrumented fetch. No redirects, retries,
 // logging or forwarding of client headers. The caller controls the destination.
 export function privateRequest(url: URL, type: "rpc" | "explorer", body?: string): Promise<string> {
+  return boundedRequest(url, type, body).then((reply) => reply.text)
+}
+
+type Reply = { status: number; text: string; retryAfter?: string }
+export function boundedRequest(url: URL, type: "rpc" | "explorer" | "sourcify", body?: string): Promise<Reply> {
+  const sourcify = type === "sourcify"
+  if (sourcify && (url.origin !== "https://sourcify.dev" || !url.pathname.startsWith("/server/v2/"))) {
+    throw new ConnectError("UNAVAILABLE")
+  }
   if (url.protocol !== "https:" || url.username || url.password || url.hash) {
     throw new ConnectError("UNAVAILABLE")
   }
   const rpc = type === "rpc"
   const maxBytes = rpc ? 2 * 1024 * 1024 : 512 * 1024
-  const contentType = rpc ? "application/json" : "application/x-www-form-urlencoded"
+  const contentType = rpc || sourcify ? "application/json" : "application/x-www-form-urlencoded"
   return new Promise((resolve, reject) => {
     const fail = () => reject(new ConnectError("UNAVAILABLE"))
     const req = request(
@@ -19,13 +28,21 @@ export function privateRequest(url: URL, type: "rpc" | "explorer", body?: string
       {
         method: body === undefined ? "GET" : "POST",
         signal: AbortSignal.timeout(rpc ? 6000 : 10_000),
-        headers:
-          body === undefined ? {} : { "Content-Type": contentType, "Content-Length": String(Buffer.byteLength(body)) },
+        headers: {
+          ...(sourcify
+            ? { "User-Agent": "W3GPT-Connect/1.4 (+https://w3gpt.ai/connect)", Accept: "application/json" }
+            : {}),
+          ...(body === undefined
+            ? {}
+            : { "Content-Type": contentType, "Content-Length": String(Buffer.byteLength(body)) }),
+        },
       },
       (response) => {
         response.on("error", fail)
         response.on("aborted", fail)
-        if (response.statusCode !== 200 || Number(response.headers["content-length"]) > maxBytes) {
+        const status = response.statusCode ?? 0
+        const allowed = sourcify ? status === 200 || status === 202 || (status >= 400 && status < 600) : status === 200
+        if (!allowed || Number(response.headers["content-length"]) > maxBytes) {
           response.destroy()
           fail()
           return
@@ -41,7 +58,9 @@ export function privateRequest(url: URL, type: "rpc" | "explorer", body?: string
           }
           chunks.push(chunk)
         })
-        response.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")))
+        response.on("end", () =>
+          resolve({ status, text: Buffer.concat(chunks).toString("utf8"), retryAfter: response.headers["retry-after"] })
+        )
       }
     )
     req.on("error", fail)

@@ -50,7 +50,10 @@ test("previews cannot use production credentials or enable external actions", ()
     estimationEnabled: false,
     deploymentEnabled: false,
     verificationEnabled: false,
+    verificationProvider: null,
   })
+  process.env.W3GPT_CONNECT_VERIFY = "sourcify"
+  expect(features().verificationEnabled).toBe(false)
   process.env.W3GPT_CONNECT_ORIGIN = "https://preview.example/path"
   expect(connectOrigin()).toBeNull()
   process.env.W3GPT_CONNECT_ORIGIN = site
@@ -72,6 +75,7 @@ test("capabilities require independent configuration and a unique disposable acc
     estimationEnabled: false,
     deploymentEnabled: false,
     verificationEnabled: false,
+    verificationProvider: null,
   })
   process.env.W3GPT_CONNECT_TESTNET_KEY = `0x${"0".repeat(64)}`
   expect(features().deploymentEnabled).toBe(false)
@@ -90,6 +94,7 @@ test("capabilities require independent configuration and a unique disposable acc
     estimationEnabled: true,
     deploymentEnabled: false,
     verificationEnabled: false,
+    verificationProvider: null,
   })
   process.env.W3GPT_CONNECT_SEND = "testnet"
   process.env.W3GPT_CONNECT_VERIFY = "etherscan"
@@ -99,6 +104,7 @@ test("capabilities require independent configuration and a unique disposable acc
     estimationEnabled: true,
     deploymentEnabled: true,
     verificationEnabled: true,
+    verificationProvider: "etherscan",
   })
 })
 

@@ -42,7 +42,8 @@ export default function PrivacyPage() {
             provider. Estimating gas shares the public account, creation bytecode and arguments with an RPC provider.
             When you use your own wallet, W3GPT checks the signed transaction for a single broadcast. We retain its
             public hash and never need your private key. After separate approvals, a transaction makes these public
-            onchain and verification publishes the source and settings to Etherscan. Your assistant provider also
+            onchain and verification publishes all supplied source files and settings to the service shown in your
+            review, Sourcify or Etherscan. Other explorers can copy public records. Your assistant provider also
             processes the inputs you give it.
           </li>
           <li>
@@ -68,7 +69,9 @@ export default function PrivacyPage() {
           <li>OpenAI generates the agent&apos;s replies, so your messages are sent to it.</li>
           <li>Upstash stores chats, accounts, deployment records and rate-limit counters.</li>
           <li>Pinata pins contract artifacts to public IPFS.</li>
-          <li>Etherscan and Blockscout receive contract sources for verification.</li>
+          <li>
+            Sourcify, Etherscan or Blockscout receive contract sources for verification, depending on the workflow.
+          </li>
           <li>Vercel hosts the app and provides Vercel Web Analytics (aggregate page views, no cookies).</li>
           <li>
             PostHog (when enabled) records aggregate page views and page leaves without cookies, local storage,
