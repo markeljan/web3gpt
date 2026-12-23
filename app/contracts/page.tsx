@@ -1,7 +1,14 @@
+import type { Metadata } from "next"
 import { ContractsDashboard } from "@/components/contracts-dashboard"
 import { getSession } from "@/lib/auth"
 import { getAllDeployments, getUserDeployments } from "@/lib/data/kv"
 import { parseDeploymentChainFilter } from "@/lib/deployment-analytics"
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/contracts" },
+  description: "Smart contracts deployed with Web3GPT, by chain, with links to each block explorer.",
+  title: "Contracts",
+}
 
 type ContractsPageProps = {
   searchParams: Promise<{ chain?: string | string[] }>
