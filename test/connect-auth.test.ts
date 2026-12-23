@@ -52,6 +52,19 @@ test.each([
   expect(JSON.stringify(await response.json())).not.toContain(target)
 })
 
+test("a repeated OAuth resource gets safe Codex guidance and no redirect or consent cookie", async () => {
+  const { params, resource } = await loginStart()
+  params.append("resource", resource)
+  const response = await handlers.authorize(new Request(`${site}/oauth/authorize?${params}`))
+  expect(response.status).toBe(400)
+  expect(response.headers.has("location")).toBe(false)
+  expect(response.headers.has("set-cookie")).toBe(false)
+  const result = await response.json()
+  expect(result.error).toBe("invalid_request")
+  expect(result.error_description).toContain("oauth_resource")
+  expect(JSON.stringify(result)).not.toContain("opaque-user-state")
+})
+
 test("consent is cookie, session and origin bound, deniable and single-use", async () => {
   const { choose, cookie } = await loginStart()
   expect((await choose("allow", { cookie: "", origin: site })).status).toBe(403)

@@ -204,6 +204,16 @@ function cookieHeader(value: string, lifetime: number) {
 
 export async function authorize(request: Request) {
   const params = new URL(request.url).searchParams
+  if (request.url.length <= 8192 && params.getAll("resource").length > 1) {
+    return json(
+      {
+        error: "invalid_request",
+        error_description:
+          "Send one resource parameter. Codex adds it automatically. Remove any oauth_resource override for W3GPT and restart sign-in.",
+      },
+      400
+    )
+  }
   if (
     request.url.length > 8192 ||
     new Set(params.keys()).size !== params.size ||
