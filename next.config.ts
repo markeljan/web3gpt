@@ -42,7 +42,7 @@ const config: NextConfig = {
       },
     ]
   },
-  outputFileTracingIncludes: { "/mcp": ["./.connect/worker.cjs"] },
+  outputFileTracingIncludes: { "/mcp": ["./.connect/worker.cjs"], "/connect/demo": ["./.connect/worker.cjs"] },
   images: {
     remotePatterns: [
       {

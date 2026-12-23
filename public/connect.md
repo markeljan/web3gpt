@@ -6,6 +6,16 @@ The remote Model Context Protocol (MCP) endpoint is `https://w3gpt.ai/mcp`. Chec
 
 The [skill API](https://w3gpt.ai/skill.md) and existing `w3gpt` SDK keep their own chat and confirmation flow. A chat ID cannot authorize MCP. Connect through your W3GPT account and select the permissions you want.
 
+## Try a fixed example on the host
+
+On [Connect](https://w3gpt.ai/connect), choose **Run Counter example**. The public example compiles a fixed Counter, increments 41 to 42, checks the return value and expects a reset to revert. It uses the same restricted worker as the private tools. It takes no arguments, needs no account, and creates no personal build, approval or public transaction. Results can be shared for up to five minutes on the same revision.
+
+```sh
+curl --fail --silent --show-error https://w3gpt.ai/connect/demo
+```
+
+A successful result includes `broadcast: false`, compiler and runtime hashes, a timestamp and gas used for each call. To test your own source, authorize the build tools below.
+
 ## Run a local demo first
 
 In a checkout with Bun 1.4.5 and Node.js 26 on your PATH, run

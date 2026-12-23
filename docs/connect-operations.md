@@ -19,6 +19,10 @@ Use Bun 1.4.5 and **Node.js 26** for the build, tests and MCP server. The worker
 
 Leave the connector origin and secret unset for a disabled setup preview. With those set, configure the existing login and Redis before inviting users. The MCP tools call no inference provider. They require no Pinata token or WalletConnect ID. The broader app has its own configuration requirements.
 
+### Production check
+
+Use `GET /connect/demo` without arguments to check that the deployed restricted worker can compile the bundled Counter and run all three assertions. It only serves the fixed fixture. A successful response includes a timestamp and a cache indicator. Results expire after five minutes and are keyed by deployment revision. The endpoint shares a limit of twelve cold runs every ten minutes, plus thirty reads per client IP per ten minutes. It never calls a chain, stores customer inputs or accepts a test ID. For a private integration test, use your own OAuth grant from the chosen client.
+
 ### Staged acceptance
 
 1. **Offline.** Run `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`, `bun run lint`, `bun run connect:demo` and `NEXT_TELEMETRY_DISABLED=1 bun run build`. Use local plugin validation in the [client guide](../public/connect.md). The demo uses test doubles and a real isolated compiler and EVM.

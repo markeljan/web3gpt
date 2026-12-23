@@ -44,6 +44,7 @@ test("both marketplace paths resolve to the same version, skill and remote OAuth
 test("unconfigured hosts show setup preview and local hosts offer their own URL", () => {
   const preview = renderToStaticMarkup(<Install enabled={false} url={canonical} />)
   expect(preview).toContain("Setup preview")
+  expect(preview).not.toContain("Run Counter example")
   expect(preview).toContain("https://claude.ai/customize/connectors")
   const code = renderToStaticMarkup(<ClaudeCodeSetup plugins url={canonical} />)
   expect(code).toContain(`claude mcp add --transport http w3gpt ${canonical}`)
@@ -52,6 +53,7 @@ test("unconfigured hosts show setup preview and local hosts offer their own URL"
   const local = renderToStaticMarkup(<Install enabled url="http://localhost:3000/mcp" />)
   expect(local).toContain("http://localhost:3000/mcp")
   expect(local).not.toContain("Setup preview")
+  expect(local).toContain("Run Counter example")
   expect(local).not.toContain("--web")
   expect(local).not.toContain("markeljan/web3gpt")
 })

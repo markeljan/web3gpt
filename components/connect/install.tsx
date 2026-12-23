@@ -12,6 +12,7 @@ import {
   Terminal,
 } from "lucide-react"
 import { useState } from "react"
+import { CounterSample } from "@/components/connect/sample"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -244,6 +245,7 @@ export function Install({ url, enabled }: { url: string; enabled: boolean }) {
           <DesktopSetup client={chosen} key={chosen} plugins={plugins} url={url} />
         ) : null}
       </section>
+      {enabled ? <CounterSample /> : null}
       <section className="space-y-3">
         <h2 className="flex items-center gap-2 text-lg font-semibold">
           <FlaskConical className="text-primary size-5" />
