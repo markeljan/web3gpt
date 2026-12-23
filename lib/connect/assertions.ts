@@ -85,7 +85,10 @@ function indexedValue(field: AbiParameter, value: string): Hex {
   return encodeArguments([field], [value])
 }
 
-function expectedEvent(name: string, abi: Abi, args?: string[]) {
+type EventLog = { topics: Hex[]; data: Hex }
+type EventExpectation = { topic: Hex; payload?: { topics: Hex[]; data: string } }
+
+function expectedEvent(name: string, abi: Abi, args?: string[]): EventExpectation {
   const event = abi.find(
     (item): item is AbiEvent => item.type === "event" && !item.anonymous && toEventSignature(item) === name
   )
@@ -113,9 +116,7 @@ function expectedEvent(name: string, abi: Abi, args?: string[]) {
   return { topic, payload: { topics, data: encodeArguments(fields, values).toLowerCase() } }
 }
 
-type EventLog = { topics: Hex[]; data: Hex }
-
-function eventFailure(event: ReturnType<typeof expectedEvent>, logs: EventLog[]): CaseResult["reason"] {
+function eventFailure(event: EventExpectation, logs: EventLog[]): CaseResult["reason"] {
   const matching = logs.filter((log) => log.topics[0] === event.topic)
   if (!matching.length) {
     return "MISSING_EVENT"
