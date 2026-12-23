@@ -7,6 +7,13 @@ Unstoppable Domains names. No account or API key is needed.
 Endpoint: `https://w3gpt.ai/api/skill` (`GET` or `POST`; CORS is open). Pin
 `https://w3gpt.ai/api/v2/skill` to stay on the current version (see [Versioning](#versioning)).
 
+## Connecting Claude, ChatGPT or Codex
+
+For OAuth and private compile, test and testnet review tools, use [W3GPT Connect](https://w3gpt.ai/connect)
+and the [MCP client guide](https://w3gpt.ai/connect.md). The separate `https://w3gpt.ai/mcp` endpoint
+uses the signed-in account. A skill chat ID cannot grant connector access. Give all review links
+to the human and never submit them yourself. The chat API below keeps its existing behavior.
+
 ## Quick start
 
 1. Start a chat and keep the returned `chatId`. It is the only credential for the

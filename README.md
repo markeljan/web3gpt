@@ -10,6 +10,7 @@ verification on the block explorer. You can use it in the browser, or call it fr
 agent through a public HTTP skill API.
 
 - **App:** [w3gpt.ai](https://w3gpt.ai)
+- [Connect Claude, ChatGPT or Codex](public/connect.md) · [Operator setup](docs/connect-operations.md)
 - **Agents on Metis:** [metis.fun](https://metis.fun)
 - **Skill guide (for AI agents):** [w3gpt.ai/skill.md](https://w3gpt.ai/skill.md)
 - **API reference:** [w3gpt.ai/api-docs](https://w3gpt.ai/api-docs)
@@ -91,6 +92,30 @@ The hub is ownerless and immutable, and its address is the same whoever deploys 
 [`contracts/README.md`](contracts/README.md) covers what it does, how it is built, and how to
 deploy and verify it.
 
+## Connect an AI assistant
+
+Open [W3GPT Connect](https://w3gpt.ai/connect) to copy the MCP URL or choose Claude, Claude Code,
+ChatGPT or Codex. Check whether your host has enabled the connector. Sign in with your W3GPT
+account, start with read and build permissions, and revoke access on the same page.
+
+The connector compiles a single Solidity file with pinned solc and runs bounded, stateful
+EVM checks. It supports human-reviewed, zero-value creations on Polygon Amoy and Ethereum
+Sepolia. Publishing source requires a second review. A verified result means source and
+bytecode match. No security audit is performed.
+
+Try the full workflow locally with Bun 1.4.5 and Node.js 26. The demo needs no accounts, real
+wallets, provider keys or public RPC calls.
+
+```sh
+bun install --frozen-lockfile
+bun run connect:demo
+```
+
+The [client guide](public/connect.md) includes plugin commands, example arguments, error
+handling and privacy details. [Operator notes](docs/connect-operations.md) cover the opt-in
+environment variables, limits, staged rollout and rollback. Existing SDK and skill API clients
+keep their chat-based confirmation flow.
+
 ## Using the skill API
 
 Start a conversation. A new `chatId` is returned, and it is the secret for continuing that
@@ -138,6 +163,7 @@ drained:
 ### Requirements
 
 - [Bun](https://bun.sh) 1.4+
+- [Node.js](https://nodejs.org/) 26 for the isolated MCP worker and its tests
 - An OpenAI API key
 - A Redis store with a REST API ([Upstash](https://upstash.com), e.g. through the Vercel
   marketplace integration)
@@ -235,7 +261,7 @@ bun run format       # auto-fix formatting and lint
 bun run build        # production build
 ```
 
-CI runs typecheck, tests and lint on every pull request.
+CI runs typecheck, tests, lint and a production build on every pull request.
 
 ### How it fits together
 

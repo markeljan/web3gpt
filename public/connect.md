@@ -105,7 +105,11 @@ Keep the exact source bytes, including line endings. The file name is `Counter.s
   "artifactId": "<artifactId from compile_contract>",
   "cases": [
     { "call": "inc()", "expect": "success" },
-    { "call": "count()", "expect": "return", "output": "0x0000000000000000000000000000000000000000000000000000000000000001" }
+    {
+      "call": "count()",
+      "expect": "return",
+      "output": "0x0000000000000000000000000000000000000000000000000000000000000001"
+    }
   ]
 }
 ```
@@ -125,7 +129,7 @@ Call `prepare_deployment` with a new UUID for each distinct intent. Keep the UUI
 }
 ```
 
-Give the user the exact returned review link, request ID, chain, signing account, expected contract address, hashes, maximum cost and expiry. The user opens W3GPT, compares the source and arguments locally in the browser and chooses whether to approve. Never follow or submit a review link on someone’s behalf. The review window is at most five minutes. W3GPT rechecks the schedule, grant, signer, chain, nonce, fee, balance and creation data before signing. Transactions can only create contracts and carry zero native value. Bytecode and arguments become public.
+Give the user the exact returned review link, request ID, chain, signing account, expected contract address, hashes, maximum cost and expiry. The user opens W3GPT, compares the source and arguments locally in the browser and chooses whether to approve. Never follow or submit a review link on someone’s behalf. The review window is at most five minutes. W3GPT rechecks the expiry, grant, signer, chain, nonce, fee, balance and creation data before signing. Transactions can only create contracts and carry zero native value. Bytecode and arguments become public.
 
 **5. Check status and recover.** Call `deployment_status` with `{"deploymentId":"<original UUID>"}`. Before a send, states include `awaiting_approval`, `declined` and `expired`. After an approval, `pending` or `unknown` requires another status check with the **same ID**. A lost response never authorizes a retry of the send. Do not replace a transaction on an uncertain outcome. Keep the returned transaction hash and explorer URL. Stop on `mismatch` or `reverted`.
 
@@ -135,12 +139,12 @@ Only `confirmed` indicates a matching creation transaction, canonical successful
 
 ## Permissions, credentials and privacy
 
-| Permission | Tools | Effect |
-| --- | --- | --- |
-| `contracts.read` | `get_networks`, `deployment_status` | Read capabilities and the caller’s deployment evidence |
-| `contracts.build` | `compile_contract`, `run_tests` | Store encrypted build inputs and run bounded local checks |
-| `contracts.deploy` | `prepare_deployment` | Share creation data for an estimate and request human review |
-| `contracts.verify` | `request_verification` | Request separate review of a public source release |
+| Permission         | Tools                               | Effect                                                       |
+| ------------------ | ----------------------------------- | ------------------------------------------------------------ |
+| `contracts.read`   | `get_networks`, `deployment_status` | Read capabilities and the caller’s deployment evidence       |
+| `contracts.build`  | `compile_contract`, `run_tests`     | Store encrypted build inputs and run bounded local checks    |
+| `contracts.deploy` | `prepare_deployment`                | Share creation data for an estimate and request human review |
+| `contracts.verify` | `request_verification`              | Request separate review of a public source release           |
 
 The first two permissions are selected by default when requested. The two review permissions give the assistant no signing authority. If you need another permission, reconnect with the relevant scopes. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to invalidate the grant, including refresh tokens and pending reviews. Remove the local server or plugin in your client separately.
 
