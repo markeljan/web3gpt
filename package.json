@@ -3,12 +3,13 @@
   "version": "0.3.0",
   "license": "MIT",
   "scripts": {
-    "build": "next build",
-    "dev": "next dev",
+    "build": "bun run build:worker && next build",
+    "build:worker": "bun build scripts/connect-worker.ts --target=node --format=cjs --outfile=.connect/worker.cjs",
+    "dev": "bun run build:worker && next dev",
     "format": "ultracite fix",
     "lint": "ultracite check",
     "start": "next start",
-    "test": "bun test --isolate",
+    "test": "bun run build:worker && bun test --isolate",
     "typecheck": "tsc --incremental false"
   },
   "overrides": {
@@ -22,7 +23,11 @@
   "dependencies": {
     "@ai-sdk/openai": "^4.0.93",
     "@ai-sdk/react": "^4.0.143",
+    "@ethereumjs/common": "10.1.3",
+    "@ethereumjs/evm": "10.1.3",
+    "@ethereumjs/util": "10.1.3",
     "@farcaster/miniapp-sdk": "^0.4.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@radix-ui/react-alert-dialog": "^1.2.1",
     "@radix-ui/react-collapsible": "^1.2.1",
     "@radix-ui/react-dialog": "^1.3.1",
@@ -70,9 +75,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
-    "@ethereumjs/common": "10.1.3",
-    "@ethereumjs/evm": "10.1.3",
-    "@ethereumjs/util": "10.1.3",
+    "@modelcontextprotocol/client": "2.6.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/typography": "^0.5.20",
     "@types/bun": "^1.4.3",

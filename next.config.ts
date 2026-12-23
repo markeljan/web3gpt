@@ -31,6 +31,7 @@ const config: NextConfig = {
       },
     ]
   },
+  outputFileTracingIncludes: { "/mcp": ["./.connect/worker.cjs"] },
   images: {
     remotePatterns: [
       {
