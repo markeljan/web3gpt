@@ -22,11 +22,19 @@ export function storageDigest(layout: Layout) {
     if (!index.has(type)) {
       index.set(type, index.size)
     }
-    return index.get(type)
+    return index.get(type) ?? null
   }
   const field = ({ label, slot, offset, type }: Field) => ({ label, slot, offset, type: reference(type) })
   const fields = layout.storage.map(field)
-  const types = []
+  const types: {
+    label: string
+    bytes: string
+    encoding: string
+    key: number | null
+    value: number | null
+    base: number | null
+    members: ReturnType<typeof field>[]
+  }[] = []
   for (const id of index.keys()) {
     const info: DetailedType = layout.types[id]
     types.push({
