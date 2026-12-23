@@ -30,6 +30,12 @@ Use `GET /connect/demo` without arguments to check that the deployed restricted 
 3. **Limited testnet rollout.** Obtain operator approval for the environment, endpoint providers and limited test funds. Keep signing and verification disabled initially. Test estimation with an authorized sample. Confirm the reported account, nonce, creation-input hash, expected address, gas and fee caps. Enable one capability at a time. Every live send requires the account holder’s browser review, even during a smoke test. Release source separately only with permission to publish. This implementation has no mainnet path.
 4. **Distribution.** Install the default-branch marketplaces only after the branch is merged and the host is ready. Test a clean Claude Code and Codex profile. Check ChatGPT custom plugin and Claude web authorization with approved test accounts. Directory submission, OAuth provider review and public release are separate operations.
 
+## Build review and code checks
+
+`compare_artifacts` works on private encrypted builds. It compares ABI, slots, nested type layout, bytecode size and gas. Existing 24-hour records can lack a storage digest. A null layout comparison asks the client to recompile both inputs. No data migration is required.
+
+`check_deployed_code` is read-only and requires both read and build scopes. It sends only public network identifiers to the configured RPC, has a limit of 20 checks per user per ten minutes, and is disabled on preview hosts. It uses the block behind the head, checks that the canonical block hash is stable and, when supplied, compares the direct creation transaction and receipt. It never polls an explorer, publishes a file or changes deployment state. A matching response does not establish that the source was published.
+
 ## Boundaries to maintain
 
 - MCP is authenticated Streamable HTTP at `/mcp`. The application provides resource discovery, issuer metadata, dynamic registration and a single-resource authorization server at `/oauth/*`. Loopback callback hosts and paths are allowlisted, with ephemeral ports for CLI use. The issuer echoes `iss`. Secrets are never accepted as tool arguments. Do not add secret material to static plugin JSON.

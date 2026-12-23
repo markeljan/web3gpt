@@ -255,6 +255,26 @@ export function Install({ url, enabled }: { url: string; enabled: boolean }) {
           Paste this into your connected assistant. The test runs in a disposable EVM without a wallet or gas.
         </p>
         <Snippet label="Copy prompt" prose text={prompt} />
+        <details className="group rounded-xl border p-3">
+          <summary className="cursor-pointer text-sm font-medium">Compare two versions</summary>
+          <div className="mt-3">
+            <Snippet
+              label="Copy prompt"
+              prose
+              text="Use W3GPT to compile two versions of Counter on Amoy (80002). Rename increment() to addOne() and insert a packed field before count. Compare the builds with compare_artifacts. Show the removed selector, moved fields, runtime size change and gas estimates. Stop before deployment."
+            />
+          </div>
+        </details>
+        <details className="rounded-xl border p-3">
+          <summary className="cursor-pointer text-sm font-medium">Check a contract I deployed</summary>
+          <div className="mt-3">
+            <Snippet
+              label="Copy prompt"
+              prose
+              text="Ask me for my W3GPT artifact ID, testnet chain ID, public contract address and optional creation transaction hash. Use check_deployed_code to compare the bytecode and receipt. Show the block and explorer links. Do not publish my source, request a signature or send a transaction."
+            />
+          </div>
+        </details>
       </section>
     </>
   )

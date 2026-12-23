@@ -19,6 +19,7 @@ export const messages = {
   INVALID_ARGUMENTS: "Check the number and types of the scalar constructor arguments.",
   INVALID_TEST:
     "Use an exact ABI signature and scalar arguments or raw calldata. Check the return, revert and event conditions.",
+  CODE_CHECK_DISABLED: "Public testnet code checks are disabled on this host.",
   RECOMPILE_REQUIRED:
     "This build predates ABI inspection. Recompile the same sources to inspect the interface or storage.",
   RUNTIME_MISMATCH: "The constructor installed different code from the compiled runtime. No test record was issued.",

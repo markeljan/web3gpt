@@ -16,6 +16,11 @@ Never ask for credentials, seed phrases or signing keys. Keep source and constru
 3. Use `inspect_artifact` with the returned `artifactId` to find the ABI, event topics, custom errors or method identifiers. Use `section` values `abi`, `methods`, `storage` and `gas` as needed. Page with `offset` set to `nextOffset`. Check runtime and init code sizes. Static gas figures are estimates.
 4. Run `run_tests` for the same artifact. Cases share state in order. Prefer typed calls such as `{"call":"add(uint256)","args":["1"],"expect":"success","emits":"Changed(uint256)"}` and `{"call":"count()","expect":"return","returns":["42"]}`. Exercise access restrictions with a different synthetic `from`, `expect:"revert"` and `revertWith`. Report outcome, measured gas and failed checks. A passing suite produces a `testId`. Stop here unless the user requested deployment.
 
+## Compare or check an existing build
+
+- Call `compare_artifacts` with `before` and `after` IDs on the same chain. Check ABI removals, outputs, event indexing, nested layout warnings, changed slots and bytecode growth. Follow `nextOffset`. Never certify an upgrade from these results.
+- For a public contract the user identified, use `check_deployed_code` with `artifactId`, `chainId`, `address` and optionally a direct creation `transactionHash`. It needs read and build access. It shares only public identifiers with the RPC. Report the observed block and exact status with explorer links. Neither `runtime_match` nor `creation_match` verifies source, proxies or security. Report missing evidence accurately.
+
 ## Request a deployment
 
 1. Check `get_networks`. Explain the dedicated W3GPT testnet account will be the constructor caller and pay gas. Flag any constructor that gives `msg.sender` ownership. The user cannot transact as the W3GPT account. Never use it to control valuable assets. A preview sends creation bytecode and arguments to an RPC provider. Ask before sharing those inputs if the user has not authorized this.

@@ -3,13 +3,14 @@ import type { Metadata } from "next"
 import { cookies } from "next/headers"
 import Link from "next/link"
 import { z } from "zod"
+import { Capabilities } from "@/components/connect/capabilities"
 import { Install } from "@/components/connect/install"
 import { Consent, Grants } from "@/components/connect/permissions"
 import { Review } from "@/components/connect/review"
 import { RequestStatus } from "@/components/connect/status"
 import { LoginButton } from "@/components/header/login-button"
 import { getSession } from "@/lib/auth"
-import { review, statusForOwner } from "@/lib/connect/deployments"
+import { features, review, statusForOwner } from "@/lib/connect/deployments"
 import { connections, consentCookie, consentView } from "@/lib/connect/oauth"
 import { connectOrigin, failure, messages } from "@/lib/connect/storage"
 
@@ -130,11 +131,12 @@ function Setup({ disconnected }: { disconnected: boolean }) {
         </div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Connect your AI assistant</h1>
         <p className="text-muted-foreground max-w-xl text-base leading-relaxed">
-          Compile Solidity and run tests from the tools you already use. Review each deployment to Polygon Amoy or
-          Ethereum Sepolia in W3GPT.
+          Compile Solidity, run private EVM tests and compare builds from Claude, ChatGPT or Codex. Check the bytecode
+          of a deployed contract without sharing your project with a network provider.
         </p>
       </div>
       <Install enabled={Boolean(origin)} url={`${origin ?? "https://w3gpt.ai"}/mcp`} />
+      {origin ? <Capabilities available={features()} /> : null}
       <section className="space-y-3 border-t pt-6" id="permissions">
         <h2 className="flex items-center gap-2 text-lg font-semibold">
           <ShieldCheck aria-hidden className="text-primary size-5" /> Your permissions

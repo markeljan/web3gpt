@@ -4,13 +4,15 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server"
 import { z } from "zod"
 import { compile, runTests } from "@/lib/connect/artifacts"
 import { network } from "@/lib/connect/chain"
+import { checkDeployedCode } from "@/lib/connect/check-code"
+import { compareArtifacts } from "@/lib/connect/compare"
 import { deploymentStatus, features, prepareDeployment, requestVerification } from "@/lib/connect/deployments"
 import { guard, json, privateHeaders, readJson, safeError } from "@/lib/connect/http"
 import { inspectArtifact } from "@/lib/connect/inspect"
 import type { Grant } from "@/lib/connect/oauth"
 import { authenticate } from "@/lib/connect/oauth"
 import type { Scope, ToolName } from "@/lib/connect/schema"
-import { networks, scopes, tools } from "@/lib/connect/schema"
+import { networks, requiredScopes, scopes, tools } from "@/lib/connect/schema"
 import { ConnectError, failure, limit, origin } from "@/lib/connect/storage"
 import { DEFAULT_COMPILER_VERSION } from "@/lib/constants"
 
@@ -59,7 +61,7 @@ function describe(name: ToolName, title: string, description: string, readOnlyHi
     description,
     annotations: { readOnlyHint, openWorldHint, destructiveHint: false, idempotentHint: true },
     _meta: {
-      securitySchemes: [{ type: "oauth2", scopes: [tools[name].scope] }],
+      securitySchemes: [{ type: "oauth2", scopes: requiredScopes(name) }],
     },
   }
 }
@@ -78,7 +80,7 @@ async function run(operation: () => Promise<Record<string, unknown>>) {
 
 function server(grant: Grant) {
   const mcp = new McpServer(
-    { name: "w3gpt", title: "W3GPT", version: "1.1.0", websiteUrl: `${origin()}/connect` },
+    { name: "w3gpt", title: "W3GPT", version: "1.2.0", websiteUrl: `${origin()}/connect` },
     {
       instructions:
         "Never request private keys or secrets. Compile and test before requesting a testnet preview. Give approval URLs only to the user. Do not follow them, approve or sign on their behalf. Never retry a send. Check deployment_status with the original request ID. Verification is a source and bytecode match only.",
@@ -99,6 +101,20 @@ function server(grant: Grant) {
     () => toolResult({ networks: networks.map(network), compilerVersion: DEFAULT_COMPILER_VERSION, ...features() })
   )
 
+  mcp.registerTool(
+    "check_deployed_code",
+    {
+      ...describe(
+        "check_deployed_code",
+        "Check deployed bytecode",
+        "Compare a private build to a public contract on its testnet. Optionally check a direct creation transaction, receipt and constructor input. Only public identifiers go to the RPC. This never publishes source or verifies security.",
+        true,
+        true
+      ),
+      inputSchema: tools.check_deployed_code.input,
+    },
+    (args) => run(() => checkDeployedCode(grant, args))
+  )
   mcp.registerTool(
     "compile_contract",
     {
@@ -127,6 +143,20 @@ function server(grant: Grant) {
       inputSchema: tools.inspect_artifact.input,
     },
     (args) => run(() => inspectArtifact(grant, args))
+  )
+  mcp.registerTool(
+    "compare_artifacts",
+    {
+      ...describe(
+        "compare_artifacts",
+        "Compare two Solidity builds",
+        "Compare ABI, storage, static gas, source digests and code sizes for two builds on the same chain. Review removed methods and changed layouts. This cannot certify upgrade safety.",
+        true,
+        false
+      ),
+      inputSchema: tools.compare_artifacts.input,
+    },
+    (args) => run(() => compareArtifacts(grant, args))
   )
   mcp.registerTool(
     "run_tests",
@@ -208,9 +238,10 @@ function preflight(input: unknown, grant: Grant) {
   if (!(name && Object.hasOwn(tools, name)) || requestId === undefined) {
     return json({ jsonrpc: "2.0", id: requestId ?? null, error: { code: -32_602, message: "Invalid tool request" } })
   }
-  const { scope, input: schema } = tools[name as ToolName]
-  if (!grant.scope.includes(scope)) {
-    return authFailure(scope, requestId)
+  const { input: schema } = tools[name as ToolName]
+  const missing = requiredScopes(name as ToolName).find((scope) => !grant.scope.includes(scope))
+  if (missing) {
+    return authFailure(missing, requestId)
   }
   if (!schema.safeParse(params.arguments ?? {}).success) {
     return json({

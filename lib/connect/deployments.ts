@@ -34,6 +34,7 @@ const available = () =>
 
 export function features() {
   return {
+    codeCheckEnabled: process.env.VERCEL_ENV !== "preview",
     estimationEnabled: estimationEnabled(),
     deploymentEnabled: signingEnabled(),
     verificationEnabled: available(),

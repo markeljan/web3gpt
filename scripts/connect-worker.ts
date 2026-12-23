@@ -7,6 +7,7 @@ import type { SolcOutput } from "solc"
 import type { Hex } from "viem"
 import { checkCase, encodeArguments, prepareCase } from "@/lib/connect/assertions"
 import { diagnostics as describeDiagnostics } from "@/lib/connect/diagnostics"
+import { storageDigest } from "@/lib/connect/layout"
 import { projectSources } from "@/lib/connect/project"
 import type { CaseResult, WorkerJob, WorkerResult } from "@/lib/connect/schema"
 
@@ -90,6 +91,7 @@ async function compile({
       abi: contract.abi,
       methods: methodIdentifiers,
       gas: contract.evm.gasEstimates?.external ?? {},
+      storageLayoutSha256: storageDigest(contract.storageLayout),
       storage: (contract.storageLayout?.storage ?? []).map(({ label, offset, slot, type }) => {
         const details = contract.storageLayout.types[type]
         return { label, offset, slot, type: details.label, bytes: details.numberOfBytes, encoding: details.encoding }

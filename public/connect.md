@@ -170,6 +170,31 @@ Use canonical signatures such as `add(uint256)` with scalar `args`. Pass a synth
 
 Each result shows gas used, outcome and a failure reason when applicable. Only a passing suite yields a `testId`. The disposable EVM has no live balances or external contracts. Use local Foundry or Hardhat tests as well for forks, fuzzing, integration and full transaction costs.
 
+### Compare revisions
+
+Call `compare_artifacts` with `{"before":"<original artifact ID>","after":"<candidate artifact ID>"}`. Both builds must be on the same chain and belong to the same account and client. Use `offset` and `limit` for subsequent pages. The summary covers all changes, even when the entries span several pages.
+
+- `changes.removedOrModifiedAbi` counts previously exposed signatures that disappeared or changed. The comparison includes argument names, indexed event fields, outputs, tuple shapes and mutability. Inspect the related ABI entries before regenerating clients.
+- `changes.layoutChanged` checks nested storage types and labels too. A rename can change it, even if the slot stays the same. Null means an older artifact needs recompilation. Slot and byte-offset rows only cover top-level fields.
+- `sizes.runtimeDelta` and `sizes.initCodeDelta` measure growth in bytes. The gas section compares static estimates. Always rerun functional tests on the new artifact. A diff cannot certify an upgrade.
+
+### Check an existing testnet contract
+
+Use `check_deployed_code` to check a contract created with another tool, such as Foundry. Compile the same project with identical file names, compiler settings and constructor arguments first. Only public network identifiers go to the RPC. This requires read and build access together. Check `get_networks.codeCheckEnabled` for availability.
+
+```json
+{
+  "artifactId": "<artifact ID>",
+  "chainId": 80002,
+  "address": "<public testnet address>",
+  "transactionHash": "<optional direct creation transaction hash>"
+}
+```
+
+Omit `transactionHash` for a runtime-only comparison. `runtime_match` means the bytecode matched at the indicated block. With a transaction hash, `creation_match` also requires the expected direct creation input, successful receipt and contract address with at least two confirmations. A missing receipt or changed block can result in `pending`. Check the same identifiers again. `no_code`, `reverted`, `creation_mismatch` or `runtime_mismatch` do not establish a match. Immutables and factory creation proofs are unsupported. This tool leaves `sourceVerification` at `not_checked`. It cannot establish proxy state, published source or safety.
+
+### Deploy with W3GPT
+
 **5. Request a testnet preview only when asked.** Estimates disclose creation data and constructor arguments to the network provider. A dedicated W3GPT account pays gas and is the constructor caller. If the constructor makes `msg.sender` the owner, you cannot exercise that role yourself. Use an explicit owner argument where appropriate. Never grant the W3GPT account privileges over valuable assets. Fixed runtime bytecode is required. External library links and deployments with immutable references are unsupported.
 
 Call `prepare_deployment` with a new UUID for each distinct intent. Keep the UUID unchanged across retries and use it as `deploymentId`. Reusing it with another payload or grant fails.
@@ -193,14 +218,14 @@ Only `confirmed` indicates a matching creation transaction, canonical successful
 
 ## Permissions, credentials and privacy
 
-| Permission         | Tools                                               | Effect                                                                     |
-| ------------------ | --------------------------------------------------- | -------------------------------------------------------------------------- |
-| `contracts.read`   | `get_networks`, `deployment_status`                 | Read capabilities and the caller’s deployment evidence                     |
-| `contracts.build`  | `compile_contract`, `inspect_artifact`, `run_tests` | Store encrypted builds, inspect the interface and run bounded local checks |
-| `contracts.deploy` | `prepare_deployment`                                | Share creation data for an estimate and request human review               |
-| `contracts.verify` | `request_verification`                              | Request separate review of a public source release                         |
+| Permission         | Tools                                                                    | Effect                                                                     |
+| ------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `contracts.read`   | `get_networks`, `deployment_status`                                      | Read capabilities and the caller’s deployment evidence                     |
+| `contracts.build`  | `compile_contract`, `inspect_artifact`, `compare_artifacts`, `run_tests` | Store encrypted builds, inspect the interface and run bounded local checks |
+| `contracts.deploy` | `prepare_deployment`                                                     | Share creation data for an estimate and request human review               |
+| `contracts.verify` | `request_verification`                                                   | Request separate review of a public source release                         |
 
-The first two permissions are selected by default when requested. The two review permissions give the assistant no signing authority. If you need another permission, reconnect with the relevant scopes. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to invalidate the grant, including refresh tokens and pending reviews. Remove the local server or plugin in your client separately.
+`check_deployed_code` requires both `contracts.read` and `contracts.build`. The first two permissions are selected by default when requested. The two review permissions give the assistant no signing authority. If you need another permission, reconnect with the relevant scopes. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to invalidate the grant, including refresh tokens and pending reviews. Remove the local server or plugin in your client separately.
 
 The MCP server issues a `401` challenge pointing at [protected resource metadata](https://w3gpt.ai/.well-known/oauth-protected-resource/mcp). [Issuer metadata](https://w3gpt.ai/.well-known/oauth-authorization-server) advertises registration, authorization, token and revocation endpoints. Use dynamic registration, authorization code with S256 PKCE, unpredictable `state` and the exact MCP URL as `resource` on both authorization and token requests. Only registered ChatGPT, Claude and loopback CLI callbacks are accepted. Send bearer credentials only in the Authorization header. Access tokens last up to 15 minutes. Clients requesting `offline_access` may renew for up to seven days with rotating refresh tokens. Replaying a used credential invalidates that grant. See the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
 
@@ -208,7 +233,7 @@ Build inputs are encrypted in the W3GPT store and scoped to the authorizing acco
 
 ## Limits and errors
 
-A user can make 150 MCP requests, 12 builds, 24 test runs and 10 estimates per ten-minute window. Each worker has a 12-second timeout, a bounded heap, restricted file access and no network access. Signing is capped at 3 attempts per user per hour and 25 shared attempts per day. The gas limit includes 25% headroom and is capped at 3,000,000. The fee cap is at most 150 gwei. The maximum cost is 0.1 POL on Amoy or 0.03 ETH on Sepolia.
+A user can make 150 MCP requests, 12 builds, 24 test runs, 20 code checks and 10 estimates per ten-minute window. Each worker has a 12-second timeout, a bounded heap, restricted file access and no network access. Signing is capped at 3 attempts per user per hour and 25 shared attempts per day. The gas limit includes 25% headroom and is capped at 3,000,000. The fee cap is at most 150 gwei. The maximum cost is 0.1 POL on Amoy or 0.03 ETH on Sepolia.
 
 - `401` or `403` means you need to authenticate or allow a required scope. The challenge identifies the resource and scopes.
 - `429` means a fixed window has reached its limit. Respect `Retry-After` when present.

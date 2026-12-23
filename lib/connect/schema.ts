@@ -6,7 +6,7 @@ export const networks = [80_002, 11_155_111] as const
 export const scopes = ["contracts.read", "contracts.build", "contracts.deploy", "contracts.verify"] as const
 export type Scope = (typeof scopes)[number]
 export const permissions: Record<Scope, string> = {
-  "contracts.read": "Read network support, deployment receipts and verification status.",
+  "contracts.read": "Read network support, contract code hashes, deployment receipts and verification status.",
   "contracts.build":
     "Compile private Solidity, inspect ABI, storage and gas, and run local EVM checks. Builds expire in 24 hours.",
   "contracts.deploy": "Estimate gas and request a testnet deployment. Each send needs your approval here.",
@@ -119,17 +119,46 @@ export const inspectInput = z.strictObject({
   offset: z.number().int().min(0).max(65_535).optional(),
   limit: z.number().int().min(1).max(40).optional(),
 })
+export const checkCodeInput = z.strictObject({
+  artifactId,
+  chainId: network,
+  address: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{40}$/u)
+    .describe(
+      "Public testnet contract address. Only the address and optional public transaction hash go to the chain provider."
+    ),
+  transactionHash: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{64}$/u)
+    .optional()
+    .describe(
+      "Optional direct contract creation transaction. Include it to compare the mined input and receipt as well as runtime code."
+    ),
+})
+export const compareInput = z.strictObject({
+  before: artifactId.describe("Baseline artifact ID from compile_contract."),
+  after: artifactId.describe("Candidate artifact ID on the same chain and connection."),
+  offset: z.number().int().min(0).max(65_535).optional(),
+  limit: z.number().int().min(1).max(40).optional(),
+})
 export const statusInput = z.strictObject({ deploymentId })
 export const tools = {
+  check_deployed_code: { input: checkCodeInput, scope: "contracts.read" },
   get_networks: { input: z.strictObject({}), scope: "contracts.read" },
   compile_contract: { input: compileInput, scope: "contracts.build" },
   inspect_artifact: { input: inspectInput, scope: "contracts.build" },
+  compare_artifacts: { input: compareInput, scope: "contracts.build" },
   run_tests: { input: testInput, scope: "contracts.build" },
   prepare_deployment: { input: previewInput, scope: "contracts.deploy" },
   deployment_status: { input: statusInput, scope: "contracts.read" },
   request_verification: { input: statusInput, scope: "contracts.verify" },
 } as const
 export type ToolName = keyof typeof tools
+
+export function requiredScopes(name: ToolName): Scope[] {
+  return name === "check_deployed_code" ? ["contracts.read", "contracts.build"] : [tools[name].scope]
+}
 
 export type Diagnostic = {
   file?: string
@@ -149,6 +178,7 @@ export type Build = {
   constructorData: `0x${string}`
   runtime: `0x${string}`
   abi?: Abi
+  storageLayoutSha256?: string
   storage?: { label: string; slot: string; offset: number; type: string; bytes: string; encoding: string }[]
   gas?: Record<string, string>
   methods: Record<string, string>
