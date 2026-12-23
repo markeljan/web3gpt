@@ -12,7 +12,7 @@ const { POST: decide } = await import("@/app/connect/decision/route")
 const { POST: broadcast } = await import("@/app/connect/broadcast/route")
 const { review } = await import("@/lib/connect/deployments")
 
-async function browser(path: "decision" | "broadcast", body: unknown) {
+function browser(path: "decision" | "broadcast", body: unknown) {
   const req = new Request(`${site}/connect/${path}`, {
     method: "POST",
     headers: { origin: site, "content-type": "application/json" },
@@ -168,7 +168,7 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     expect((await poll("wrongTx", true)).verification).toBe("mismatch")
     expect((await poll("altered")).verification).toBe("mismatch")
     expect((await poll("busy")).verification).toBe("unknown")
-    const reads = repo.reads
+    const { reads } = repo
     fakeStore.advance(15_000)
     await status()
     expect(repo.reads).toBe(reads)

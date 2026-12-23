@@ -4,7 +4,7 @@ import { authCode, fakeStore, login, loginStart, site } from "@/test/helpers/con
 
 const { features } = await import("@/lib/connect/deployments")
 const { connectOrigin, failure } = await import("@/lib/connect/storage")
-const { rpcFetch, privateRequest } = await import("@/lib/connect/outbound")
+const { rpcFetch, privateRequest, boundedRequest } = await import("@/lib/connect/outbound")
 const { authenticate, connections } = await import("@/lib/connect/oauth")
 const { compile } = await import("@/lib/connect/artifacts")
 
@@ -111,6 +111,8 @@ test("capabilities require independent configuration and a unique disposable acc
 test("provider requests refuse insecure URLs or unrecognized methods before transport", async () => {
   expect(() => privateRequest(new URL("http://rpc.invalid/key"), "rpc", "{}")).toThrow()
   expect(() => privateRequest(new URL("https://rpc.invalid/key#fragment"), "rpc", "{}")).toThrow()
+  expect(() => boundedRequest(new URL("https://outside.invalid/server/v2/verify/80002"), "sourcify", "{}")).toThrow()
+  expect(() => boundedRequest(new URL("https://sourcify.dev/other"), "sourcify")).toThrow()
   const issue = await rpcFetch("https://rpc.invalid/PRIVATE", { method: "GET" }).catch(failure)
   expect(issue).toMatchObject({ code: "UNAVAILABLE" })
   expect(JSON.stringify(issue)).not.toContain("PRIVATE")

@@ -184,7 +184,7 @@ function publication(url: URL, type: string, body?: string) {
   }
   const path = `/server/v2/${body ? "verify" : "contract"}/${simulation.chainId}/${address}`
   if (body) {
-    repo.submissions++
+    repo.submissions += 1
     const input = JSON.parse(body)
     if (
       url.pathname.toLowerCase() !== path ||
@@ -198,7 +198,7 @@ function publication(url: URL, type: string, body?: string) {
     submitted = input
     return { status: 202, text: JSON.stringify({ verificationId }) }
   }
-  repo.reads++
+  repo.reads += 1
   if (repo.mode === "busy") {
     return { status: 429, retryAfter: "90", text: "PRIVATE_PROVIDER" }
   }
