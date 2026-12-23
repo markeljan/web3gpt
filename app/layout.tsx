@@ -88,7 +88,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    creator: "@soko_eth",
+    creator: "@markeljan",
     description: "Deploy smart contracts, create AI Agents, do more onchain with AI.",
     images: [`${APP_URL}/twitter-image.png`],
     site: "@w3gptai",
