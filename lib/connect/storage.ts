@@ -19,7 +19,8 @@ export const messages = {
   INVALID_ARGUMENTS: "Check the number and types of the scalar constructor arguments.",
   INVALID_TEST: "Use known zero-argument signatures or 0x calldata. Only return assertions require output.",
   CONSTRUCTOR_FAILED: "Creation failed in the local EVM. Check the constructor and gas budget.",
-  UNSUPPORTED_ARTIFACT: "Provide one named, deployable contract within EVM size limits and without external libraries.",
+  UNSUPPORTED_ARTIFACT:
+    "Provide one named, deployable contract within EVM size limits and without external libraries. Deployment requires a fixed runtime without immutable references.",
   SANDBOX_FAILED: "Compiler worker unavailable or resource limit reached. Try a smaller contract or fewer tests.",
   TEST_FAILED: "Run a passing test suite against this exact artifact before requesting deployment.",
   WRONG_CHAIN: "The requested network, artifact or RPC chain does not match.",
@@ -57,6 +58,9 @@ export function connectOrigin() {
   const url = process.env.W3GPT_CONNECT_ORIGIN
   const secret = process.env.W3GPT_CONNECT_SECRET
   if (!(url && URL.canParse(url) && secret && secretPattern.test(secret))) {
+    return null
+  }
+  if (process.env.VERCEL_ENV === "preview" && url !== `https://${process.env.VERCEL_URL}`) {
     return null
   }
   const parsed = new URL(url)

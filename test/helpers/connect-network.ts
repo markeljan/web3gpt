@@ -1,0 +1,203 @@
+import { mock, spyOn } from "bun:test"
+import { createCustomCommon, Hardfork, Mainnet } from "@ethereumjs/common"
+import { createEVM } from "@ethereumjs/evm"
+import { bytesToHex, createAddressFromString, hexToBytes } from "@ethereumjs/util"
+import type { Hex } from "viem"
+import { keccak256, parseTransaction, recoverTransactionAddress, toHex } from "viem"
+import { generatePrivateKey } from "viem/accounts"
+
+// Ephemeral, unfunded test identity. Transport is captured before the real
+// handlers are loaded. Any unrecognized destination fails without a network call.
+process.env.W3GPT_CONNECT_TESTNET_KEY = generatePrivateKey()
+process.env.W3GPT_CONNECT_SEND = "testnet"
+process.env.POLYGON_AMOY_RPC_URL = "https://rpc.invalid"
+process.env.ETHERSCAN_API_KEY = "mock-only"
+
+const blockHash = keccak256("0x0123")
+const blockNumber = "0x10"
+const gasPrice = toHex(1_000_000_000n)
+const block = {
+  number: blockNumber,
+  hash: blockHash,
+  baseFeePerGas: gasPrice,
+  timestamp: "0x1",
+  transactions: [],
+  gasLimit: "0x1000000",
+  gasUsed: "0x1000",
+}
+type Simulation = {
+  chainId: number
+  gas: number
+  nonce: number
+  balance: bigint
+  sends: number
+  publications: number
+  receiptVisible: boolean
+  ambiguous: boolean
+  alteredRuntime: boolean
+  alteredInput: boolean
+  revert: boolean
+  reorg: boolean
+  verification: "pending" | "pass" | "fail" | "otherSource" | "similar"
+}
+export const simulation: Simulation = {
+  chainId: 80_002,
+  gas: 150_000,
+  nonce: 0,
+  balance: 10n ** 18n,
+  sends: 0,
+  publications: 0,
+  receiptVisible: false,
+  ambiguous: false,
+  alteredRuntime: false,
+  alteredInput: false,
+  revert: false,
+  reorg: false,
+  verification: "pending",
+}
+
+let runtime: Hex = "0x"
+let address = ""
+let transaction: Record<string, unknown> = {}
+let receipt: Record<string, unknown> = {}
+let published = ""
+let compilerVersion = ""
+let contractName = ""
+
+async function accept(raw: `0x02${string}`) {
+  simulation.sends += 1
+  const tx = parseTransaction(raw)
+  const from = await recoverTransactionAddress({ serializedTransaction: raw })
+  if (tx.to || tx.value || tx.chainId !== simulation.chainId || !tx.data || tx.type !== "eip1559") {
+    throw new Error("Unexpected signed payload")
+  }
+  const caller = createAddressFromString(from)
+  const common = createCustomCommon({ chainId: simulation.chainId }, Mainnet, { hardfork: Hardfork.Cancun })
+  const evm = await createEVM({ common })
+  const created = await evm.runCall({ origin: caller, caller, data: hexToBytes(tx.data), gasLimit: tx.gas })
+  if (!created.createdAddress || created.execResult.exceptionError) {
+    throw new Error("EVM creation failed")
+  }
+  address = created.createdAddress.toString()
+  runtime = bytesToHex(await evm.stateManager.getCode(created.createdAddress))
+  const hash = keccak256(raw)
+  const shared = { blockHash, blockNumber, from, to: null, type: "0x2", transactionIndex: "0x0" }
+  transaction = {
+    ...shared,
+    hash,
+    nonce: toHex(tx.nonce ?? 0),
+    value: "0x0",
+    gas: toHex(tx.gas ?? 0n),
+    input: tx.data,
+    chainId: toHex(tx.chainId),
+    maxFeePerGas: toHex(tx.maxFeePerGas ?? 0n),
+    maxPriorityFeePerGas: toHex(tx.maxPriorityFeePerGas ?? 0n),
+  }
+  receipt = {
+    ...shared,
+    contractAddress: address,
+    transactionHash: hash,
+    cumulativeGasUsed: "0x16000",
+    gasUsed: "0x16000",
+    effectiveGasPrice: gasPrice,
+    logs: [],
+    logsBloom: toHex(0, { size: 256 }),
+  }
+  if (simulation.ambiguous) {
+    throw new Error("PRIVATE_TRANSPORT_ERROR")
+  }
+  return hash
+}
+
+function rpc(method: string, params: Hex[]) {
+  switch (method) {
+    case "eth_chainId":
+      return toHex(simulation.chainId)
+    case "eth_getBalance":
+      return toHex(simulation.balance)
+    case "eth_getTransactionCount":
+      return toHex(simulation.nonce)
+    case "eth_maxPriorityFeePerGas":
+    case "eth_gasPrice":
+      return gasPrice
+    case "eth_estimateGas":
+      return toHex(simulation.gas)
+    case "eth_blockNumber":
+      return "0x11"
+    case "eth_getBlockByNumber":
+      return simulation.reorg ? { ...block, hash: keccak256("0x1111") } : block
+    case "eth_getCode":
+      if (params[0]?.toLowerCase() !== address) {
+        return "0x"
+      }
+      return simulation.alteredRuntime ? "0xabcd" : runtime
+    case "eth_sendRawTransaction":
+      return accept(params[0] as `0x02${string}`)
+    case "eth_getTransactionByHash":
+      return simulation.alteredInput ? { ...transaction, input: "0xdead" } : transaction
+    case "eth_getTransactionReceipt":
+      if (!simulation.receiptVisible) {
+        return null
+      }
+      return { ...receipt, status: simulation.revert ? "0x0" : "0x1" }
+    default:
+      throw new Error("Unimplemented local RPC method")
+  }
+}
+
+export const localFetch = globalThis.fetch
+export const httpSpy = spyOn(globalThis, "fetch").mockImplementation(
+  Object.assign(
+    async (input: RequestInfo | URL, options?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      if (url.hostname !== "rpc.invalid") {
+        throw new Error("Unexpected outbound network")
+      }
+      const { id, method, params } = JSON.parse(String(options?.body))
+      const result = await rpc(method, params)
+      return Response.json({ jsonrpc: "2.0", id, result })
+    },
+    { preconnect: localFetch.preconnect }
+  )
+)
+
+function explorerRequest(chainId: number, params: URLSearchParams) {
+  if (chainId !== simulation.chainId) {
+    throw new Error("Wrong explorer chain")
+  }
+  const state = simulation.verification
+  switch (params.get("action")) {
+    case "verifysourcecode":
+      simulation.publications += 1
+      published = params.get("sourceCode") ?? ""
+      compilerVersion = params.get("compilerversion") ?? ""
+      contractName = params.get("contractname")?.split(":")[1] ?? ""
+      if (params.get("contractaddress")?.toLowerCase() !== address || JSON.parse(published).language !== "Solidity") {
+        throw new Error("Wrong verification input")
+      }
+      return { status: "1", result: "mock-guid-123" }
+    case "checkverifystatus":
+      if (state === "fail") {
+        return { status: "0", result: "Fail - Unable to verify: PRIVATE_SOURCE" }
+      }
+      if (state === "pending") {
+        return { status: "0", result: "Pending in queue" }
+      }
+      return { status: "1", result: "Pass - Verified" }
+    case "getsourcecode":
+      return {
+        status: "1",
+        result: [
+          {
+            ContractName: contractName,
+            CompilerVersion: compilerVersion,
+            SourceCode: state === "otherSource" ? "different" : `{${published}}`,
+            SimilarMatch: state === "similar" ? address : "",
+          },
+        ],
+      }
+    default:
+      throw new Error("Unexpected explorer operation")
+  }
+}
+mock.module("@/lib/connect/explorer-http", () => ({ explorerRequest }))

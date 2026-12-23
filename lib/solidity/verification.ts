@@ -12,6 +12,35 @@ type VerifyApiResponse = {
 
 const MIT_LICENSE_TYPE = "3"
 
+export function verificationForm({
+  compilerVersion,
+  contractAddress,
+  contractName,
+  encodedConstructorArgs,
+  fileName,
+  sourceCode,
+  license,
+}: Pick<
+  VerifyContractParams,
+  "compilerVersion" | "contractAddress" | "contractName" | "encodedConstructorArgs" | "fileName"
+> & { sourceCode: string; license: string }) {
+  const params = new URLSearchParams()
+  params.append("module", "contract")
+  params.append("action", "verifysourcecode")
+  params.append("contractaddress", contractAddress)
+  params.append("sourceCode", sourceCode)
+  params.append("codeformat", "solidity-standard-json-input")
+  params.append("contractname", `${fileName}:${contractName}`)
+  params.append("compilerversion", getVerificationCompilerVersion(compilerVersion))
+  if (encodedConstructorArgs) {
+    params.append("constructorArguments", encodedConstructorArgs)
+  }
+  params.append("optimizationUsed", "1")
+  params.append("runs", "200")
+  params.append("licenseType", license)
+  return params
+}
+
 export const verifyContract = async ({
   contractAddress,
   standardJsonInput,
@@ -31,23 +60,18 @@ export const verifyContract = async ({
     throw new Error(`No explorer API key configured for ${viemChain.name} (${viemChain.id})`)
   }
 
-  const params = new URLSearchParams()
+  const params = verificationForm({
+    compilerVersion,
+    contractAddress,
+    contractName,
+    encodedConstructorArgs,
+    fileName,
+    sourceCode: JSON.stringify(standardJsonInput),
+    license: MIT_LICENSE_TYPE,
+  })
   if (explorerType === "etherscan") {
     params.append("chainid", String(viemChain.id))
   }
-  params.append("module", "contract")
-  params.append("action", "verifysourcecode")
-  params.append("contractaddress", contractAddress)
-  params.append("sourceCode", JSON.stringify(standardJsonInput))
-  params.append("codeformat", "solidity-standard-json-input")
-  params.append("contractname", `${fileName}:${contractName}`)
-  params.append("compilerversion", getVerificationCompilerVersion(compilerVersion))
-  if (encodedConstructorArgs) {
-    params.append("constructorArguments", encodedConstructorArgs)
-  }
-  params.append("optimizationUsed", "1")
-  params.append("runs", "200")
-  params.append("licenseType", MIT_LICENSE_TYPE)
   params.append("apikey", explorerApiKey)
 
   const response = await fetch(explorerApiUrl, {

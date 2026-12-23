@@ -2,8 +2,10 @@
 export const KNOWN_SEGMENTS: ReadonlySet<string> = new Set([
   "about",
   "api-docs",
+  "connect",
   "contact",
   "contracts",
+  "mcp",
   "privacy",
   "publish-agent",
 ])
@@ -16,6 +18,13 @@ export const isUnknownPage = (pathname: string): boolean => {
   const segments = pathname.slice(1).split("/")
   if (segments.length === 1) {
     return !KNOWN_SEGMENTS.has(segments[0])
+  }
+  if (
+    segments.length === 2 &&
+    segments[0] === "oauth" &&
+    ["register", "authorize", "token", "revoke"].includes(segments[1])
+  ) {
+    return false
   }
   return !(segments.length === 2 && (segments[0] === "chat" || segments[0] === "share") && Boolean(segments[1]))
 }
