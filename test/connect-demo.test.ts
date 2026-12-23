@@ -108,6 +108,9 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     simulation.gas = 6_000_000
     expect((await plan()).code).toBe("COST_LIMIT")
     simulation.gas = 150_000
+    process.env.W3GPT_CONNECT_VERIFY = "off"
+    expect((await call("get_networks", {})).verificationEnabled).toBe(false)
+    process.env.W3GPT_CONNECT_VERIFY = "etherscan"
     const a = await plan()
     expect(a.status).toBe("awaiting_approval")
     expect(await plan()).toEqual(a)
@@ -162,6 +165,9 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     expect(recorded.status).toBe("confirmed")
     expect(recorded.explorerUrl).toContain("/address/0x")
     expect(recorded.verification).toBe("unrequested")
+    process.env.W3GPT_CONNECT_VERIFY = "off"
+    expect((await verify()).code).toBe("VERIFY_DISABLED")
+    process.env.W3GPT_CONNECT_VERIFY = "etherscan"
     expect((await verify()).verification).toBe("awaiting_approval")
     expect(simulation.publications).toBe(0)
     const release = await choice(deploymentId, "verify")

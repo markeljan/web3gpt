@@ -18,6 +18,9 @@ function call(name: string, args: unknown, headers: Record<string, string> = {})
 test("OAuth challenges and strict validation fail before execution", async () => {
   const noAuth = await call("prepare_deployment", {})
   expect(noAuth.status).toBe(401)
+  expect((await noAuth.clone().json()).result._meta["mcp/www_authenticate"]).toContain(
+    noAuth.headers.get("www-authenticate")
+  )
   expect(noAuth.headers.get("www-authenticate")).toContain("/.well-known/oauth-protected-resource/mcp")
   expect((await GET(new Request(`${site}/mcp`))).status).toBe(401)
   const { access } = await login("contracts.read")

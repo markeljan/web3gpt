@@ -1,9 +1,9 @@
 import "server-only"
-import type { Hash } from "viem"
+import type { Address, Hash } from "viem"
 import type { Metadata, Principal } from "@/lib/connect/artifacts"
 import { findBuild, initCode, requirePassed, sha256 } from "@/lib/connect/artifacts"
 import type { Quote } from "@/lib/connect/chain"
-import { estimate, evidence, network, prepareSend, signingEnabled } from "@/lib/connect/chain"
+import { estimate, estimationEnabled, evidence, network, prepareSend, signingEnabled } from "@/lib/connect/chain"
 import type { Submission, Verification } from "@/lib/connect/explorer"
 import { submit, verificationStatus } from "@/lib/connect/explorer"
 import type { Grant } from "@/lib/connect/oauth"
@@ -27,10 +27,17 @@ const job = (owner: string, id: string) => `job:${owner}:${id}`
 const event = (plan: Plan, name: string) => `${job(plan.owner, plan.deploymentId)}:${name}`
 const digestOf = (plan: Plan) => sha256(JSON.stringify(plan))
 const reviewURL = (plan: Plan, action: Action) => `${origin()}/connect?${action}=${plan.deploymentId}`
-const available = () => Boolean(process.env.ETHERSCAN_API_KEY)
+const available = () =>
+  process.env.VERCEL_ENV !== "preview" &&
+  process.env.W3GPT_CONNECT_VERIFY === "etherscan" &&
+  Boolean(process.env.ETHERSCAN_API_KEY)
 
 export function features() {
-  return { deploymentEnabled: signingEnabled(), verificationEnabled: available() }
+  return {
+    estimationEnabled: estimationEnabled(),
+    deploymentEnabled: signingEnabled(),
+    verificationEnabled: available(),
+  }
 }
 
 async function loadPlan(owner: string, id: string, clientId?: string) {
@@ -70,6 +77,9 @@ async function preview(plan: Plan, grant: Grant, input: PreviewInput) {
 }
 
 export async function prepareDeployment(grant: Grant, input: PreviewInput) {
+  if (!grant.scope.includes("contracts.deploy")) {
+    throw new ConnectError("FORBIDDEN")
+  }
   const key = job(grant.owner, input.requestId)
   const prior = await read<Plan>(key)
   if (prior) {
@@ -117,6 +127,9 @@ async function confirmed(plan: Plan) {
 }
 
 export async function requestVerification(grant: Grant, id: string) {
+  if (!grant.scope.includes("contracts.verify")) {
+    throw new ConnectError("FORBIDDEN")
+  }
   const plan = await loadPlan(grant.owner, id, grant.clientId)
   if (!available()) {
     throw new ConnectError("VERIFY_DISABLED")
@@ -146,7 +159,7 @@ export async function requestVerification(grant: Grant, id: string) {
   }
 }
 
-async function verification(plan: Plan, address: Hash): Promise<Verification> {
+async function verification(plan: Plan, address: Address): Promise<Verification> {
   const decision = await read<string>(event(plan, "verify"))
   if (!decision) {
     return (await read(event(plan, "publication"))) ? "awaiting_approval" : "unrequested"
@@ -304,6 +317,8 @@ async function publish(plan: Plan, ticket: Challenge) {
   }
   assertFresh(ticket)
   await claim(plan, "verify", "approved")
+  await requireGrant(plan, "verify")
+  assertFresh(ticket)
   const result = await submit(artifact, receipt.address).catch(ambiguous)
   await put(event(plan, "submission"), result, DAY)
 }

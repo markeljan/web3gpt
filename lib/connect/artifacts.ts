@@ -42,6 +42,9 @@ export async function findBuild(principal: Principal, id: string) {
 }
 
 export async function compile(principal: Principal, input: CompileInput) {
+  if (!input.source.isWellFormed() || input.constructorArgs?.some((value) => !value.isWellFormed())) {
+    throw new ConnectError("INVALID_REQUEST")
+  }
   if (Buffer.byteLength(input.source) > 49_152) {
     throw new ConnectError("TOO_LARGE")
   }

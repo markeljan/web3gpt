@@ -11,6 +11,7 @@ import { generatePrivateKey } from "viem/accounts"
 process.env.W3GPT_CONNECT_TESTNET_KEY = generatePrivateKey()
 process.env.W3GPT_CONNECT_SEND = "testnet"
 process.env.POLYGON_AMOY_RPC_URL = "https://rpc.invalid"
+process.env.W3GPT_CONNECT_VERIFY = "etherscan"
 process.env.ETHERSCAN_API_KEY = "mock-only"
 
 const blockHash = keccak256("0x0123")
@@ -160,6 +161,8 @@ export const httpSpy = spyOn(globalThis, "fetch").mockImplementation(
     { preconnect: localFetch.preconnect }
   )
 )
+
+mock.module("@/lib/connect/outbound", () => ({ rpcFetch: globalThis.fetch }))
 
 function explorerRequest(chainId: number, params: URLSearchParams) {
   if (chainId !== simulation.chainId) {

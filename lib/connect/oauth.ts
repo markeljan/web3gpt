@@ -269,6 +269,9 @@ export async function decideConsent(owner: string, params: URLSearchParams, brow
   target.searchParams.set("state", state)
   target.searchParams.set("iss", origin())
   const scope = auth.scope.filter((s) => params.get(s) === "yes")
+  if (!["allow", "deny"].includes(params.get("decision") ?? "")) {
+    return invalid()
+  }
   const approved = params.get("decision") === "allow"
   if (approved && !scope.length) {
     throw new OAuthError("invalid_scope")
@@ -310,10 +313,15 @@ async function authenticateClient(request: Request, params: URLSearchParams) {
   if (header && (!credentials || params.has("client_secret"))) {
     throw new OAuthError("invalid_client")
   }
-  const [id, secret] = credentials
+  const [id, secret, extra] = credentials
     ? Buffer.from(credentials, "base64").toString().split(":")
     : [params.get("client_id"), params.get("client_secret")]
-  if (!id || (params.has("client_id") && params.get("client_id") !== id)) {
+  if (
+    extra !== undefined ||
+    !id ||
+    !tokenPattern.test(id) ||
+    (params.has("client_id") && params.get("client_id") !== id)
+  ) {
     throw new OAuthError("invalid_client")
   }
   const client = await read<Client>(`client:${id}`)

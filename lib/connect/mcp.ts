@@ -206,6 +206,19 @@ function preflight(input: unknown, grant: Grant) {
   }
 }
 
+async function unauthorized(request: Request) {
+  // The HTTP challenge drives discovery. ChatGPT also uses per-tool error
+  // metadata to show the linking UI when a token expires between calls.
+  if (request.method === "POST") {
+    const input = await readJson(request, maxBody).catch(() => null)
+    const parsed = message.safeParse(input)
+    if (parsed.success && parsed.data.method === "tools/call") {
+      return authFailure(undefined, parsed.data.id)
+    }
+  }
+  return authFailure()
+}
+
 export async function handleMcp(request: Request) {
   try {
     await guard(request, "mcp", 360)
@@ -232,7 +245,7 @@ export async function handleMcp(request: Request) {
     return new Response(response.body, { status: response.status, headers })
   } catch (error) {
     if (error instanceof ConnectError && error.code === "UNAUTHORIZED") {
-      return authFailure()
+      return unauthorized(request)
     }
     return safeError(error)
   }

@@ -13,6 +13,7 @@ import { privateKeyToAccount } from "viem/accounts"
 import { withGasHeadroom } from "@/lib/agent-hub/gas"
 import { getChainById } from "@/lib/config"
 import type { Metadata } from "@/lib/connect/artifacts"
+import { rpcFetch } from "@/lib/connect/outbound"
 import { networks } from "@/lib/connect/schema"
 import { ConnectError } from "@/lib/connect/storage"
 import { ETHERSCAN_V2_URLS } from "@/lib/etherscan"
@@ -48,18 +49,30 @@ export function network(id: number) {
 // ever own disposable test funds. No connector route accepts a signer or RPC.
 function account() {
   const key = process.env.W3GPT_CONNECT_TESTNET_KEY
-  if (
-    !(key && testKey.test(key)) ||
-    key.slice(2).toLowerCase() === process.env.DEPLOYER_PRIVATE_KEY?.replace(prefix, "").toLowerCase()
-  ) {
+  if (process.env.VERCEL_ENV === "preview" || !(key && testKey.test(key))) {
     throw new ConnectError("DEPLOY_DISABLED")
   }
-  return privateKeyToAccount(key as Hex)
+  for (const existing of [process.env.DEPLOYER_PRIVATE_KEY, process.env.HUB_DEPLOYER_PRIVATE_KEY]) {
+    if (existing && key.slice(2).toLowerCase() === existing.trim().replace(prefix, "").toLowerCase()) {
+      throw new ConnectError("DEPLOY_DISABLED")
+    }
+  }
+  try {
+    return privateKeyToAccount(key as Hex)
+  } catch {
+    // biome-ignore lint/style/useErrorCause: Never retain a signing exception that may contain a private key.
+    throw new ConnectError("DEPLOY_DISABLED")
+  }
 }
-export const signingEnabled = () =>
-  process.env.VERCEL_ENV !== "preview" &&
-  Boolean(process.env.W3GPT_CONNECT_TESTNET_KEY) &&
-  process.env.W3GPT_CONNECT_SEND === "testnet"
+export function estimationEnabled() {
+  try {
+    account()
+    return true
+  } catch {
+    return false
+  }
+}
+export const signingEnabled = () => process.env.W3GPT_CONNECT_SEND === "testnet" && estimationEnabled()
 
 // Use one transport per operation. Never retry a broadcast or switch providers
 // between checking chain identity and broadcasting the signed bytes.
@@ -69,12 +82,12 @@ async function rpc(id: number) {
   const url = getDeploymentRpcUrls(chain, override).find(
     (endpoint) => endpoint.startsWith("https://") && !endpoint.includes("undefined")
   )
-  if (!url) {
+  if (!url || (override && url !== override)) {
     throw new ConnectError("UNAVAILABLE")
   }
   const client = createPublicClient({
     chain,
-    transport: http(url, { retryCount: 0, timeout: 6000, fetchOptions: { redirect: "error", cache: "no-store" } }),
+    transport: http(url, { retryCount: 0, timeout: 6000, fetchFn: rpcFetch, maxResponseBodySize: 2 * 1024 * 1024 }),
   })
   if ((await client.getChainId()) !== id) {
     throw new ConnectError("WRONG_CHAIN")
@@ -172,7 +185,10 @@ export async function prepareSend(quote: Quote, data: Hex) {
   const signer = account()
   const tx = unsigned(quote, data)
   if (
-    !isAddressEqual(quote.account, signer.address) ||
+    !(
+      isAddressEqual(quote.account, signer.address) &&
+      isAddressEqual(quote.expectedAddress, getContractAddress({ from: signer.address, nonce: BigInt(tx.nonce) }))
+    ) ||
     quote.dataHash !== keccak256(data) ||
     quote.unsignedTxHash !== keccak256(serializeTransaction(tx)) ||
     quote.maxCostWei !== String(tx.gas * tx.maxFeePerGas) ||

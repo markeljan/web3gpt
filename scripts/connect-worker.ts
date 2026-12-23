@@ -91,7 +91,8 @@ async function compile({
   if (errors.some((e) => e.severity === "error")) {
     return { kind: "error", code: "COMPILE_ERROR", diagnostics }
   }
-  const contract = output.contracts[file]?.[contractName]
+  const contracts = output.contracts?.[file]
+  const contract = contracts && Object.hasOwn(contracts, contractName) ? contracts[contractName] : undefined
   if (!contract) {
     return { kind: "error", code: "UNSUPPORTED_ARTIFACT", diagnostics }
   }
