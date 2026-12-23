@@ -1,8 +1,14 @@
 import { expect, test } from "bun:test"
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { serve } from "bun"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { keccak256 } from "viem"
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
+import { Review } from "@/components/connect/review"
+import type { Outcome } from "@/components/connect/status"
+import { RequestStatus } from "@/components/connect/status"
+import { WalletApproval } from "@/components/connect/wallet"
 import { unsigned } from "@/lib/connect/transaction"
 import { fakeStore, handlers, login, post, site } from "@/test/helpers/connect"
 import { httpSpy, localFetch, repo, simulation } from "@/test/helpers/connect-network"
@@ -110,9 +116,35 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     const publish = () => call("request_verification", { deploymentId })
     expect((await publish()).code).toBe("NOT_CONFIRMED")
     const step = await review("123", deploymentId, "deploy")
+    const approval = renderToStaticMarkup(createElement(Review, { item: step }))
+    for (const token of [
+      "Compare the source you reviewed",
+      "Compare dependency",
+      "lib/Value.sol",
+      "Approve and continue to wallet",
+      "Max network cost",
+      step.quote.account,
+      step.quote.maxCostWei,
+      step.artifact.artifactId,
+      "11155111",
+    ]) {
+      expect(approval.includes(token)).toBe(true)
+    }
+    expect(approval.includes("PRIVATE_") || approval.includes("pragma solidity")).toBe(false)
+    expect(approval.includes("disabled=")).toBe(true)
     const decision = await browser("decision", accept(step))
     const { data } = await decision.json()
     expect(keccak256(data)).toBe(step.quote.dataHash)
+    const walletView = renderToStaticMarkup(createElement(WalletApproval, { item: step, data }))
+    for (const token of [
+      "Download unsigned JSON",
+      "Request wallet signature",
+      "Maximum cost",
+      "Use an offline signer",
+    ]) {
+      expect(walletView.includes(token)).toBe(true)
+    }
+    expect(walletView.includes(data) || walletView.includes("Broadcast this exact transaction")).toBe(false)
     const signedTransaction = await signer.signTransaction(unsigned(step.quote, data))
     const waiting = await status()
     expect(waiting.status).toBe("awaiting_signature")
@@ -132,6 +164,9 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     const request = await publish()
     expect(request).toMatchObject({ verification: "awaiting_approval", verificationProvider: "sourcify" })
     const release = await review("123", deploymentId, "verify")
+    const releaseView = renderToStaticMarkup(createElement(Review, { item: release }))
+    expect(releaseView.includes("Sourcify") && releaseView.includes("Publish source")).toBe(true)
+    expect(releaseView.includes("PRIVATE_")).toBe(false)
     expect(release.verificationProvider).toBe("sourcify")
     process.env.W3GPT_CONNECT_VERIFY = "etherscan"
     process.env.ETHERSCAN_API_KEY = "mock-only"
@@ -173,6 +208,15 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     await status()
     expect(repo.reads).toBe(reads)
     const verified = await poll("match", true)
+    const receiptView = renderToStaticMarkup(
+      createElement(RequestStatus, { id: deploymentId, outcome: verified as Outcome })
+    )
+    expect(
+      receiptView.includes("View verified source") &&
+        receiptView.includes("No audit was performed") &&
+        receiptView.includes("repo.sourcify.dev")
+    ).toBe(true)
+    expect(receiptView.includes(signedTransaction)).toBe(false)
     expect(verified.verification).toBe("verified")
     expect(verified.sourceUrl).toContain(`https://repo.sourcify.dev/${chainId}/`)
     const prior = repo.reads
