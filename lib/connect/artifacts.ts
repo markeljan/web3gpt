@@ -27,7 +27,7 @@ export function describeArtifact(input: CompileInput, build: Build) {
   }
   return { ...metadata, artifactId: sha256(JSON.stringify(metadata)) }
 }
-export type Metadata = ReturnType<typeof describe>
+export type Metadata = ReturnType<typeof describeArtifact>
 export type Artifact = { metadata: Metadata; build: Build; expiresAt: number }
 export type Principal = Pick<Grant, "owner" | "clientId">
 const artifactKey = ({ owner, clientId }: Principal, id: string) => `artifact:${owner}:${clientId}:${id}`
