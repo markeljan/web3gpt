@@ -11,7 +11,7 @@ const { discovery } = await import("@/lib/connect/oauth-http")
 test("anonymous client checks both MCP challenges, public metadata and deterministic Counter", async () => {
   const calls: string[] = []
   const host = "https://w3gpt.ai"
-  async function route(url: string, options: RequestInit) {
+  function route(url: string, options: RequestInit) {
     const request = new Request(url, options)
     const { origin, pathname } = new URL(url)
     expect(origin).toBe(host)
