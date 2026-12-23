@@ -6,6 +6,7 @@
     "build": "bun run build:worker && next build",
     "build:worker": "bun build scripts/connect-worker.ts --target=node --format=cjs --outfile=.connect/worker.cjs",
     "connect:demo": "bun run build:worker && W3GPT_DEMO=1 bun test --isolate test/connect-demo.test.ts test/connect-sourcify.test.ts",
+    "connect:smoke": "node scripts/connect-smoke.mjs",
     "dev": "bun run build:worker && next dev",
     "format": "ultracite fix",
     "lint": "ultracite check",

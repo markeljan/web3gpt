@@ -9,7 +9,7 @@ import { checkCase, encodeArguments, prepareCase } from "@/lib/connect/assertion
 import { diagnostics as describeDiagnostics } from "@/lib/connect/diagnostics"
 import { storageDigest } from "@/lib/connect/layout"
 import { projectSources } from "@/lib/connect/project"
-import type { CaseResult, WorkerJob, WorkerResult } from "@/lib/connect/schema"
+import type { Build, CaseResult, WorkerJob, WorkerResult } from "@/lib/connect/schema"
 
 const isCode = /^(?:[\da-f]{2})+$/u
 
@@ -68,7 +68,7 @@ async function compile({
   ) {
     return { kind: "error", code: "UNSUPPORTED_ARTIFACT", diagnostics }
   }
-  const immutable = (deployedBytecode as { immutableReferences?: Record<string, unknown> }).immutableReferences
+  const { immutableReferences } = deployedBytecode as Pick<Build, "immutableReferences">
   const ctor = contract.abi.find((item) => item.type === "constructor")
   let constructorData: Hex
   try {
@@ -87,7 +87,8 @@ async function compile({
       creation: `0x${bytecode.object}`,
       constructorData,
       runtime: `0x${deployedBytecode.object}`,
-      hasImmutables: Object.keys(immutable ?? {}).length > 0,
+      hasImmutables: Object.keys(immutableReferences ?? {}).length > 0,
+      immutableReferences,
       abi: contract.abi,
       methods: methodIdentifiers,
       gas: contract.evm.gasEstimates?.external ?? {},
@@ -123,6 +124,44 @@ async function transaction(evm: TestEvm, options: Parameters<TestEvm["runCall"]>
   return evm.runCall(options)
 }
 
+// Solidity emits a zero-filled runtime template. Every reference to one
+// immutable must have the same 32-byte value. Compare all other bytes too.
+// Never use a template as proof of network code or for deployment.
+function matchesRuntime(
+  installed: Uint8Array,
+  build: Pick<Build, "runtime" | "hasImmutables" | "immutableReferences">
+) {
+  if (build.runtime.length !== 2 + installed.length * 2) {
+    return false
+  }
+  if (!build.hasImmutables) {
+    return bytesToHex(installed) === build.runtime
+  }
+  const groups = Object.values(build.immutableReferences ?? {})
+  if (!groups.length) {
+    return false
+  }
+  const template = Uint8Array.from(installed)
+  for (const group of groups) {
+    let value: Hex | undefined
+    for (const { start, length } of group) {
+      if (!Number.isSafeInteger(start) || start < 0 || length !== 32 || start + length > installed.length) {
+        return false
+      }
+      const actual = bytesToHex(installed.subarray(start, start + length))
+      if (value !== undefined && value !== actual) {
+        return false
+      }
+      value = actual
+      template.fill(0, start, start + length)
+    }
+    if (value === undefined) {
+      return false
+    }
+  }
+  return bytesToHex(template) === build.runtime
+}
+
 async function runTests({ build, cases, chainId }: Extract<WorkerJob, { kind: "test" }>): Promise<WorkerResult> {
   const common = createCustomCommon({ chainId }, Mainnet, { hardfork: Hardfork.Cancun })
   const evm = await createEVM({ common })
@@ -140,7 +179,7 @@ async function runTests({ build, cases, chainId }: Extract<WorkerJob, { kind: "t
   // Inline assembly in a constructor can return arbitrary code, even STOP.
   // Check the installed code before any assertion can succeed on the wrong
   // program. Immutable slots are patched at creation and are test-only.
-  if (!build.hasImmutables && bytesToHex(await evm.stateManager.getCode(to)) !== build.runtime) {
+  if (!matchesRuntime(await evm.stateManager.getCode(to), build)) {
     return { kind: "error", code: "RUNTIME_MISMATCH" }
   }
   const results: CaseResult[] = []
@@ -167,13 +206,19 @@ async function runTests({ build, cases, chainId }: Extract<WorkerJob, { kind: "t
     const failure = execResult.exceptionError?.error
     const otherOutcome = failure ? "exception" : "return"
     const outcome = failure === "revert" ? "revert" : otherOutcome
-    const topics = (execResult.logs ?? []).flatMap(([address, indexed]) =>
-      bytesToHex(address) === to.toString() && indexed.length ? [bytesToHex(indexed[0])] : []
-    )
+    // Keep all log and revert bytes inside the disposable worker. Match
+    // indexed topics and non-indexed data against the same emitting log.
+    const logs = check.event
+      ? (execResult.logs ?? []).flatMap(([address, indexed, data]) =>
+          bytesToHex(address) === to.toString() && indexed.length
+            ? [{ topics: indexed.map((topic) => bytesToHex(topic)), data: bytesToHex(data) }]
+            : []
+        )
+      : []
     const reason = checkCase(test, check, {
       outcome,
       data: bytesToHex(execResult.returnValue),
-      topics,
+      logs,
       gas: execResult.executionGasUsed,
     })
     results.push({

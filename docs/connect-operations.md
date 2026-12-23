@@ -22,6 +22,8 @@ Leave the connector origin and secret unset for a disabled setup preview. With t
 
 ### Production check
 
+Run `node scripts/connect-smoke.mjs` with Node.js 26 from a clean checkout. It needs no install or credentials. The command only contacts `https://w3gpt.ai`, refuses redirects and sends no cookies. It checks the unauthenticated MCP initialize POST, OAuth metadata, the separate tool-call account-linking challenge, pinned artifact and runtime hashes, the amount in the Counter event, the returned value, the revert and the three execution gas measurements. It exits nonzero with only a stage name on failure. If a compiler or fixture changes, verify the hashes and gas locally before updating the expected values. The command does not prove login, connection renewal, RPC availability, signing or publication.
+
 Use `GET /connect/demo` without arguments to check that the deployed restricted worker can compile the bundled two-file Counter and check its event, gas budget, typed return and custom error. It only serves the fixed fixture. A successful response includes a timestamp and a cache indicator. Results expire after five minutes and are keyed by deployment revision. The endpoint shares a limit of twelve cold runs every ten minutes, plus thirty reads per client IP per ten minutes. It never calls a chain, stores customer inputs or accepts a test ID. For a private integration test, use your own OAuth grant from the chosen client.
 
 ### Staged acceptance

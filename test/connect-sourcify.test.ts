@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { readFile } from "node:fs/promises"
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { serve } from "bun"
 import { createElement } from "react"
@@ -9,6 +10,7 @@ import { Review } from "@/components/connect/review"
 import type { Outcome } from "@/components/connect/status"
 import { RequestStatus } from "@/components/connect/status"
 import { WalletApproval } from "@/components/connect/wallet"
+import { compileInput, inspectInput, testInput } from "@/lib/connect/schema"
 import { unsigned } from "@/lib/connect/transaction"
 import { fakeStore, handlers, login, post, site } from "@/test/helpers/connect"
 import { httpSpy, localFetch, repo, simulation } from "@/test/helpers/connect-network"
@@ -44,6 +46,37 @@ function note(message: string) {
   }
 }
 
+type Call = (name: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>
+const guideBlocks = /^```json\r?\n(?<json>[\s\S]*?)^```/gmu
+
+async function guideWalkthrough(call: Call) {
+  // Exercise the exact copyable JSON examples. Never forward files, addresses
+  // or URLs selected by a user. This client connects to loopback only.
+  const guide = await readFile("public/connect.md", "utf8")
+  const blocks = Array.from(guide.matchAll(guideBlocks), (match) => JSON.parse(match.groups?.json ?? ""))
+  const project = compileInput.parse(blocks[0])
+  const { artifactId } = await call("compile_contract", project)
+  expect(artifactId).toBe("0x3113084a3bf9028d7c71e78247245bd96ececa51e44c3a47f03455e234663782")
+  const inspect = inspectInput.parse({ ...blocks[1], artifactId })
+  const sections = [inspect.section, "methods", "storage", "gas"]
+  const views = await Promise.all(sections.map((section) => call("inspect_artifact", { ...inspect, section })))
+  for (const view of views) {
+    expect(view.total).toBeGreaterThan(0)
+    expect(view.entries).toBeArray()
+  }
+  const sample = await call("run_tests", testInput.parse({ ...blocks[2], artifactId }))
+  expect(sample.passed).toBe(true)
+  const next = await call("compile_contract", {
+    ...project,
+    source: project.source.replace("function reset(", "function paused("),
+  })
+  const diff = await call("compare_artifacts", { before: artifactId, after: next.artifactId })
+  expect(diff).toMatchObject({ runtimeChanged: true, changes: { removedOrModifiedAbi: 1, layoutChanged: false } })
+  note(
+    "Compiled the guide's exact Counter. Checked the ABI, selectors, storage, gas and assertions. Renaming reset changed the ABI and left the layout intact."
+  )
+}
+
 test("clean MCP client → Sepolia wallet consent → one send → separate Sourcify approval → exact readback", async () => {
   const chainId = 11_155_111
   simulation.chainId = chainId
@@ -71,7 +104,9 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     )
     const discovered = await client.listTools()
     expect(discovered.tools.map((t) => t.name)).not.toContain("broadcast")
+    const called = new Set<string>()
     const call = async (name: string, args: Record<string, unknown> = {}) => {
+      called.add(name)
       const result = await client.callTool({ name, arguments: args })
       const text = JSON.stringify(result)
       expect(
@@ -88,9 +123,15 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
       verificationEnabled: true,
       verificationProvider: "sourcify",
     })
+    await guideWalkthrough(call)
     const header = "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.30;\n"
     const file = { path: "lib/Value.sol", source: `${header}// PRIVATE_DEPENDENCY\nuint constant ANSWER=42;` }
-    const source = `${header}import "./lib/Value.sol"; contract Proof {function answer() public pure returns(uint){return ANSWER;}}`
+    const source = `${header}import "./lib/Value.sol"; contract Proof {
+      event Answer(uint256 indexed value);
+      error Wrong(uint256 supplied);
+      function answer() public returns(uint) {emit Answer(ANSWER);return ANSWER;}
+      function check(uint n) public pure {if(n!=ANSWER) revert Wrong(n);}
+    }`
     const { artifactId } = await call("compile_contract", {
       chainId,
       contractName: "Proof",
@@ -99,7 +140,10 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     })
     const tests = await call("run_tests", {
       artifactId,
-      cases: [{ call: "answer()", expect: "return", returns: ["42"] }],
+      cases: [
+        { call: "answer()", expect: "return", returns: ["42"], emits: "Answer(uint256)", eventArgs: ["42"] },
+        { call: "check(uint256)", args: ["7"], expect: "revert", revertWith: "Wrong(uint256)", revertArgs: ["7"] },
+      ],
     })
     expect(tests.passed).toBe(true)
     const deploymentId = crypto.randomUUID()
@@ -161,6 +205,13 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     note(
       "Tested a two-file build on a disposable Sepolia EVM. A synthetic owner approved, signed and sent one creation. No server signing key was used."
     )
+    const creation = await call("check_deployed_code", {
+      artifactId,
+      chainId,
+      address: confirmed.address,
+      transactionHash: confirmed.transactionHash,
+    })
+    expect(creation).toMatchObject({ status: "creation_match", sourceVerification: "not_checked" })
     const request = await publish()
     expect(request).toMatchObject({ verification: "awaiting_approval", verificationProvider: "sourcify" })
     const release = await review("123", deploymentId, "verify")
@@ -219,6 +270,10 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     expect(receiptView.includes(signedTransaction)).toBe(false)
     expect(verified.verification).toBe("verified")
     expect(verified.sourceUrl).toContain(`https://repo.sourcify.dev/${chainId}/`)
+    expect(called).toEqual(new Set(discovered.tools.map((t) => t.name)))
+    note(
+      `Every advertised tool ran (${called.size} total). A matching direct creation proof alone left source verification unchecked.`
+    )
     const prior = repo.reads
     expect((await status()).verification).toBe("verified")
     expect(repo.reads).toBe(prior)

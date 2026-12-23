@@ -42,7 +42,7 @@ export function CounterSample() {
           Try a contract without signing in
         </h2>
         <p className="text-muted-foreground text-sm leading-relaxed">
-          Compile Counter with a math library. Check that adding one emits an event, the count reaches 42 and a reset
+          Compile Counter with a math library. Check that adding one emits Changed(42), the count reaches 42 and a reset
           fails with the right error. The local EVM needs no wallet or gas payment.
         </p>
       </div>
@@ -66,6 +66,7 @@ export function CounterSample() {
                 <li className="flex flex-wrap justify-between gap-1 text-sm" key={check.call}>
                   <code>
                     {check.call} · {check.emits ?? check.revertWith ?? check.returns?.join(", ") ?? check.outcome}
+                    {check.eventArgs?.length ? ` = ${check.eventArgs.join(", ")}` : null}
                   </code>
                   <span className="text-muted-foreground">{check.gasUsed} gas</span>
                 </li>

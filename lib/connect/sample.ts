@@ -37,9 +37,16 @@ contract Counter {
 }`,
 }
 const assertions: TestCase[] = [
-  { call: "add(uint256)", args: ["1"], expect: "success", emits: "Changed(uint256)", maxGas: 50_000 },
+  {
+    call: "add(uint256)",
+    args: ["1"],
+    expect: "success",
+    emits: "Changed(uint256)",
+    eventArgs: ["42"],
+    maxGas: 50_000,
+  },
   { call: "count()", expect: "return", returns: ["42"] },
-  { call: "reset()", expect: "revert", revertWith: "NotAllowed()" },
+  { call: "reset()", expect: "revert", revertWith: "NotAllowed()", revertArgs: [] },
 ]
 
 export async function runSample() {
