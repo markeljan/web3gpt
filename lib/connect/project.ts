@@ -27,5 +27,5 @@ export function projectSources(input: CompileInput) {
   if (size > MAX_SOURCE_BYTES) {
     return { error: "TOO_LARGE" } as const
   }
-  return { entry, files, sources, size }
+  return { error: null, entry, files, sources, size }
 }
