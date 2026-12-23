@@ -24,6 +24,13 @@ test("OAuth challenges and strict validation fail before execution", async () =>
   expect(noAuth.headers.get("www-authenticate")).toContain("/.well-known/oauth-protected-resource/mcp")
   expect((await GET(new Request(`${site}/mcp`))).status).toBe(401)
   const { access } = await login("contracts.read")
+  const noBuild = await call("check_deployed_code", {}, access)
+  expect(noBuild.status).toBe(403)
+  expect(noBuild.headers.get("www-authenticate")).toContain("contracts.build")
+  const onlyBuild = await login("contracts.build")
+  const noRead = await call("check_deployed_code", {}, onlyBuild.access)
+  expect(noRead.status).toBe(403)
+  expect(noRead.headers.get("www-authenticate")).toContain("contracts.read")
   const denied = await call("prepare_deployment", {}, access)
   expect(denied.status).toBe(403)
   expect(denied.headers.get("www-authenticate")).toContain("contracts.deploy")
@@ -61,6 +68,8 @@ test.each(["legacy", "auto"] as const)(
       await client.connect(transport)
       const listing = await client.listTools()
       expect(listing.tools.map((t) => t.name).sort()).toEqual([
+        "check_deployed_code",
+        "compare_artifacts",
         "compile_contract",
         "deployment_status",
         "get_networks",
@@ -72,7 +81,13 @@ test.each(["legacy", "auto"] as const)(
       for (const tool of listing.tools) {
         expect(tool._meta?.securitySchemes).toBeDefined()
         expect(tool.annotations?.readOnlyHint).toBe(
-          ["get_networks", "deployment_status", "inspect_artifact"].includes(tool.name)
+          [
+            "get_networks",
+            "deployment_status",
+            "inspect_artifact",
+            "compare_artifacts",
+            "check_deployed_code",
+          ].includes(tool.name)
         )
         expect(tool.inputSchema.additionalProperties).toBe(false)
       }

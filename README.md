@@ -101,7 +101,8 @@ account, start with read and build permissions, and revoke access on the same pa
 [Try a two-file Counter](https://w3gpt.ai/connect/demo) without signing in. An authorized
 assistant can compile up to nine supplied Solidity files with pinned solc, inspect the ABI,
 selectors, storage layout, bytecode size and gas estimates, and test calls from different
-senders. Assertions cover return values, reverts, event topics and gas budgets. When enabled,
+senders. Compare revisions for interface and storage changes or match a testnet address and
+creation receipt against the build. Assertions cover returns, reverts, events and gas. When enabled,
 a human can review a zero-value creation on Polygon Amoy or Ethereum Sepolia. Publishing source requires a second review. A verified result means source and
 bytecode match. No security audit is performed.
 

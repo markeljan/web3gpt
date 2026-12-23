@@ -76,7 +76,7 @@ export const signingEnabled = () => process.env.W3GPT_CONNECT_SEND === "testnet"
 
 // Use one transport per operation. Never retry a broadcast or switch providers
 // between checking chain identity and broadcasting the signed bytes.
-async function rpc(id: number) {
+export async function rpc(id: number) {
   const chain = chainFor(id)
   const override = id === 80_002 ? process.env.POLYGON_AMOY_RPC_URL : process.env.W3GPT_CONNECT_SEPOLIA_RPC_URL
   const url = getDeploymentRpcUrls(chain, override).find(

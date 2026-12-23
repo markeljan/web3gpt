@@ -42,7 +42,12 @@ test("previews cannot use production credentials or enable external actions", ()
   expect(connectOrigin()).toBeNull()
   process.env.W3GPT_CONNECT_ORIGIN = "https://preview.example"
   expect(connectOrigin()).toBe("https://preview.example")
-  expect(features()).toEqual({ estimationEnabled: false, deploymentEnabled: false, verificationEnabled: false })
+  expect(features()).toEqual({
+    codeCheckEnabled: false,
+    estimationEnabled: false,
+    deploymentEnabled: false,
+    verificationEnabled: false,
+  })
   process.env.W3GPT_CONNECT_ORIGIN = "https://preview.example/path"
   expect(connectOrigin()).toBeNull()
   process.env.W3GPT_CONNECT_ORIGIN = site
@@ -57,7 +62,12 @@ test("capabilities require independent configuration and a unique disposable acc
   delete process.env.W3GPT_CONNECT_VERIFY
   process.env.ETHERSCAN_API_KEY = "mock-only"
   process.env.W3GPT_CONNECT_SEND = "testnet"
-  expect(features()).toEqual({ estimationEnabled: false, deploymentEnabled: false, verificationEnabled: false })
+  expect(features()).toEqual({
+    codeCheckEnabled: true,
+    estimationEnabled: false,
+    deploymentEnabled: false,
+    verificationEnabled: false,
+  })
   process.env.W3GPT_CONNECT_TESTNET_KEY = `0x${"0".repeat(64)}`
   expect(features().deploymentEnabled).toBe(false)
   const testnet = generatePrivateKey()
@@ -69,10 +79,20 @@ test("capabilities require independent configuration and a unique disposable acc
   expect(features().deploymentEnabled).toBe(false)
   delete process.env.HUB_DEPLOYER_PRIVATE_KEY
   process.env.W3GPT_CONNECT_SEND = "off"
-  expect(features()).toEqual({ estimationEnabled: true, deploymentEnabled: false, verificationEnabled: false })
+  expect(features()).toEqual({
+    codeCheckEnabled: true,
+    estimationEnabled: true,
+    deploymentEnabled: false,
+    verificationEnabled: false,
+  })
   process.env.W3GPT_CONNECT_SEND = "testnet"
   process.env.W3GPT_CONNECT_VERIFY = "etherscan"
-  expect(features()).toEqual({ estimationEnabled: true, deploymentEnabled: true, verificationEnabled: true })
+  expect(features()).toEqual({
+    codeCheckEnabled: true,
+    estimationEnabled: true,
+    deploymentEnabled: true,
+    verificationEnabled: true,
+  })
 })
 
 test("provider requests refuse insecure URLs or unrecognized methods before transport", async () => {

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises"
 import { renderToStaticMarkup } from "react-dom/server"
 import codex from "@/.agents/plugins/marketplace.json"
 import claude from "@/.claude-plugin/marketplace.json"
+import { Capabilities } from "@/components/connect/capabilities"
 import { ClaudeCodeSetup, Install } from "@/components/connect/install"
 import { Consent, Grants } from "@/components/connect/permissions"
 import { RequestStatus } from "@/components/connect/status"
@@ -58,6 +59,24 @@ test("unconfigured hosts show setup preview and local hosts offer their own URL"
   expect(local).not.toContain("markeljan/web3gpt")
 })
 
+test("availability and copy prompts show what the host actually enables", () => {
+  const panel = renderToStaticMarkup(
+    <Capabilities
+      available={{
+        codeCheckEnabled: true,
+        estimationEnabled: false,
+        deploymentEnabled: false,
+        verificationEnabled: false,
+      }}
+    />
+  )
+  expect(panel).toContain("Inspect and compare builds")
+  expect(panel.match(/>Enabled</gu)).toHaveLength(3)
+  expect(panel.match(/>Off</gu)).toHaveLength(3)
+  const page = renderToStaticMarkup(<Install enabled url={canonical} />)
+  expect(page).toContain("compare_artifacts")
+  expect(page).toContain("check_deployed_code")
+})
 test("default consent is limited to read and build, with a revocation form for the owner", () => {
   const form = renderToStaticMarkup(
     <Consent

@@ -91,6 +91,12 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     const estimates = await call("inspect_artifact", { artifactId, section: "gas" })
     expect(estimates.total).toBe(2)
     note("Inspected the ABI, function selectors, storage layout, runtime size and compiler gas estimates.")
+    const before = artifactId
+    const updated = await call("compile_contract", { ...input, source: source.replace("inc()", "increment()") })
+    const delta = await call("compare_artifacts", { before, after: updated.artifactId })
+    expect(delta.changes).toMatchObject({ abi: 2, storage: 0, layoutChanged: false, source: 1 })
+    expect(delta.entries).toContainEqual(expect.objectContaining({ change: "removed", key: "function inc()" }))
+    note("Compared builds and caught a removed function before deployment.")
     const failed = await call("run_tests", { artifactId, cases: [{ call: "count()", expect: "revert" }] })
     expect(failed.passed).toBe(false)
     expect(failed.testId).toBeUndefined()
@@ -174,6 +180,36 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     expect(recorded.status).toBe("confirmed")
     expect(recorded.explorerUrl).toContain("/address/0x")
     expect(recorded.verification).toBe("unrequested")
+    const codeInput = { artifactId, chainId: 80_002, address: recorded.address }
+    const checkCode = (extra = {}) => call("check_deployed_code", { ...codeInput, ...extra })
+    const creation = { transactionHash: recorded.transactionHash }
+    expect(await checkCode()).toMatchObject({
+      status: "runtime_match",
+      sourceVerification: "not_checked",
+      runtimeHash: artifact.runtimeBytecodeHash,
+    })
+    expect(await checkCode(creation)).toMatchObject({
+      status: "creation_match",
+      confirmations: "2",
+      sourceVerification: "not_checked",
+    })
+    expect((await checkCode({ address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" })).status).toBe("no_code")
+    expect((await checkCode({ rpc: "https://attacker.invalid" })).code).toBe("INVALID_REQUEST")
+    expect((await checkCode({ chainId: 11_155_111 })).code).toBe("WRONG_CHAIN")
+    simulation.alteredRuntime = true
+    expect((await checkCode(creation)).status).toBe("runtime_mismatch")
+    simulation.alteredRuntime = false
+    simulation.alteredInput = true
+    expect((await checkCode(creation)).status).toBe("creation_mismatch")
+    simulation.alteredInput = false
+    simulation.receiptVisible = false
+    expect((await checkCode(creation)).status).toBe("pending")
+    simulation.receiptVisible = true
+    simulation.reorg = true
+    expect((await checkCode(creation)).status).toBe("pending")
+    simulation.reorg = false
+    expect(simulation.publications).toBe(0)
+    note("Matched a testnet address and direct creation hash without sending source to the local RPC.")
     process.env.W3GPT_CONNECT_VERIFY = "off"
     expect((await verify()).code).toBe("VERIFY_DISABLED")
     process.env.W3GPT_CONNECT_VERIFY = "etherscan"
