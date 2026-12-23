@@ -12,6 +12,7 @@ const changed = [
   "W3GPT_CONNECT_ORIGIN",
   "W3GPT_CONNECT_SECRET",
   "W3GPT_CONNECT_TESTNET_KEY",
+  "W3GPT_CONNECT_WALLET",
   "W3GPT_CONNECT_SEND",
   "W3GPT_CONNECT_VERIFY",
   "ETHERSCAN_API_KEY",
@@ -38,11 +39,13 @@ test("previews cannot use production credentials or enable external actions", ()
   process.env.W3GPT_CONNECT_VERIFY = "etherscan"
   process.env.ETHERSCAN_API_KEY = "mock-only"
   process.env.VERCEL_ENV = "preview"
+  process.env.W3GPT_CONNECT_WALLET = "testnet"
   process.env.VERCEL_URL = "preview.example"
   expect(connectOrigin()).toBeNull()
   process.env.W3GPT_CONNECT_ORIGIN = "https://preview.example"
   expect(connectOrigin()).toBe("https://preview.example")
   expect(features()).toEqual({
+    walletDeploymentEnabled: false,
     codeCheckEnabled: false,
     estimationEnabled: false,
     deploymentEnabled: false,
@@ -59,10 +62,12 @@ test("previews cannot use production credentials or enable external actions", ()
 test("capabilities require independent configuration and a unique disposable account", () => {
   delete process.env.VERCEL_ENV
   delete process.env.W3GPT_CONNECT_TESTNET_KEY
+  delete process.env.W3GPT_CONNECT_WALLET
   delete process.env.W3GPT_CONNECT_VERIFY
   process.env.ETHERSCAN_API_KEY = "mock-only"
   process.env.W3GPT_CONNECT_SEND = "testnet"
   expect(features()).toEqual({
+    walletDeploymentEnabled: false,
     codeCheckEnabled: true,
     estimationEnabled: false,
     deploymentEnabled: false,
@@ -80,6 +85,7 @@ test("capabilities require independent configuration and a unique disposable acc
   delete process.env.HUB_DEPLOYER_PRIVATE_KEY
   process.env.W3GPT_CONNECT_SEND = "off"
   expect(features()).toEqual({
+    walletDeploymentEnabled: false,
     codeCheckEnabled: true,
     estimationEnabled: true,
     deploymentEnabled: false,
@@ -88,6 +94,7 @@ test("capabilities require independent configuration and a unique disposable acc
   process.env.W3GPT_CONNECT_SEND = "testnet"
   process.env.W3GPT_CONNECT_VERIFY = "etherscan"
   expect(features()).toEqual({
+    walletDeploymentEnabled: false,
     codeCheckEnabled: true,
     estimationEnabled: true,
     deploymentEnabled: true,

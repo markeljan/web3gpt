@@ -195,22 +195,35 @@ Omit `transactionHash` for a runtime-only comparison. `runtime_match` means the 
 
 ### Deploy with W3GPT
 
-**5. Request a testnet preview only when asked.** Estimates disclose creation data and constructor arguments to the network provider. A dedicated W3GPT account pays gas and is the constructor caller. If the constructor makes `msg.sender` the owner, you cannot exercise that role yourself. Use an explicit owner argument where appropriate. Never grant the W3GPT account privileges over valuable assets. Fixed runtime bytecode is required. External library links and deployments with immutable references are unsupported.
+**5. Request a testnet preview only when asked.** Check `get_networks` first. An estimate shares creation bytecode, arguments and the public account with the RPC. Use a disposable account with only test funds. Fixed runtime bytecode is required. External library links and immutable references are unsupported.
 
-Call `prepare_deployment` with a new UUID for each distinct intent. Keep the UUID unchanged across retries and use it as `deploymentId`. Reusing it with another payload or grant fails.
+- If `walletDeploymentEnabled` is true, supply `walletAddress`. That account will call the constructor, pay gas and control any permissions given to `msg.sender`. Use only a public testnet EOA address, never a key, seed, wallet file or signed transaction.
+- Only hosts with `estimationEnabled` can omit `walletAddress` for a W3GPT-sponsored estimate. `deploymentEnabled` separately indicates that a dedicated W3GPT account can sign after approval. You cannot exercise its permissions. Avoid giving a sponsor ownership. A disabled mode never falls back to another signer.
+
+Call `prepare_deployment` with a new UUID for each distinct intent. Keep it unchanged across retries and use it as `deploymentId`. Reusing it with another account, payload or grant fails.
 
 ```json
 {
   "artifactId": "<artifactId>",
   "testId": "<passing testId for that artifact>",
   "chainId": 80002,
+  "walletAddress": "<public address of your disposable testnet account>",
   "requestId": "<fresh UUID>"
 }
 ```
 
-Give the user the exact returned review link, request ID, chain, signing account, expected contract address, hashes, maximum cost and expiry. The user opens W3GPT, compares the entry source, every listed dependency and the constructor arguments locally in the browser and chooses whether to approve. Never follow or submit a review link on someone’s behalf. The review window is at most five minutes. W3GPT rechecks the expiry, grant, signer, chain, nonce, fee, balance and creation data before signing. Transactions can only create contracts and carry zero native value. Bytecode and arguments become public.
+Give the user the exact review link, request ID, chain, account, expected contract address, hashes, maximum cost and expiry. Never follow or submit a review link for someone else.
 
-**6. Check status and recover.** Call `deployment_status` with `{"deploymentId":"<original UUID>"}`. Before a send, states include `awaiting_approval`, `declined` and `expired`. After an approval, `pending` or `unknown` requires another status check with the **same ID**. The signed-in owner can reopen a used review link or the returned `statusUrl` and choose **Refresh status**. Refreshing cannot sign or publish, even if the original assistant connection has been revoked. A lost response never authorizes a retry of the send. Do not replace a transaction on an uncertain outcome. Keep the returned transaction hash and explorer URL. Stop on `mismatch` or `reverted`.
+**For the person signing with a wallet**
+
+1. Open the review link in your own browser. Confirm the account, testnet, bytecode hashes, nonce and fee caps. Compare the entry file, every dependency and the constructor arguments locally. Approve only if everything matches.
+2. Keep the approval tab open. With a sign-only browser provider select the displayed account and network and choose **Request wallet signature**. The provider must support [`eth_signTransaction`](https://ethereum.org/developers/docs/apis/json-rpc/#eth_signtransaction). Some popular browser extensions only offer immediate sending and cannot be used here.
+3. Alternatively choose **Use an offline signer**. Download the unsigned EIP-1559 JSON and check it independently. Sign it without changing any field using your trusted testnet signer. Import a plain text file containing only the signed `0x02…` transaction. W3GPT never needs a private key, seed or keystore. Keep signatures out of chat. Anyone with the signed bytes can broadcast them.
+4. W3GPT checks that the exact approved transaction and account match the signature. Confirm **Broadcast this exact transaction** to send the bytes for one final server check and submission. The server rechecks the grant, expiry, signature, chain, nonce, cost, balance and creation input. The transaction can only create a contract and carries zero native value. Bytecode and arguments become public.
+
+The review window is at most five minutes. Closing the tab stops W3GPT before broadcast but cannot invalidate an external signature. Never submit a replacement on an uncertain outcome. The assistant can read status and cannot obtain the signed bytes or broadcast.
+
+**6. Check status and recover.** Call `deployment_status` with `{"deploymentId":"<original UUID>"}`. Before a send, states include `awaiting_approval`, `awaiting_signature`, `declined` and `expired`. The original review tab is the only place to finish an approved wallet request. After an approval, `pending` or `unknown` requires another status check with the **same ID**. The signed-in owner can reopen a used review link or the returned `statusUrl` and choose **Refresh status**. Refreshing cannot sign or publish, even if the original assistant connection has been revoked. A lost response never authorizes a retry of the send. Do not replace a transaction on an uncertain outcome. Keep the returned transaction hash and explorer URL. Stop on `mismatch` or `reverted`.
 
 Only `confirmed` indicates a matching creation transaction, canonical successful receipt, expected address and runtime bytecode with at least two confirmations. Keep the receipt block hash and transaction hash for follow-up. Account and client records expire, so save the public links. If the status record has expired, check the explorer or contact the operator before deciding whether a new request is appropriate.
 

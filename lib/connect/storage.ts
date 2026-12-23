@@ -29,6 +29,8 @@ export const messages = {
   SANDBOX_FAILED: "Compiler worker unavailable or resource limit reached. Try a smaller contract or fewer tests.",
   TEST_FAILED: "Run a passing test suite against this exact artifact before requesting deployment.",
   WRONG_CHAIN: "The requested network, artifact or RPC chain does not match.",
+  INVALID_SIGNATURE:
+    "The signed transaction does not match the approved account and every field. Nothing was broadcast.",
   DEPLOY_DISABLED: "Testnet deployment is disabled. No transaction was sent.",
   VERIFY_DISABLED: "Explorer verification is not configured.",
   COST_LIMIT: "This estimate exceeds the testnet spending limit or available balance.",

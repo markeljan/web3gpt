@@ -102,6 +102,13 @@ export const testInput = z.strictObject({
 })
 export type TestCase = z.infer<typeof testCase>
 export const previewInput = z.strictObject({
+  walletAddress: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{40}$/u)
+    .optional()
+    .describe(
+      "Public address of your disposable testnet EOA. The human signs only in their own wallet after browser review. Omit only for a host with a dedicated W3GPT signer."
+    ),
   artifactId,
   chainId: network,
   requestId: z.uuid().describe("Generate a fresh UUID for one deployment. Reuse it unchanged for every retry."),

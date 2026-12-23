@@ -63,6 +63,7 @@ test("availability and copy prompts show what the host actually enables", () => 
   const panel = renderToStaticMarkup(
     <Capabilities
       available={{
+        walletDeploymentEnabled: false,
         codeCheckEnabled: true,
         estimationEnabled: false,
         deploymentEnabled: false,
@@ -72,7 +73,7 @@ test("availability and copy prompts show what the host actually enables", () => 
   )
   expect(panel).toContain("Inspect and compare builds")
   expect(panel.match(/>Enabled</gu)).toHaveLength(3)
-  expect(panel.match(/>Off</gu)).toHaveLength(3)
+  expect(panel.match(/>Off</gu)).toHaveLength(4)
   const page = renderToStaticMarkup(<Install enabled url={canonical} />)
   expect(page).toContain("compare_artifacts")
   expect(page).toContain("check_deployed_code")

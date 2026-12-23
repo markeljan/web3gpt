@@ -61,6 +61,12 @@ export function RequestStatus({ id, outcome }: { id: string; outcome: Outcome })
         <h1 className="text-xl font-semibold">Request status</h1>
       </div>
       {outcome.message ? <p>{outcome.message}</p> : null}
+      {status === "awaiting_signature" ? (
+        <p>
+          Only the original approval page can finish signing and broadcast. W3GPT has no recorded submission. Check this
+          request again before taking any other action.
+        </p>
+      ) : null}
       <Pairs
         entries={{
           Request: id,
