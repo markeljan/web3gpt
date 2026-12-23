@@ -18,6 +18,7 @@ export const messages = {
     "Fix the Solidity diagnostics at the listed UTF-8 byte offsets. Use a single file compatible with solc 0.8.39.",
   INVALID_ARGUMENTS: "Check the number and types of the scalar constructor arguments.",
   INVALID_TEST: "Use known zero-argument signatures or 0x calldata. Only return assertions require output.",
+  RUNTIME_MISMATCH: "The constructor installed different code from the compiled runtime. No test record was issued.",
   CONSTRUCTOR_FAILED: "Creation failed in the local EVM. Check the constructor and gas budget.",
   UNSUPPORTED_ARTIFACT:
     "Provide one named, deployable contract within EVM size limits and without external libraries. Deployment requires a fixed runtime without immutable references.",

@@ -159,6 +159,7 @@ A user can make 150 MCP requests, 12 builds, 24 test runs and 10 estimates per t
 - `401` or `403` means you need to authenticate or allow a required scope. The challenge identifies the resource and scopes.
 - `429` means a fixed window has reached its limit. Respect `Retry-After` when present.
 - `COMPILE_ERROR`, `INVALID_ARGUMENTS` or `INVALID_TEST` means revise the input. `SANDBOX_FAILED` may indicate a resource limit or an unsupported host runtime.
+- `RUNTIME_MISMATCH` means the constructor installed different code from the compiler’s fixed runtime. No passing test record was issued.
 - `WRONG_CHAIN`, `COST_LIMIT`, `TEST_FAILED` and `STALE_PLAN` block signing. Never change chain, fee or inputs silently.
 - `REQUEST_CONFLICT`, `ALREADY_USED`, `AMBIGUOUS` or a transport timeout means check the original request. Never retry a send.
 - `NOT_CONFIGURED`, `DEPLOY_DISABLED` or `VERIFY_DISABLED` means the operator has not enabled the relevant capability. Follow the [operator notes](https://github.com/markeljan/web3gpt/blob/main/docs/connect-operations.md) for setup.

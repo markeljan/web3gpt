@@ -156,6 +156,12 @@ async function runTests({ build, cases, chainId }: Extract<WorkerJob, { kind: "t
   if (!to || creation.execResult.exceptionError || !creation.execResult.returnValue.length) {
     return { kind: "error", code: "CONSTRUCTOR_FAILED" }
   }
+  // Inline assembly in a constructor can return arbitrary code, even STOP.
+  // Check the installed code before any assertion can succeed on the wrong
+  // program. Immutable slots are patched at creation and are test-only.
+  if (!build.hasImmutables && bytesToHex(await evm.stateManager.getCode(to)) !== build.runtime) {
+    return { kind: "error", code: "RUNTIME_MISMATCH" }
+  }
   const results: CaseResult[] = []
   for (const [index, test] of cases.entries()) {
     const data = calldata(test, build.methods)

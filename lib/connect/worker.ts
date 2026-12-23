@@ -66,6 +66,15 @@ export function compileInSandbox(request: CompileInput) {
   })
 }
 
-export function testInSandbox(chainId: number, { creation, constructorData, methods }: Build, cases: TestCase[]) {
-  return execute({ kind: "test", chainId, build: { creation, constructorData, methods }, cases })
+export function testInSandbox(
+  chainId: number,
+  { creation, constructorData, methods, runtime, hasImmutables }: Build,
+  cases: TestCase[]
+) {
+  return execute({
+    kind: "test",
+    chainId,
+    build: { creation, constructorData, methods, runtime, hasImmutables },
+    cases,
+  })
 }

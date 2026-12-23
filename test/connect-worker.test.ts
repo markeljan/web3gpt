@@ -74,3 +74,22 @@ test("rejects unknown fields, oversized programs, mainnets and unbounded suites"
     }).success
   ).toBe(false)
 })
+
+test("a constructor cannot silently substitute the runtime used for a passing test record", async () => {
+  const input = compileInput.parse({
+    chainId: 80_002,
+    contractName: "Counter",
+    source: `pragma solidity ^0.8.30;
+      contract Counter {
+        constructor() { assembly { mstore(0, 0) return(0, 1) } }
+        function inc() external pure { revert(); }
+      }`,
+  })
+  const result = await compileInSandbox(input)
+  if (result.kind !== "compiled") {
+    throw new Error("Missing test artifact")
+  }
+  expect(result.build.hasImmutables).toBe(false)
+  const run = await testInSandbox(input.chainId, result.build, [{ call: "inc()", expect: "success" }])
+  expect(run).toEqual({ kind: "error", code: "RUNTIME_MISMATCH" })
+}, 20_000)

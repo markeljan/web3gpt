@@ -87,7 +87,12 @@ export type Build = {
 export type CaseResult = { index: number; passed: boolean; gasUsed: string; outcome: "return" | "revert" | "exception" }
 export type WorkerJob =
   | { kind: "compile"; request: CompileInput; evmVersion: string; version: string }
-  | { kind: "test"; chainId: number; build: Pick<Build, "creation" | "constructorData" | "methods">; cases: TestCase[] }
+  | {
+      kind: "test"
+      chainId: number
+      build: Pick<Build, "creation" | "constructorData" | "methods" | "runtime" | "hasImmutables">
+      cases: TestCase[]
+    }
 export type WorkerResult =
   | { kind: "compiled"; build: Build }
   | { kind: "tested"; results: CaseResult[] }
@@ -98,6 +103,7 @@ export type WorkerResult =
         | "INVALID_ARGUMENTS"
         | "INVALID_TEST"
         | "CONSTRUCTOR_FAILED"
+        | "RUNTIME_MISMATCH"
         | "UNSUPPORTED_ARTIFACT"
         | "SANDBOX_FAILED"
       diagnostics?: Diagnostic[]
