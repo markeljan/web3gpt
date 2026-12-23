@@ -4,8 +4,8 @@ import { site } from "@/test/helpers/connect"
 const { GET } = await import("@/app/connect/demo/route")
 
 test("public sample uses the real sandbox, rejects input, caches success and issues no deployable record", async () => {
-  const url = site + "/connect/demo"
-  const reject = await GET(new Request(url + "?source=PRIVATE"))
+  const url = `${site}/connect/demo`
+  const reject = await GET(new Request(`${url}?source=PRIVATE`))
   expect(reject.status).toBe(400)
   expect(await reject.text()).not.toContain("PRIVATE")
   const foreign = await GET(new Request(url, { headers: { origin: "https://other.invalid" } }))
