@@ -60,6 +60,7 @@ export async function runSample() {
   return {
     mode: "fixed_example",
     network: "local EVM",
+    gasBasis: "Execution gas per independent call, before refunds and excluding intrinsic transaction costs.",
     chainId: sample.chainId,
     broadcast: false,
     compilerVersion,

@@ -65,6 +65,14 @@ const testCase = z.strictObject({
     .describe("Exact canonical ABI signature such as set(uint256) with args, or 0x calldata."),
   expect: z.enum(["success", "revert", "return"]),
   args: values.optional().describe("Positional scalar arguments as strings. Omit with raw calldata."),
+  simulatedValueWei: z
+    .string()
+    .max(19)
+    .regex(/^(?:0|[1-9]\d{0,17}|1000000000000000000)$/u)
+    .optional()
+    .describe(
+      "Local EVM only. Decimal wei from 0 to 10^18 for a payable call. An underfunded synthetic caller is topped up to this amount. No actual payment."
+    ),
   from: z
     .string()
     .regex(/^0x[\da-fA-F]{40}$/u)

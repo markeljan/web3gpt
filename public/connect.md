@@ -134,7 +134,7 @@ Keep each file byte-for-byte, including line endings. The worker uses `v0.8.39+c
 | `storage` | Check top-level slot, offset, type, encoding and width before changing state variables. This alone cannot establish upgrade safety.                    |
 | `gas`     | Compare static solc execution estimates. Null indicates an unavailable or unbounded estimate. Actual network fees depend on the transaction and chain. |
 
-**4. Run tests privately.** Give `run_tests` 1–12 ordered cases. Each suite starts with a fresh constructor and shares EVM state between calls. Creation has a 5,000,000 gas budget and each call has 500,000. No RPC or user-supplied JavaScript runs.
+**4. Run tests privately.** Give `run_tests` 1–12 ordered cases. Each suite starts with a fresh constructor. Calls keep persistent storage and balances while starting a new transaction for gas accounting, access warmth, original storage values and transient storage. Creation has a 5,000,000 gas budget and each call has 500,000. No RPC or user-supplied JavaScript runs.
 
 ```json
 {
@@ -166,9 +166,12 @@ Use canonical signatures such as `add(uint256)` with scalar `args`. Pass a synth
 - `success` requires a normal return. With `emits`, an event with that topic must come from the tested contract. Event arguments are not checked.
 - `return` compares scalar `returns` encoded against the ABI or exact raw `output` bytes. Choose one. Use `output` with raw calldata.
 - `revert` requires an explicit revert. Add `revertWith` to check a declared custom error, `Error(string)`, `Panic(uint256)` or a 4-byte selector. Exhausting gas fails.
-- `maxGas` caps measured execution gas for that call. It excludes base transaction costs.
+- `maxGas` caps measured execution gas per independent call before refunds. It excludes intrinsic gas such as transaction base cost and calldata. Use a network estimate before deployment.
+- `simulatedValueWei` tests payable calls locally. Pass a decimal string from `"0"` to `"1000000000000000000"`. The synthetic caller is topped up to the call value when short. Reverting an EVM call rolls back its transfer. The field is rejected in deployment requests, which always create contracts with zero value.
 
-Each result shows gas used, outcome and a failure reason when applicable. Only a passing suite yields a `testId`. The disposable EVM has no live balances or external contracts. Use local Foundry or Hardhat tests as well for forks, fuzzing, integration and full transaction costs.
+For example, check a payable function on your own local test artifact with `{"call":"deposit()","simulatedValueWei":"7","expect":"success"}`. Follow with `{"call":"total()","expect":"return","returns":["7"]}` if the contract exposes that balance through `total()`.
+
+Each result shows gas used, outcome and a failure reason when applicable. Only a passing suite yields a `testId`. The ID is bound to the artifact, cases and runner version. After a runner change, rerun the tests. Check existing transaction status before preparing any new request. The disposable EVM has no live balances or external contracts. Use local Foundry or Hardhat tests as well for forks, fuzzing, integration and full transaction costs.
 
 ### Compare revisions
 

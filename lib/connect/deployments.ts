@@ -323,6 +323,9 @@ export async function review(owner: string, id: string, action: Action) {
     throw new ConnectError("ALREADY_USED")
   }
   const publication = await requireGrant(plan, action)
+  if (action === "deploy") {
+    await requirePassed(plan, plan.metadata.artifactId, plan.testId)
+  }
   const artifact = await findBuild(plan, plan.metadata.artifactId)
   const expiresAt = Math.min(artifact.expiresAt, action === "deploy" ? plan.expiresAt : Date.now() + reviewWindow)
   const challenge = random()

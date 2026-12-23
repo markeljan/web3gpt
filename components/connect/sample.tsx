@@ -76,6 +76,7 @@ export function CounterSample() {
                 solc {sample.compilerVersion} · {sample.evmVersion} · {sample.sourceUnits} files ·{" "}
                 {sample.sizes.runtimeBytes} runtime bytes
               </p>
+              <p>{sample.gasBasis}</p>
               <p className="break-all">
                 Build hash <code>{sample.artifactId}</code>
               </p>
