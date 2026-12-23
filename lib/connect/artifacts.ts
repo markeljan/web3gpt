@@ -31,6 +31,12 @@ export function describeArtifact(input: CompileInput, build: Build) {
     runtimeBytecodeHash: keccak256(build.runtime),
     initCodeHash: keccak256(initCode(build)),
     hasImmutables: build.hasImmutables,
+    ...(build.hasImmutables && build.immutableReferences
+      ? {
+          immutableReferencesSha256: sha256(JSON.stringify(build.immutableReferences)),
+          runtimeBytecodeKind: "immutable_template" as const,
+        }
+      : {}),
   }
   return { ...metadata, artifactId: sha256(JSON.stringify(metadata)) }
 }

@@ -20,9 +20,14 @@ test("public sample uses the real sandbox, rejects input, caches success and iss
   // pre-warm count or make its original storage price appear dirty.
   expect(sample.checks.map((c: { gasUsed: string }) => c.gasUsed)).toEqual(["6408", "2259", "207"])
   expect(sample.sizes.runtimeBytes).toBeGreaterThan(0)
-  expect(sample.checks[0]).toMatchObject({ call: "add(uint256)", emits: "Changed(uint256)", args: ["1"] })
+  expect(sample.checks[0]).toMatchObject({
+    call: "add(uint256)",
+    emits: "Changed(uint256)",
+    args: ["1"],
+    eventArgs: ["42"],
+  })
   expect(sample.checks[1].returns).toEqual(["42"])
-  expect(sample.checks.at(-1)).toMatchObject({ outcome: "revert", revertWith: "NotAllowed()" })
+  expect(sample.checks.at(-1)).toMatchObject({ outcome: "revert", revertWith: "NotAllowed()", revertArgs: [] })
   expect(sample).not.toHaveProperty("testId")
   expect(sample).not.toHaveProperty("approvalUrl")
   expect(JSON.stringify(sample)).not.toContain("pragma solidity")

@@ -145,6 +145,7 @@ Keep each file byte-for-byte, including line endings. The worker uses `v0.8.39+c
       "args": ["1"],
       "expect": "success",
       "emits": "Changed(uint256)",
+      "eventArgs": ["42"],
       "maxGas": 50000
     },
     {
@@ -155,7 +156,8 @@ Keep each file byte-for-byte, including line endings. The worker uses `v0.8.39+c
     {
       "call": "reset()",
       "expect": "revert",
-      "revertWith": "NotAllowed()"
+      "revertWith": "NotAllowed()",
+      "revertArgs": []
     }
   ]
 }
@@ -163,15 +165,17 @@ Keep each file byte-for-byte, including line endings. The worker uses `v0.8.39+c
 
 Use canonical signatures such as `add(uint256)` with scalar `args`. Pass a synthetic `from` address to test access restrictions, for example `"0x2222222222222222222222222222222222222222"`. Calls default to the constructor sender `0x1000000000000000000000000000000000000001`. Use raw 0x calldata without `args` for tuples, arrays and fallback calls.
 
-- `success` requires a normal return. With `emits`, an event with that topic must come from the tested contract. Event arguments are not checked.
+- `success` requires a normal return. With `emits`, an event with that topic must come from the tested contract. Add `eventArgs` to require all indexed and non-indexed values in declaration order on the same log. Supply scalar values as strings. For indexed strings or bytes, send the original text or 0x bytes. The worker computes the topic hash.
 - `return` compares scalar `returns` encoded against the ABI or exact raw `output` bytes. Choose one. Use `output` with raw calldata.
-- `revert` requires an explicit revert. Add `revertWith` to check a declared custom error, `Error(string)`, `Panic(uint256)` or a 4-byte selector. Exhausting gas fails.
+- `revert` requires an explicit revert. Add `revertWith` to check a declared custom error, `Error(string)`, `Panic(uint256)` or a 4-byte selector. To check the complete payload, use a named signature with `revertArgs`, for example `{"call":"withdraw(uint256)","args":["8"],"expect":"revert","revertWith":"Limit(uint256)","revertArgs":["8"]}`. Pass `[]` to require a zero-argument error with no trailing bytes. Exhausting gas fails.
 - `maxGas` caps measured execution gas per independent call before refunds. It excludes intrinsic gas such as transaction base cost and calldata. Use a network estimate before deployment.
 - `simulatedValueWei` tests payable calls locally. Pass a decimal string from `"0"` to `"1000000000000000000"`. The synthetic caller is topped up to the call value when short. Reverting an EVM call rolls back its transfer. The field is rejected in deployment requests, which always create contracts with zero value.
 
 For example, check a payable function on your own local test artifact with `{"call":"deposit()","simulatedValueWei":"7","expect":"success"}`. Follow with `{"call":"total()","expect":"return","returns":["7"]}` if the contract exposes that balance through `total()`.
 
-Each result shows gas used, outcome and a failure reason when applicable. Only a passing suite yields a `testId`. The ID is bound to the artifact, cases and runner version. After a runner change, rerun the tests. Check existing transaction status before preparing any new request. The disposable EVM has no live balances or external contracts. Use local Foundry or Hardhat tests as well for forks, fuzzing, integration and full transaction costs.
+Each result shows gas used, outcome and a failure reason when applicable. `EVENT_ARGUMENTS` or `REVERT_ARGUMENTS` means the signature matched but the encoded values did not. Missing events and wrong selectors have separate reasons. No log data or revert bytes leave the worker. Only a passing suite yields a `testId`. The ID is bound to the artifact, cases and runner version. After a runner change, rerun the tests. Check existing transaction status before preparing any new request. The disposable EVM has no live balances or external contracts. Use local Foundry or Hardhat tests as well for forks, fuzzing, integration and full transaction costs.
+
+For contracts with Solidity `immutable` fields, the compiler returns a runtime template. Recompile older builds to obtain the new template metadata. The worker verifies that the constructor fills only the compiler-declared slots and uses one consistent value per immutable. The template hash is not the deployed code hash. These builds are suitable for local tests only. W3GPT refuses network matching and deployment for them.
 
 ### Compare revisions
 

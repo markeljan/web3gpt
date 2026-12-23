@@ -1,5 +1,13 @@
-import type { Abi, AbiFunction, AbiParameter, Hex } from "viem"
-import { encodeAbiParameters, toEventSelector, toEventSignature, toFunctionSelector, toFunctionSignature } from "viem"
+import type { Abi, AbiEvent, AbiFunction, AbiParameter, Hex } from "viem"
+import {
+  encodeAbiParameters,
+  keccak256,
+  stringToHex,
+  toEventSelector,
+  toEventSignature,
+  toFunctionSelector,
+  toFunctionSignature,
+} from "viem"
 import type { Build, CaseResult, TestCase } from "@/lib/connect/schema"
 
 const selector = /^0x[\da-fA-F]{8}$/u
@@ -30,30 +38,100 @@ export function encodeArguments(inputs: readonly AbiParameter[], args: string[])
   )
 }
 
-function errorSelector(name: string, abi: Abi) {
-  if (selector.test(name)) {
-    return name.toLowerCase()
+function errorArguments(name: string, abi: Abi): readonly AbiParameter[] {
+  if (name === "Error(string)") {
+    return [{ type: "string" }]
   }
-  if (name === "Error(string)" || name === "Panic(uint256)") {
-    return toFunctionSelector(name)
+  if (name === "Panic(uint256)") {
+    return [{ type: "uint256" }]
   }
   for (const item of abi) {
     if (
       item.type === "error" &&
       toFunctionSignature({ ...item, type: "function", outputs: [], stateMutability: "pure" }) === name
     ) {
-      return toFunctionSelector(name)
+      return item.inputs
     }
   }
   throw new Error("Unknown error signature")
 }
 
-function eventTopic(name: string, abi: Abi) {
-  const event = abi.find((i) => i.type === "event" && !i.anonymous && toEventSignature(i) === name)
+function expectedRevert(name: string, abi: Abi, args?: string[]) {
+  if (selector.test(name)) {
+    if (args) {
+      throw new Error("A selector alone has no argument types")
+    }
+    return { selector: name.toLowerCase() }
+  }
+  const inputs = errorArguments(name, abi)
+  return { selector: toFunctionSelector(name), argumentsHex: args && encodeArguments(inputs, args).toLowerCase() }
+}
+
+// Dynamic indexed scalars use the hash of their contents, without the
+// offsets, lengths or padding present in a normal ABI tuple.
+function indexedValue(field: AbiParameter, value: string): Hex {
+  if (!value.isWellFormed()) {
+    throw new Error("Invalid Unicode")
+  }
+  if (field.type === "string") {
+    return keccak256(stringToHex(value))
+  }
+  if (field.type === "bytes") {
+    if (!isBytes.test(value)) {
+      throw new Error("Invalid indexed bytes")
+    }
+    return keccak256(value as Hex)
+  }
+  return encodeArguments([field], [value])
+}
+
+function expectedEvent(name: string, abi: Abi, args?: string[]) {
+  const event = abi.find(
+    (item): item is AbiEvent => item.type === "event" && !item.anonymous && toEventSignature(item) === name
+  )
   if (!event) {
     throw new Error("Unknown event signature")
   }
-  return toEventSelector(name)
+  const topic = toEventSelector(name)
+  if (!args) {
+    return { topic }
+  }
+  if (event.inputs.length !== args.length) {
+    throw new Error("Wrong event argument count")
+  }
+  const topics = [topic]
+  const fields: AbiParameter[] = []
+  const values: string[] = []
+  for (const [index, input] of event.inputs.entries()) {
+    if (input.indexed) {
+      topics.push(indexedValue(input, args[index]).toLowerCase() as Hex)
+    } else {
+      fields.push(input)
+      values.push(args[index])
+    }
+  }
+  return { topic, payload: { topics, data: encodeArguments(fields, values).toLowerCase() } }
+}
+
+type EventLog = { topics: Hex[]; data: Hex }
+
+function eventFailure(event: ReturnType<typeof expectedEvent>, logs: EventLog[]): CaseResult["reason"] {
+  const matching = logs.filter((log) => log.topics[0] === event.topic)
+  if (!matching.length) {
+    return "MISSING_EVENT"
+  }
+  const { payload } = event
+  if (
+    payload &&
+    !matching.some(
+      (log) =>
+        log.data === payload.data &&
+        log.topics.length === payload.topics.length &&
+        log.topics.every((topic, i) => topic === payload.topics[i])
+    )
+  ) {
+    return "EVENT_ARGUMENTS"
+  }
 }
 
 function encodeCall(test: TestCase, build: Pick<Build, "abi" | "methods">) {
@@ -89,7 +167,9 @@ export function prepareCase(test: TestCase, build: Pick<Build, "abi" | "methods"
   if (
     outputs !== Number(test.expect === "return") ||
     (test.revertWith && test.expect !== "revert") ||
-    (test.emits && test.expect === "revert")
+    (test.emits && test.expect === "revert") ||
+    (test.eventArgs && !test.emits) ||
+    (test.revertArgs && !test.revertWith)
   ) {
     throw new Error("Inconsistent assertion")
   }
@@ -97,8 +177,8 @@ export function prepareCase(test: TestCase, build: Pick<Build, "abi" | "methods"
   return {
     data,
     output: (expected ?? test.output)?.toLowerCase(),
-    topic: test.emits && eventTopic(test.emits, build.abi ?? []),
-    selector: test.revertWith && errorSelector(test.revertWith, build.abi ?? []),
+    event: test.emits ? expectedEvent(test.emits, build.abi ?? [], test.eventArgs) : undefined,
+    revert: test.revertWith ? expectedRevert(test.revertWith, build.abi ?? [], test.revertArgs) : undefined,
   }
 }
 
@@ -108,7 +188,7 @@ export function checkCase(
   actual: {
     outcome: CaseResult["outcome"]
     data: Hex
-    topics: string[]
+    logs: EventLog[]
     gas: bigint
   }
 ): CaseResult["reason"] {
@@ -118,11 +198,17 @@ export function checkCase(
   if (check.output !== undefined && actual.data !== check.output) {
     return "RETURN_VALUE"
   }
-  if (check.selector && actual.data.slice(0, 10) !== check.selector) {
+  if (check.revert && actual.data.slice(0, 10) !== check.revert.selector) {
     return "REVERT_SELECTOR"
   }
-  if (check.topic && !actual.topics.includes(check.topic)) {
-    return "MISSING_EVENT"
+  if (check.revert?.argumentsHex && actual.data.slice(10) !== check.revert.argumentsHex.slice(2)) {
+    return "REVERT_ARGUMENTS"
+  }
+  if (check.event) {
+    const reason = eventFailure(check.event, actual.logs)
+    if (reason) {
+      return reason
+    }
   }
   if (test.maxGas !== undefined && actual.gas > BigInt(test.maxGas)) {
     return "GAS_BUDGET"

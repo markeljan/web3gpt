@@ -90,7 +90,12 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     })
     const header = "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.30;\n"
     const file = { path: "lib/Value.sol", source: `${header}// PRIVATE_DEPENDENCY\nuint constant ANSWER=42;` }
-    const source = `${header}import "./lib/Value.sol"; contract Proof {function answer() public pure returns(uint){return ANSWER;}}`
+    const source = `${header}import "./lib/Value.sol"; contract Proof {
+      event Answer(uint256 indexed value);
+      error Wrong(uint256 supplied);
+      function answer() public returns(uint) {emit Answer(ANSWER);return ANSWER;}
+      function check(uint n) public pure {if(n!=ANSWER) revert Wrong(n);}
+    }`
     const { artifactId } = await call("compile_contract", {
       chainId,
       contractName: "Proof",
@@ -99,7 +104,10 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     })
     const tests = await call("run_tests", {
       artifactId,
-      cases: [{ call: "answer()", expect: "return", returns: ["42"] }],
+      cases: [
+        { call: "answer()", expect: "return", returns: ["42"], emits: "Answer(uint256)", eventArgs: ["42"] },
+        { call: "check(uint256)", args: ["7"], expect: "revert", revertWith: "Wrong(uint256)", revertArgs: ["7"] },
+      ],
     })
     expect(tests.passed).toBe(true)
     const deploymentId = crypto.randomUUID()

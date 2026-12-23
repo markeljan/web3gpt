@@ -86,12 +86,24 @@ const testCase = z.strictObject({
     .max(256)
     .optional()
     .describe("Require this error signature, e.g. NotOwner(address), or four-byte 0x selector with expect=revert."),
+  revertArgs: values
+    .optional()
+    .describe(
+      "Exact scalar arguments in declaration order. Requires a named revertWith signature, including Error(string) or Panic(uint256)."
+    ),
   emits: z
     .string()
     .min(1)
     .max(256)
     .optional()
-    .describe("Require a named event from this contract, e.g. Changed(uint256). Checks the topic, not data."),
+    .describe(
+      "Require a named event from this contract, e.g. Changed(uint256). Checks the topic alone unless eventArgs is given."
+    ),
+  eventArgs: values
+    .optional()
+    .describe(
+      "Require all indexed and non-indexed scalar arguments on one matching event in declaration order. Use un-hashed strings and 0x bytes. Requires emits."
+    ),
   maxGas: z
     .number()
     .int()
@@ -198,10 +210,18 @@ export type Build = {
   gas?: Record<string, string>
   methods: Record<string, string>
   hasImmutables: boolean
+  immutableReferences?: Record<string, { start: number; length: number }[]>
   diagnostics: Diagnostic[]
 }
 export type CaseResult = {
-  reason?: "OUTCOME" | "RETURN_VALUE" | "REVERT_SELECTOR" | "MISSING_EVENT" | "GAS_BUDGET"
+  reason?:
+    | "OUTCOME"
+    | "RETURN_VALUE"
+    | "REVERT_SELECTOR"
+    | "REVERT_ARGUMENTS"
+    | "MISSING_EVENT"
+    | "EVENT_ARGUMENTS"
+    | "GAS_BUDGET"
   index: number
   passed: boolean
   gasUsed: string
@@ -212,7 +232,10 @@ export type WorkerJob =
   | {
       kind: "test"
       chainId: number
-      build: Pick<Build, "creation" | "constructorData" | "methods" | "runtime" | "hasImmutables" | "abi">
+      build: Pick<
+        Build,
+        "creation" | "constructorData" | "methods" | "runtime" | "hasImmutables" | "immutableReferences" | "abi"
+      >
       cases: TestCase[]
     }
 export type WorkerResult =
