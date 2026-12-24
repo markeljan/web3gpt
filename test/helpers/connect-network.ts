@@ -2,7 +2,7 @@ import { mock, spyOn } from "bun:test"
 import { createCustomCommon, Hardfork, Mainnet } from "@ethereumjs/common"
 import { createEVM } from "@ethereumjs/evm"
 import { bytesToHex, createAddressFromString, hexToBytes } from "@ethereumjs/util"
-import type { Hex } from "viem"
+import type { Address, Hex } from "viem"
 import { keccak256, parseTransaction, recoverTransactionAddress, toHex } from "viem"
 import { generatePrivateKey } from "viem/accounts"
 
@@ -57,6 +57,7 @@ export const simulation: Simulation = {
   verification: "pending",
 }
 
+let deployedEvm: Awaited<ReturnType<typeof createEVM>> | undefined
 let runtime: Hex = "0x"
 let address = ""
 let transaction: Record<string, unknown> = {}
@@ -79,6 +80,7 @@ async function accept(raw: `0x02${string}`) {
   if (!created.createdAddress || created.execResult.exceptionError) {
     throw new Error("EVM creation failed")
   }
+  deployedEvm = evm
   address = created.createdAddress.toString()
   runtime = bytesToHex(await evm.stateManager.getCode(created.createdAddress))
   const hash = keccak256(raw)
@@ -108,6 +110,24 @@ async function accept(raw: `0x02${string}`) {
     throw new Error("PRIVATE_TRANSPORT_ERROR")
   }
   return hash
+}
+
+// Read the actual storage left by the most recent synthetic creation. No RPC
+// request leaves this module, and calls cannot modify contract state.
+export async function readLocalCreation(to: Address, from: Address, data: Hex) {
+  if (!(deployedEvm && simulation.receiptVisible) || simulation.revert || address !== to.toLowerCase()) {
+    throw new Error("No matching synthetic creation")
+  }
+  const caller = createAddressFromString(from)
+  const { execResult } = await deployedEvm.runCall({
+    to: createAddressFromString(to),
+    origin: caller,
+    caller,
+    data: hexToBytes(data),
+    isStatic: true,
+    gasLimit: 500_000n,
+  })
+  return { reverted: Boolean(execResult.exceptionError), data: bytesToHex(execResult.returnValue) }
 }
 
 function rpc(method: string, params: Hex[]) {
