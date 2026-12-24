@@ -72,6 +72,12 @@ The [Sourcify V2 API](https://docs.sourcify.dev/docs/api/) accepts Standard JSON
 
 `check_deployed_code` is read-only and requires both read and build scopes. It sends only public network identifiers to the configured RPC, has a limit of 20 checks per user per ten minutes, and is disabled on preview hosts. It uses the block behind the head, checks that the canonical block hash is stable and, when supplied, compares the direct creation transaction and receipt. It never polls an explorer, publishes a file or changes deployment state. A matching response does not establish that the source was published.
 
+### Read-only contract calls
+
+`read_deployment` needs both read and build scopes and an unexpired, same-client build and deployment. There is no new secret or grant. Previews disable it. A confirmed creation and matching runtime are checked again on the configured testnet. The caller cannot set an address, RPC URL, raw calldata, signing account, gas limit, state override or value. Only static ABI scalars are supported. Calls use the zero address with 300,000 gas and a limit of 20 per user per ten minutes. The provider sees the selector and public arguments.
+
+Use an RPC with EIP-1898 support for `eth_getCode` and `eth_call`, including historical state for deployment-block reads. Both queries require the same canonical hash. No alternate endpoint, unpinned fallback or offchain lookup is attempted. Unavailable state, changed runtime, a revert or malformed data yields no value. Revert the feature commit to remove the tool without changing existing grants, receipts or nonce records.
+
 ## Boundaries to maintain
 
 - MCP is authenticated Streamable HTTP at `/mcp`. The application provides resource discovery, issuer metadata, dynamic registration and a single-resource authorization server at `/oauth/*`. Loopback callback hosts and paths are allowlisted, with ephemeral ports for CLI use. The issuer echoes `iss`. Secrets are never accepted as tool arguments. Do not add secret material to static plugin JSON.

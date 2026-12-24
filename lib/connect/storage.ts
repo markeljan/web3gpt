@@ -20,6 +20,10 @@ export const messages = {
   INVALID_TEST:
     "Use an exact ABI signature and scalar arguments or raw calldata. Check the return, revert and event conditions.",
   CODE_CHECK_DISABLED: "Public testnet code checks are disabled on this host.",
+  INVALID_READ:
+    "Use the exact view or pure signature and matching scalar arguments. Returns must be addresses, integers or booleans.",
+  READ_FAILED:
+    "No reliable value was returned. Check the getter and whether the provider supports canonical block reads.",
   RECOMPILE_REQUIRED:
     "This build predates ABI inspection. Recompile the same sources to inspect the interface or storage.",
   RUNTIME_MISMATCH: "The constructor installed different code from the compiled runtime. No test record was issued.",

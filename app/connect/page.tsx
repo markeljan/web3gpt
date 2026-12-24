@@ -146,9 +146,9 @@ function Setup({ disconnected }: { disconnected: boolean }) {
         </h2>
         <p className="text-muted-foreground text-sm leading-relaxed">
           Start with read and build access. W3GPT keeps builds encrypted for up to 24 hours. A gas estimate shares
-          creation bytecode and arguments with a network provider. Sending a transaction and publishing source each
-          require your separate approval. Check the publication provider before releasing any source. Never paste a
-          wallet key or seed phrase.
+          creation bytecode and arguments with a network provider. Contract reads share the function selector and public
+          arguments with that provider. Sending a transaction and publishing source each require your separate approval.
+          Check the publication provider before releasing any source. Never paste a wallet key or seed phrase.
         </p>
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <Link className="underline underline-offset-4" href="/privacy">

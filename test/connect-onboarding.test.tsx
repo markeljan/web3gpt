@@ -65,6 +65,7 @@ test("availability and copy prompts show what the host actually enables", () => 
       available={{
         walletDeploymentEnabled: false,
         codeCheckEnabled: true,
+        deploymentReadEnabled: false,
         estimationEnabled: false,
         deploymentEnabled: false,
         verificationEnabled: false,
@@ -80,6 +81,7 @@ test("availability and copy prompts show what the host actually enables", () => 
         agentSponsor: { account, chainId: 11_155_111, maxCostWei: "1000000000000000" },
         walletDeploymentEnabled: false,
         codeCheckEnabled: true,
+        deploymentReadEnabled: true,
         estimationEnabled: false,
         deploymentEnabled: false,
         verificationEnabled: true,
@@ -91,10 +93,13 @@ test("availability and copy prompts show what the host actually enables", () => 
   expect(sponsor).toContain("Request a sponsored preview")
   expect(sponsor).toContain("0.001 test ETH")
   expect(sponsor).toContain("Publish via Sourcify")
-  expect(sponsor.match(/>Enabled</gu)).toHaveLength(6)
+  expect(sponsor.match(/>Enabled</gu)).toHaveLength(7)
+  expect(sponsor).toContain("Read a confirmed deployment")
+  expect(sponsor).toContain("read_deployment")
+  expect(panel).not.toContain("Read a confirmed deployment")
   expect(panel).toContain("Inspect and compare builds")
   expect(panel.match(/>Enabled</gu)).toHaveLength(3)
-  expect(panel.match(/>Off</gu)).toHaveLength(4)
+  expect(panel.match(/>Off</gu)).toHaveLength(5)
   const page = renderToStaticMarkup(<Install enabled url={canonical} />)
   expect(page).toContain("compare_artifacts")
   expect(page).toContain("check_deployed_code")

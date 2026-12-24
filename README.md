@@ -104,8 +104,12 @@ selectors, storage layout, bytecode size and gas estimates, and test calls from 
 senders. Compare revisions for interface and storage changes or match a testnet address and
 creation receipt against the build. Assertions cover returns, reverts, events and gas. When enabled,
 a human can review and sign a zero-value creation on Polygon Amoy or Ethereum Sepolia
-using a sign-only testnet wallet or an offline signer. Publishing all supplied files to Sourcify or Etherscan requires a second review. A verified result means source and
-bytecode match. No security audit is performed.
+using a sign-only testnet wallet or an offline signer. Sepolia also supports explicit W3GPT gas
+sponsorship when advertised. For a confirmed Connect deployment, use `read_deployment` to
+compare values such as `count()` and `owner()` at deployment and at the latest block. The
+provider sees the selector and public arguments. Publishing all supplied files to Sourcify or
+Etherscan requires a second review. A verified result means source and bytecode match.
+No security audit is performed.
 
 Try the full workflow locally with Bun 1.4.5 and Node.js 26. The demo needs no accounts, real
 wallets, provider keys or public RPC calls.

@@ -80,6 +80,7 @@ async function guideWalkthrough(call: Call) {
 test("clean MCP client → Sepolia wallet consent → one send → separate Sourcify approval → exact readback", async () => {
   const chainId = 11_155_111
   simulation.chainId = chainId
+  simulation.gas = 450_000
   process.env.W3GPT_CONNECT_SEPOLIA_RPC_URL = "https://rpc.invalid"
   process.env.W3GPT_CONNECT_WALLET = "testnet"
   process.env.W3GPT_CONNECT_VERIFY = "sourcify"
@@ -131,6 +132,10 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
       error Wrong(uint256 supplied);
       function answer() public returns(uint) {emit Answer(ANSWER);return ANSWER;}
       function check(uint n) public pure {if(n!=ANSWER) revert Wrong(n);}
+      function values(uint n) public pure returns(uint, int8, bool) { return (n, -3, true); }
+      function values(bool b) public pure returns(bool) { return !b; }
+      function hasRole(bytes32 role, address who) public pure returns(bool) { return role == bytes32(0) && who != address(0); }
+      function text() public pure returns(string memory) { return "PRIVATE_RETURN"; }
     }`
     const { artifactId } = await call("compile_contract", {
       chainId,
@@ -212,6 +217,25 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
       transactionHash: confirmed.transactionHash,
     })
     expect(creation).toMatchObject({ status: "creation_match", sourceVerification: "not_checked" })
+    const read = (signature: string, args: string[]) =>
+      call("read_deployment", { deploymentId, artifactId, chainId, call: signature, args })
+    const large = String(2n ** 256n - 1n)
+    expect(await read("values(uint256)", [large])).toMatchObject({
+      blockHash: confirmed.blockHash,
+      returnTypes: ["uint256", "int8", "bool"],
+      returns: [large, "-3", "true"],
+    })
+    expect(await read("values(bool)", ["true"])).toMatchObject({ returns: ["false"] })
+    expect(await read("hasRole(bytes32,address)", [`0x${"00".repeat(32)}`, signer.address])).toMatchObject({
+      returns: ["true"],
+    })
+    expect((await read("text()", [])).code).toBe("INVALID_READ")
+    expect((await read("answer()", [])).code).toBe("INVALID_READ")
+    expect((await read("check(uint256)", ["42"])).code).toBe("INVALID_READ")
+    expect((await read("values(uint256)", ["-1"])).code).toBe("INVALID_READ")
+    expect((await read("values(uint256)", [String(2n ** 256n)])).code).toBe("INVALID_READ")
+    expect((await read("values(bool)", ["1"])).code).toBe("INVALID_READ")
+    expect(repo.submissions + simulation.publications).toBe(0)
     const request = await publish()
     expect(request).toMatchObject({ verification: "awaiting_approval", verificationProvider: "sourcify" })
     const release = await review("123", deploymentId, "verify")

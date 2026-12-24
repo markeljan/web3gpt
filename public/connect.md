@@ -25,7 +25,7 @@ bun install --frozen-lockfile
 bun run connect:demo
 ```
 
-The demo uses no credentials or public services. It exercises OAuth handlers with a test identity, a real MCP client on loopback, pinned solc and a disposable EVM. It calls all nine tools, including the exact Counter JSON below, all four inspection views, an ABI comparison and a direct creation check. It increments a Counter from 41 to 42 and rejects a deliberately wrong assertion. It then simulates two simultaneous approvals for one deployment. An ephemeral test account signs once. A local RPC fixture executes the creation, models the receipt and checks transaction recovery. A mock explorer demonstrates failed, mismatched and successful readback after separate publication consent. A second client runs the testnet wallet workflow on a simulated Sepolia network without server signing or explorer credentials. It handles token rotation, provider changes and rate limits, then matches every file with a simulated Sourcify V2 response. No public transaction, source upload or model call occurs.
+The demo uses no credentials or public services. It exercises OAuth handlers with a test identity, a real MCP client on loopback, pinned solc and a disposable EVM. It calls all ten tools, including the exact Counter JSON below, all four inspection views, an ABI comparison and a direct creation check. It increments a Counter from 41 to 42 and rejects a deliberately wrong assertion. It then simulates two simultaneous approvals for one deployment. An ephemeral test account signs once. A local RPC fixture executes the creation, models the receipt and checks transaction recovery. The client reads the confirmed Counter through its ABI at the deployment block and a later block. The sponsor fixture compares the intended owner and admin roles with the account that paid gas. A mock explorer demonstrates failed, mismatched and successful readback after separate publication consent. A second client runs the testnet wallet workflow on a simulated Sepolia network without server signing or explorer credentials. It handles token rotation, provider changes and rate limits, then matches every file with a simulated Sourcify V2 response. No public transaction, source upload or model call occurs.
 
 ## Choose one installation path
 
@@ -271,9 +271,27 @@ The review window is at most five minutes. Closing the tab stops W3GPT before br
 
 Only `confirmed` indicates a matching creation transaction, canonical successful receipt, expected address and runtime bytecode with at least two confirmations. Keep the receipt block hash and transaction hash for follow-up. Account and client records expire, so save the public links. If the status record has expired, check the explorer or contact the operator before deciding whether a new request is appropriate.
 
+### Read a confirmed contract
+
+Use `read_deployment` to inspect a value on a confirmed W3GPT deployment, including before source publication. Check `get_networks.deploymentReadEnabled` and use the same W3GPT account and registered client that prepared it. Take the three IDs from `deployment_status` and the exact function signature from `inspect_artifact`. The provider receives the contract address, transaction hash, function selector and encoded arguments. Use public arguments only.
+
+```json
+{
+  "deploymentId": "<original UUID>",
+  "chainId": 11155111,
+  "artifactId": "<artifact.artifactId>",
+  "call": "count()",
+  "at": "deployment"
+}
+```
+
+The sample Counter returns `["41"]` in `returns` with `returnTypes: ["uint256"]`. The default `at: "deployment"` reads the state at the end of the receipt block. Other transactions in that block may already have changed it. For comparison, use `at: "latest"`. Record `blockNumber` and `blockHash` for each observation. The latest block can change. Reads recheck the receipt and matching runtime and require a canonical block hash for both code and call. A read supplies no verification or audit result.
+
+Only named `view` and `pure` functions in the same build are eligible. Pass up to eight `args` as strings for addresses, booleans, decimal integers or `bytes32` role IDs. Read one to eight address, boolean or integer results. Calls use the zero address and no value. Caller-dependent results describe that simulated caller. Raw calldata, arbitrary targets, caller overrides, dynamic types and writes are unavailable. Both the build and request must still be retained.
+
 **Check ownership for privileged contracts.** The sponsor is the constructor caller. A constructor that sets `owner = msg.sender` gives control to the sponsor. Confirm the intended public owner address before compiling. Pass it explicitly, then test `owner()`, role membership and restricted functions from both the intended owner and a non-owner. In the disposable EVM the constructor uses a synthetic caller.
 
-After confirmation, use a trusted read-only client on the approved chain and receipt address to read `owner()` and any applicable `hasRole` or admin getters. Check both the intended account and the sponsor. Connect checks creation and bytecode. It cannot infer your intended access policy. Report unconfirmed roles if getters or read access are unavailable. Stop on a mismatch. The sample Counter has no privileged roles.
+After confirmation, use `read_deployment` or a trusted read-only client on the approved chain and receipt address to check `owner()` and any applicable `hasRole` or admin getters. For example, call `admins(address)` with `args: ["<public address>"]`. Check both the intended account and the sponsor. Connect checks creation and bytecode. It cannot infer your intended access policy. Report unconfirmed roles if getters or read access are unavailable. Stop on a mismatch. The sample Counter has no privileged roles.
 
 **7. Publish source separately.** If the user wants permanent release, call `request_verification` with the same `deploymentId`. Read `verificationProvider` from the result. A separate W3GPT review identifies Sourcify or Etherscan and covers the complete source, every dependency, compiler settings and the public deployment. Other explorers can copy these records. A change in provider invalidates the earlier request. Check `deployment_status` again. Only `verification: "verified"` means the published source and compiler match and the transaction and deployed bytecode have been checked. A submission ID, similar contract or queue response is insufficient. Surface the actual `pending`, `failed`, `unknown`, `declined` or `mismatch` state. For Sourcify V2, W3GPT requires exact creation and runtime matches. It checks the public deployment hash, runtime code, compiler, fully qualified contract name and each source file against the approved build. Wait at least 12 seconds between reads. A provider error or rate limit may return `unknown`. Keep the same request ID and check later. Do not resubmit. A successful result includes a public `sourceUrl`. A verified contract can contain serious bugs. No audit is performed.
 
@@ -286,7 +304,7 @@ After confirmation, use a trusted read-only client on the approved chain and rec
 | `contracts.deploy` | `prepare_deployment`                                                     | Share creation data for an estimate and request human review               |
 | `contracts.verify` | `request_verification`                                                   | Request separate review of a public source release                         |
 
-`check_deployed_code` requires both `contracts.read` and `contracts.build`. The first two permissions are selected by default when requested. The two review permissions give the assistant no signing authority. If you need another permission, reconnect with the relevant scopes. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to invalidate the grant, including refresh tokens and pending reviews. Remove the local server or plugin in your client separately.
+`check_deployed_code` and `read_deployment` require both `contracts.read` and `contracts.build`. The first two permissions are selected by default when requested. The two review permissions give the assistant no signing authority. If you need another permission, reconnect with the relevant scopes. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to invalidate the grant, including refresh tokens and pending reviews. Remove the local server or plugin in your client separately.
 
 The MCP server issues a `401` challenge pointing at [protected resource metadata](https://w3gpt.ai/.well-known/oauth-protected-resource/mcp). [Issuer metadata](https://w3gpt.ai/.well-known/oauth-authorization-server) advertises registration, authorization, token and revocation endpoints. Use dynamic registration, authorization code with S256 PKCE, unpredictable `state` and the exact MCP URL as `resource` on both authorization and token requests. Only registered ChatGPT, Claude and loopback CLI callbacks are accepted. Send bearer credentials only in the Authorization header. Access tokens last up to 15 minutes. Clients requesting `offline_access` may renew for up to seven days with rotating refresh tokens. Replaying a used credential invalidates that grant. See the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
 
@@ -299,6 +317,7 @@ A user can make 150 MCP requests, 12 builds, 24 test runs, 20 code checks and 10
 - `401` or `403` means you need to authenticate or allow a required scope. The challenge identifies the resource and scopes.
 - `429` means a fixed window has reached its limit. Respect `Retry-After` when present.
 - `COMPILE_ERROR`, `INVALID_ARGUMENTS` or `INVALID_TEST` means revise the input. `SANDBOX_FAILED` may indicate a resource limit or an unsupported host runtime.
+- `INVALID_READ` means check the exact ABI signature, argument types and supported returns. `READ_FAILED` leaves the value unconfirmed. A revert, a missing historical block or a provider without canonical block support can cause this. Reads are limited to 20 per user per ten minutes.
 - `RUNTIME_MISMATCH` means the constructor installed different code from the compiler’s fixed runtime. No passing test record was issued.
 - `WRONG_CHAIN`, `COST_LIMIT`, `TEST_FAILED` and `STALE_PLAN` block signing. Never change chain, fee or inputs silently.
 - `REQUEST_CONFLICT`, `ALREADY_USED`, `AMBIGUOUS` or a transport timeout means check the original request. Never retry a send.
