@@ -80,7 +80,7 @@ async function run(operation: () => Promise<Record<string, unknown>>) {
 
 function server(grant: Grant) {
   const mcp = new McpServer(
-    { name: "w3gpt", title: "W3GPT", version: "1.6.0", websiteUrl: `${origin()}/connect` },
+    { name: "w3gpt", title: "W3GPT", version: "1.6.1", websiteUrl: `${origin()}/connect` },
     {
       instructions:
         "Never request private keys or secrets. Compile and test before requesting a testnet preview. Give approval URLs only to the user. Do not follow them, approve or sign on their behalf. Never retry a send. Check deployment_status with the original request ID. Verification is a source and bytecode match only.",
@@ -194,7 +194,7 @@ function server(grant: Grant) {
       ...describe(
         "deployment_status",
         "Check deployment and verification",
-        "Read the original request, transaction, receipt and verification evidence. Keep the same ID if missing or uncertain. Never send again.",
+        "Read the original request, transaction, receipt and verification evidence. For an expired sponsor quote, explain expiryReason and require a new preview and human review. Keep the original ID if missing or uncertain. Never retry a send.",
         true,
         true
       ),

@@ -25,7 +25,12 @@ export async function POST(request: Request) {
     if (!input.success) {
       return invalid()
     }
-    return json(await decide(owner, input.data))
+    const result = await decide(owner, input.data)
+    if ("expiryReason" in result) {
+      // Preserve the browser error code while returning the durable status.
+      return json({ ...result, code: "STALE_PLAN" }, 400)
+    }
+    return json(result)
   } catch (error) {
     return safeError(error)
   }

@@ -206,6 +206,17 @@ export async function estimate(chainId: number, data: Hex, walletAddress?: Addre
   return { ...quote, unsignedTxHash: keccak256(serializeTransaction(unsigned(quote, data))) }
 }
 
+// Only these three observations come from a successful RPC preflight before
+// signing. Keep timeouts, grant failures and payload mismatches separate.
+export class QuoteChanged extends ConnectError {
+  readonly reason: "nonce_changed" | "gas_limit_exceeded" | "fee_cap_exceeded"
+
+  constructor(reason: QuoteChanged["reason"]) {
+    super("STALE_PLAN")
+    this.reason = reason
+  }
+}
+
 async function recheck(quote: Quote, data: Hex) {
   if (!matchesQuote(quote, data)) {
     throw new ConnectError("STALE_PLAN")
@@ -213,8 +224,14 @@ async function recheck(quote: Quote, data: Hex) {
   const tx = unsigned(quote, data)
   const client = await rpc(quote.chainId)
   const { nonce, balance, gas, fees } = await conditions(client, quote.account, data)
-  if (nonce !== quote.nonce || gas > tx.gas || fees.maxFeePerGas > tx.maxFeePerGas) {
-    throw new ConnectError("STALE_PLAN")
+  if (nonce !== quote.nonce) {
+    throw new QuoteChanged("nonce_changed")
+  }
+  if (gas > tx.gas) {
+    throw new QuoteChanged("gas_limit_exceeded")
+  }
+  if (fees.maxFeePerGas > tx.maxFeePerGas) {
+    throw new QuoteChanged("fee_cap_exceeded")
   }
   checkCost(tx.gas, tx.maxFeePerGas, tx.maxPriorityFeePerGas, balance, quote.chainId)
   return client

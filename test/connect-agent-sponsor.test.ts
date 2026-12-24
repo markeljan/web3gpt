@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test"
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
 import { fakeStore, login, site } from "@/test/helpers/connect"
 import { httpSpy, simulation } from "@/test/helpers/connect-network"
 
+const { POST: mcp } = await import("@/app/mcp/route")
 const { POST: decision } = await import("@/app/connect/decision/route")
 const { authenticate } = await import("@/lib/connect/oauth")
-const { features, prepareDeployment, review, deploymentStatus, requestVerification } = await import(
+const { features, prepareDeployment, review, deploymentStatus, requestVerification, statusForOwner } = await import(
   "@/lib/connect/deployments"
 )
 const { compile, runTests } = await import("@/lib/connect/artifacts")
@@ -24,6 +26,7 @@ function browser(body: object, headers: Record<string, string> = {}) {
 }
 
 test("explicit W3GPT sponsorship is pinned to production Sepolia and the owner's exact reviewed creation", async () => {
+  const client = new Client({ name: "sponsor-test", version: "1" })
   const ephemeral = generatePrivateKey()
   const { address } = privateKeyToAccount(ephemeral)
   const other = privateKeyToAccount(generatePrivateKey()).address
@@ -49,6 +52,12 @@ test("explicit W3GPT sponsorship is pinned to production Sepolia and the owner's
     })
     const { request, access } = await login()
     const grant = await authenticate(request)
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("/mcp", site), {
+        requestInit: { headers: access },
+        fetch: (url, init) => mcp(new Request(url, init)),
+      })
+    )
     const { artifactId } = await compile(grant, {
       chainId: agentSepolia,
       contractName: "GasTest",
@@ -127,13 +136,63 @@ test("explicit W3GPT sponsorship is pinned to production Sepolia and the owner's
     expect((await review(grant.owner, requestId, "deploy")).enabled).toBe(false)
     expect((await browser(allow)).ok).toBe(false)
     process.env.W3GPT_CONNECT_AGENT_SEPOLIA = address
-    simulation.nonce = 1
-    expect((await browser(allow)).ok).toBe(false)
-    simulation.nonce = 0
-    // A rise beyond the reviewed cap fails without a send. A smaller rise
-    // within the original cap needs no repricing or change to the intent.
-    simulation.baseFeePerGas = 2_100_000_000n
-    expect((await browser(allow)).ok).toBe(false)
+    // Only a complete preflight may close the request as an unsent quote.
+    expect(await status()).toMatchObject({ status: "awaiting_approval" })
+    const mismatch = await browser({ ...allow, sourceSha256: `0x${"0".repeat(64)}` })
+    expect(await mismatch.json()).toMatchObject({ code: "STALE_PLAN" })
+    simulation.chainId = 1
+    expect(await (await browser(allow)).json()).toMatchObject({ code: "WRONG_CHAIN" })
+    simulation.chainId = agentSepolia
+    expect(await status()).toEqual(plan)
+
+    const stale = async (reason: string, change: () => void) => {
+      const id = crypto.randomUUID()
+      const args = { ...input, requestId: id }
+      const quote = await prepareDeployment(grant, args)
+      const first = await approval(id)
+      const second = await approval(id)
+      change()
+      const attempts = await Promise.all([browser(first), browser(second)])
+      expect(attempts.map((r) => r.status).sort()).toEqual([400, 409])
+      const closed = await attempts.find((r) => r.status === 400)?.json()
+      expect(closed).toMatchObject({
+        code: "STALE_PLAN",
+        status: "expired",
+        expiryReason: reason,
+        retryable: false,
+        deploymentId: id,
+      })
+      expect(closed.message).toContain("Nothing was signed or sent")
+      const record = await deploymentStatus(grant, id)
+      expect(record).toMatchObject({ status: "expired", expiryReason: reason, quote: quote.quote })
+      expect(record).not.toHaveProperty("transactionHash")
+      expect(record).not.toHaveProperty("approvalUrl")
+      expect(await statusForOwner(grant.owner, id)).toEqual(record)
+      const result = await client.callTool({ name: "deployment_status", arguments: { deploymentId: id } })
+      expect(result.isError).not.toBe(true)
+      expect(result.structuredContent).toEqual(record)
+      expect(await prepareDeployment(grant, args)).toEqual(record)
+      expect(await review(grant.owner, id, "deploy").catch(failure)).toMatchObject({ code: "ALREADY_USED" })
+      expect(await requestVerification(grant, id).catch(failure)).toMatchObject({ code: "NOT_CONFIRMED" })
+      // Recovering market conditions cannot resurrect this request or either browser tab.
+      simulation.nonce = 0
+      simulation.gas = 150_000
+      simulation.baseFeePerGas = 1_000_000_000n
+      expect((await browser(first)).status).toBe(409)
+      expect(await deploymentStatus(grant, id)).toEqual(record)
+      expect(simulation.sends).toBe(0)
+      expect(simulation.publications).toBe(0)
+    }
+    await stale("nonce_changed", () => {
+      simulation.nonce = 1
+    })
+    await stale("gas_limit_exceeded", () => {
+      simulation.gas = 200_000
+    })
+    await stale("fee_cap_exceeded", () => {
+      simulation.baseFeePerGas = 2_100_000_000n
+    })
+    // A rise within the original cap needs no repricing or change to the intent.
     simulation.baseFeePerGas = 1_600_000_000n
     expect(await prepare()).toEqual(plan)
     expect(simulation.sends).toBe(0)
@@ -156,8 +215,12 @@ test("explicit W3GPT sponsorship is pinned to production Sepolia and the owner's
     expect(await reserveAgentNonce(other, 1)).toBe(false)
     expect(await reserveAgentNonce(address, 1)).toBe(true)
     expect((await browser(another)).status).toBe(409)
+    const locked = await deploymentStatus(grant, next)
+    expect(locked).toMatchObject({ status: "unknown", retryable: false })
+    expect(locked).not.toHaveProperty("expiryReason")
     expect(simulation.sends).toBe(1)
   } finally {
+    await client.close()
     httpSpy.mockRestore()
     delete process.env.DEPLOYER_PRIVATE_KEY
     delete process.env.W3GPT_CONNECT_AGENT_SEPOLIA

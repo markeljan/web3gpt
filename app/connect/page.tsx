@@ -97,7 +97,10 @@ async function Action({ params }: { params: Params }) {
     return <Review item={item} key={item.challenge} />
   } catch (error) {
     const { code, message } = failure(error)
-    if (code === "ALREADY_USED" && (action === "deploy" || action === "verify")) {
+    if (
+      (code === "ALREADY_USED" && action === "verify") ||
+      (action === "deploy" && (code === "ALREADY_USED" || code === "STALE_PLAN"))
+    ) {
       return <Receipt id={id} owner={user.id} />
     }
     return <Unavailable message={message} />
