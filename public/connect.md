@@ -292,7 +292,7 @@ Build inputs are encrypted in the W3GPT store and scoped to the authorizing acco
 
 ## Limits and errors
 
-A user can make 150 MCP requests, 12 builds, 24 test runs, 20 code checks and 10 estimates per ten-minute window. Each worker has a 12-second timeout, a bounded heap, restricted file access and no network access. Signing is capped at 3 attempts per user per hour and 25 shared attempts per day. The gas limit includes 25% headroom and is capped at 3,000,000. The fee cap is at most 150 gwei. The maximum cost is 0.1 POL on Amoy or 0.03 ETH on Sepolia. W3GPT agent sponsorship has a stricter 0.001 test ETH ceiling and also consumes the web app’s signed-in testnet allowance.
+A user can make 150 MCP requests, 12 builds, 24 test runs, 20 code checks and 10 estimates per ten-minute window. Each worker has a 12-second timeout, a bounded heap, restricted file access and no network access. Signing is capped at 3 attempts per user per hour and 25 shared attempts per day. The gas limit includes 25% headroom and is capped at 3,000,000. The fee cap is at most 150 gwei. The maximum cost is 0.1 POL on Amoy or 0.03 ETH on Sepolia. W3GPT agent sponsorship has a stricter 0.001 test ETH ceiling and also consumes the web app’s signed-in testnet allowance. New sponsored previews allow up to twice the estimated base-fee component to accommodate movement during review. The priority fee stays unchanged. The displayed maximum is the hard limit for that request. If current fees exceed it, check the existing status before requesting a new review.
 
 - `401` or `403` means you need to authenticate or allow a required scope. The challenge identifies the resource and scopes.
 - `429` means a fixed window has reached its limit. Respect `Retry-After` when present.

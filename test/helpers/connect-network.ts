@@ -28,6 +28,7 @@ const block = {
 }
 type Simulation = {
   chainId: number
+  baseFeePerGas: bigint
   gas: number
   nonce: number
   balance: bigint
@@ -43,6 +44,7 @@ type Simulation = {
 }
 export const simulation: Simulation = {
   chainId: 80_002,
+  baseFeePerGas: 1_000_000_000n,
   gas: 150_000,
   nonce: 0,
   balance: 10n ** 18n,
@@ -146,7 +148,11 @@ function rpc(method: string, params: Hex[]) {
     case "eth_blockNumber":
       return "0x11"
     case "eth_getBlockByNumber":
-      return simulation.reorg ? { ...block, hash: keccak256("0x1111") } : block
+      return {
+        ...block,
+        baseFeePerGas: toHex(simulation.baseFeePerGas),
+        hash: simulation.reorg ? keccak256("0x1111") : block.hash,
+      }
     case "eth_getCode":
       if (params[0]?.toLowerCase() !== address) {
         return "0x"
