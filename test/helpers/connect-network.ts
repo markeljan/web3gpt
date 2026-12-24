@@ -1,9 +1,10 @@
 import { mock, spyOn } from "bun:test"
+import { deepStrictEqual } from "node:assert/strict"
 import { createCustomCommon, Hardfork, Mainnet } from "@ethereumjs/common"
 import { createEVM } from "@ethereumjs/evm"
 import { bytesToHex, createAddressFromString, hexToBytes } from "@ethereumjs/util"
 import type { Address, Hex } from "viem"
-import { keccak256, parseTransaction, recoverTransactionAddress, toHex } from "viem"
+import { keccak256, parseTransaction, recoverTransactionAddress, toHex, zeroAddress } from "viem"
 import { generatePrivateKey } from "viem/accounts"
 
 // Ephemeral, unfunded test identity. Transport is captured before the real
@@ -132,6 +133,45 @@ export async function readLocalCreation(to: Address, from: Address, data: Hex) {
   return { reverted: Boolean(execResult.exceptionError), data: bytesToHex(execResult.returnValue) }
 }
 
+const tipHash = keccak256("0x9999")
+export const views = {
+  calls: 0,
+  pinnedCode: 0,
+  mode: "ok" as
+    | "ok"
+    | "changedCode"
+    | "unavailable"
+    | "invalidPadding"
+    | "trailingData"
+    | "staleBlock"
+    | "reorgDuringRead",
+}
+type Pin = { blockHash: string; requireCanonical: boolean }
+function pinned(blockId: Pin) {
+  const expected = blockId.blockHash === tipHash ? tipHash : blockHash
+  deepStrictEqual(blockId, { blockHash: expected, requireCanonical: true })
+}
+async function readValue(params: [{ to: Address; data: Hex }, Pin]) {
+  const [tx, id] = params
+  pinned(id)
+  deepStrictEqual(tx, { to: address, data: tx.data, gas: "0x493e0", from: zeroAddress })
+  views.calls += 1
+  if (views.mode === "unavailable") {
+    throw new Error("PRIVATE_RPC_FAILURE")
+  }
+  const value = await readLocalCreation(tx.to, zeroAddress, tx.data)
+  if (value.reverted) {
+    throw new Error("PRIVATE_REVERT_DATA")
+  }
+  if (views.mode === "reorgDuringRead") {
+    simulation.reorg = true
+  }
+  if (views.mode === "invalidPadding") {
+    return toHex(2, { size: 32 })
+  }
+  return views.mode === "trailingData" ? `${value.data}ff` : value.data
+}
+
 function rpc(method: string, params: Hex[]) {
   switch (method) {
     case "eth_chainId":
@@ -152,6 +192,9 @@ function rpc(method: string, params: Hex[]) {
         ...block,
         baseFeePerGas: toHex(simulation.baseFeePerGas),
         hash: simulation.reorg ? keccak256("0x1111") : block.hash,
+        ...(String(params[0]) === "latest"
+          ? { hash: tipHash, number: views.mode === "staleBlock" ? "0x0f" : "0x11" }
+          : {}),
       }
     case "eth_getCode":
       if (params[0]?.toLowerCase() !== address) {
@@ -181,7 +224,14 @@ export const httpSpy = spyOn(globalThis, "fetch").mockImplementation(
         throw new Error("Unexpected outbound network")
       }
       const { id, method, params } = JSON.parse(String(options?.body))
-      const result = await rpc(method, params)
+      if (method === "eth_getCode" && typeof params[1] === "object") {
+        pinned(params[1])
+        views.pinnedCode += 1
+        if (views.mode === "changedCode") {
+          return Response.json({ jsonrpc: "2.0", id, result: "0xabcd" })
+        }
+      }
+      const result = method === "eth_call" ? await readValue(params) : await rpc(method, params)
       return Response.json({ jsonrpc: "2.0", id, result })
     },
     { preconnect: localFetch.preconnect }

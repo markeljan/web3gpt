@@ -30,6 +30,10 @@ Never ask for credentials, seed phrases or signing keys. Keep source and constru
 5. If a shared Sepolia quote is `expired` with `expiryReason` of `nonce_changed`, `gas_limit_exceeded` or `fee_cap_exceeded`, explain that the request closed before signing. A fresh estimate needs a new UUID and separate human approval. Never reuse a decision or infer this from a generic error.
 6. For privileged contracts, check the confirmed address on the approved chain with a trusted read-only client. Inspect `owner()` and relevant admin or role getters for both the intended account and the sponsor. A receipt or bytecode match cannot certify ownership. Stop on a mismatch. Report roles as unconfirmed if you cannot read them.
 
+## Read a confirmed deployment
+
+Use `read_deployment` with read and build access when `get_networks.deploymentReadEnabled` is true. Match the confirmed deployment ID, artifact ID and chain. Inspect the ABI first. The RPC sees the selector and arguments, so use only public values. Set `call` to an exact view or pure signature such as `owner()`, `count()` or `hasRole(bytes32,address)`, with string `args`. Compare intended owner and sponsor membership at `at: "deployment"` and, when needed, `at: "latest"`. Report each block number, block hash and returned values. The first read shows the end of the deployment block. The latest block can change. A failing getter leaves the value unconfirmed. Never infer authority or security from a getter alone.
+
 ## Verify source
 
 Only after confirmation and a user request to publish, explain publication is permanent. Use `request_verification` with `contracts.verify` and the same `deploymentId`. Show the named `verificationProvider`, remind the human that all dependency files and settings become public, and give them the separate review link. Allow time for readback. For Sourcify, leave at least 12 seconds between polls. Stop on an unknown result and do not request a second submission. Never follow the link. Check `deployment_status`. Only `verification: "verified"` establishes a published source and bytecode match. It is no security audit.

@@ -2,11 +2,13 @@ import { expect, test } from "bun:test"
 import { encodeAbiParameters, encodeErrorResult, encodeFunctionData, isAddressEqual, parseAbi } from "viem"
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
 import { login, site } from "@/test/helpers/connect"
-import { httpSpy, readLocalCreation, repo, simulation } from "@/test/helpers/connect-network"
+import { httpSpy, readLocalCreation, repo, simulation, views } from "@/test/helpers/connect-network"
 
 const { authenticate } = await import("@/lib/connect/oauth")
 const { compile, runTests, sha256 } = await import("@/lib/connect/artifacts")
-const { features, prepareDeployment, review, deploymentStatus } = await import("@/lib/connect/deployments")
+const { features, prepareDeployment, review, deploymentStatus, readDeployment } = await import(
+  "@/lib/connect/deployments"
+)
 const { POST: decision } = await import("@/app/connect/decision/route")
 
 const abi = parseAbi([
@@ -110,6 +112,20 @@ async function scenario(assignment: "intendedOwner" | "msg.sender") {
     throw new Error("Missing synthetic receipt address")
   }
   const to = receipt.address
+  const request = { chainId, artifactId, deploymentId: requestId, call: "owner()" } as const
+  const assigned = await readDeployment(grant, request)
+  expect(assigned.returns).toEqual([correct ? intendedOwner : sponsor])
+  const membership = (account: string) =>
+    readDeployment(grant, { ...request, call: "admins(address)", args: [account] })
+  expect((await membership(intendedOwner)).returns).toEqual([String(correct)])
+  expect((await membership(sponsor)).returns).toEqual([String(!correct)])
+  views.mode = "invalidPadding"
+  await expect(membership(intendedOwner)).rejects.toThrow("No reliable value")
+  views.mode = "ok"
+  await expect(readDeployment(grant, { ...request, call: "privileged()" })).rejects.toThrow("No reliable value")
+  await expect(readDeployment({ ...grant, clientId: "unrelated" }, request)).rejects.toThrow("No matching record")
+  await expect(readDeployment({ ...grant, owner: "unrelated" }, request)).rejects.toThrow("No matching record")
+  await expect(readDeployment({ ...grant, scope: ["contracts.read"] }, request)).rejects.toThrow("permission")
   expect(isAddressEqual(to, plan.quote.expectedAddress)).toBe(true)
   const read = (functionName: "creator" | "owner") =>
     readLocalCreation(to, intendedOwner, encodeFunctionData({ abi, functionName }))

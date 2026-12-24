@@ -21,7 +21,8 @@ import type { Submission, Verification } from "@/lib/connect/explorer"
 import { submit, verificationStatus } from "@/lib/connect/explorer"
 import type { Grant } from "@/lib/connect/oauth"
 import { activeGrant } from "@/lib/connect/oauth"
-import type { PreviewInput } from "@/lib/connect/schema"
+import { prepareRead } from "@/lib/connect/read-deployment"
+import type { PreviewInput, ReadDeploymentInput } from "@/lib/connect/schema"
 import { sourcifyStatus, submitSourcify } from "@/lib/connect/sourcify"
 import { ConnectError, DAY, limit, origin, put, random, read } from "@/lib/connect/storage"
 import { checkDeployAllowance, getCallerId } from "@/lib/deploy-limits"
@@ -65,6 +66,7 @@ export function features() {
     ...(agent ? { agentSponsor: { account: agent, chainId: agentSepolia, maxCostWei: String(agentCostCap) } } : {}),
     walletDeploymentEnabled: walletEnabled(),
     codeCheckEnabled: process.env.VERCEL_ENV !== "preview",
+    deploymentReadEnabled: process.env.VERCEL_ENV !== "preview",
     estimationEnabled: estimationEnabled(),
     deploymentEnabled: signingEnabled(),
     verificationEnabled: Boolean(publisher()),
@@ -174,6 +176,27 @@ async function confirmed(plan: Plan) {
     throw new ConnectError("NOT_CONFIRMED")
   }
   return { receipt, hash }
+}
+
+export async function readDeployment(grant: Grant, input: ReadDeploymentInput) {
+  if (!(grant.scope.includes("contracts.read") && grant.scope.includes("contracts.build"))) {
+    throw new ConnectError("FORBIDDEN")
+  }
+  if (process.env.VERCEL_ENV === "preview") {
+    throw new ConnectError("CODE_CHECK_DISABLED")
+  }
+  const plan = await loadPlan(grant.owner, input.deploymentId, grant.clientId)
+  if (input.chainId !== plan.metadata.chainId) {
+    throw new ConnectError("WRONG_CHAIN")
+  }
+  if (input.artifactId !== plan.metadata.artifactId) {
+    throw new ConnectError("REQUEST_CONFLICT")
+  }
+  const { build } = await findBuild(grant, input.artifactId)
+  const query = prepareRead(input, build)
+  await limit("read-deployment", grant.owner, 20)
+  const { receipt, hash } = await confirmed(plan)
+  return query(receipt, hash, plan.metadata.runtimeBytecodeHash)
 }
 
 export async function requestVerification(grant: Grant, id: string) {

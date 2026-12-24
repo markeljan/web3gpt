@@ -6,7 +6,8 @@ export const networks = [80_002, 11_155_111] as const
 export const scopes = ["contracts.read", "contracts.build", "contracts.deploy", "contracts.verify"] as const
 export type Scope = (typeof scopes)[number]
 export const permissions: Record<Scope, string> = {
-  "contracts.read": "Read network support, contract code hashes, deployment receipts and verification status.",
+  "contracts.read":
+    "Read networks, code hashes, receipts, verification and your deployed contract values. Getter arguments go to the chain provider.",
   "contracts.build":
     "Compile private Solidity, inspect ABI, storage and gas, and run local EVM checks. Builds expire in 24 hours.",
   "contracts.deploy": "Estimate gas and request a testnet deployment. Each send needs your approval here.",
@@ -176,6 +177,32 @@ export const compareInput = z.strictObject({
   limit: z.number().int().min(1).max(40).optional(),
 })
 export const statusInput = z.strictObject({ deploymentId })
+export const readDeploymentInput = z.strictObject({
+  deploymentId,
+  artifactId,
+  chainId: network,
+  call: z
+    .string()
+    .max(256)
+    .regex(/^[a-zA-Z_$][a-zA-Z0-9_$]*\([a-z0-9,]*\)$/u)
+    .describe(
+      "Exact view or pure function signature from this artifact, e.g. owner() or hasRole(bytes32,address). No raw calldata."
+    ),
+  args: z
+    .array(z.string().max(80))
+    .max(8)
+    .optional()
+    .describe(
+      "Public arguments sent to the chain provider. Use strings for addresses, decimal integers, booleans or bytes32 role IDs. Never supply secrets."
+    ),
+  at: z
+    .enum(["deployment", "latest"])
+    .optional()
+    .describe(
+      "End of the confirmed deployment block (default) or the latest observed block. Results include the exact block hash."
+    ),
+})
+export type ReadDeploymentInput = z.infer<typeof readDeploymentInput>
 export const tools = {
   check_deployed_code: { input: checkCodeInput, scope: "contracts.read" },
   get_networks: { input: z.strictObject({}), scope: "contracts.read" },
@@ -185,12 +212,15 @@ export const tools = {
   run_tests: { input: testInput, scope: "contracts.build" },
   prepare_deployment: { input: previewInput, scope: "contracts.deploy" },
   deployment_status: { input: statusInput, scope: "contracts.read" },
+  read_deployment: { input: readDeploymentInput, scope: "contracts.read" },
   request_verification: { input: statusInput, scope: "contracts.verify" },
 } as const
 export type ToolName = keyof typeof tools
 
 export function requiredScopes(name: ToolName): Scope[] {
-  return name === "check_deployed_code" ? ["contracts.read", "contracts.build"] : [tools[name].scope]
+  return name === "check_deployed_code" || name === "read_deployment"
+    ? ["contracts.read", "contracts.build"]
+    : [tools[name].scope]
 }
 
 export type Diagnostic = {

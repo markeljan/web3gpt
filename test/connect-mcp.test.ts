@@ -24,10 +24,12 @@ test("OAuth challenges and strict validation fail before execution", async () =>
   expect(noAuth.headers.get("www-authenticate")).toContain("/.well-known/oauth-protected-resource/mcp")
   expect((await GET(new Request(`${site}/mcp`))).status).toBe(401)
   const { access } = await login("contracts.read")
+  expect((await call("read_deployment", {}, access)).status).toBe(403)
   const noBuild = await call("check_deployed_code", {}, access)
   expect(noBuild.status).toBe(403)
   expect(noBuild.headers.get("www-authenticate")).toContain("contracts.build")
   const onlyBuild = await login("contracts.build")
+  expect((await call("read_deployment", {}, onlyBuild.access)).status).toBe(403)
   const noRead = await call("check_deployed_code", {}, onlyBuild.access)
   expect(noRead.status).toBe(403)
   expect(noRead.headers.get("www-authenticate")).toContain("contracts.read")
@@ -75,6 +77,7 @@ test.each(["legacy", "auto"] as const)(
         "get_networks",
         "inspect_artifact",
         "prepare_deployment",
+        "read_deployment",
         "request_verification",
         "run_tests",
       ])
@@ -87,8 +90,15 @@ test.each(["legacy", "auto"] as const)(
             "inspect_artifact",
             "compare_artifacts",
             "check_deployed_code",
+            "read_deployment",
           ].includes(tool.name)
         )
+        if (tool.name === "read_deployment") {
+          expect(tool.annotations?.openWorldHint).toBe(true)
+          expect(tool._meta?.securitySchemes).toEqual([
+            { type: "oauth2", scopes: ["contracts.read", "contracts.build"] },
+          ])
+        }
         expect(tool.inputSchema.additionalProperties).toBe(false)
       }
       const result = await client.callTool({ name: "get_networks", arguments: {} })

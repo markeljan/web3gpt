@@ -47,6 +47,7 @@ test("previews cannot use production credentials or enable external actions", ()
   expect(features()).toEqual({
     walletDeploymentEnabled: false,
     codeCheckEnabled: false,
+    deploymentReadEnabled: false,
     estimationEnabled: false,
     deploymentEnabled: false,
     verificationEnabled: false,
@@ -72,6 +73,7 @@ test("capabilities require independent configuration and a unique disposable acc
   expect(features()).toEqual({
     walletDeploymentEnabled: false,
     codeCheckEnabled: true,
+    deploymentReadEnabled: true,
     estimationEnabled: false,
     deploymentEnabled: false,
     verificationEnabled: false,
@@ -91,6 +93,7 @@ test("capabilities require independent configuration and a unique disposable acc
   expect(features()).toEqual({
     walletDeploymentEnabled: false,
     codeCheckEnabled: true,
+    deploymentReadEnabled: true,
     estimationEnabled: true,
     deploymentEnabled: false,
     verificationEnabled: false,
@@ -101,6 +104,7 @@ test("capabilities require independent configuration and a unique disposable acc
   expect(features()).toEqual({
     walletDeploymentEnabled: false,
     codeCheckEnabled: true,
+    deploymentReadEnabled: true,
     estimationEnabled: true,
     deploymentEnabled: true,
     verificationEnabled: true,

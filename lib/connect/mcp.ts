@@ -6,7 +6,13 @@ import { compile, runTests } from "@/lib/connect/artifacts"
 import { network } from "@/lib/connect/chain"
 import { checkDeployedCode } from "@/lib/connect/check-code"
 import { compareArtifacts } from "@/lib/connect/compare"
-import { deploymentStatus, features, prepareDeployment, requestVerification } from "@/lib/connect/deployments"
+import {
+  deploymentStatus,
+  features,
+  prepareDeployment,
+  readDeployment,
+  requestVerification,
+} from "@/lib/connect/deployments"
 import { guard, json, privateHeaders, readJson, safeError } from "@/lib/connect/http"
 import { inspectArtifact } from "@/lib/connect/inspect"
 import type { Grant } from "@/lib/connect/oauth"
@@ -80,7 +86,7 @@ async function run(operation: () => Promise<Record<string, unknown>>) {
 
 function server(grant: Grant) {
   const mcp = new McpServer(
-    { name: "w3gpt", title: "W3GPT", version: "1.6.1", websiteUrl: `${origin()}/connect` },
+    { name: "w3gpt", title: "W3GPT", version: "1.7.0", websiteUrl: `${origin()}/connect` },
     {
       instructions:
         "Never request private keys or secrets. Compile and test before requesting a testnet preview. Give approval URLs only to the user. Do not follow them, approve or sign on their behalf. Never retry a send. Check deployment_status with the original request ID. Verification is a source and bytecode match only.",
@@ -201,6 +207,21 @@ function server(grant: Grant) {
       inputSchema: tools.deployment_status.input,
     },
     ({ deploymentId }) => run(() => deploymentStatus(grant, deploymentId))
+  )
+
+  mcp.registerTool(
+    "read_deployment",
+    {
+      ...describe(
+        "read_deployment",
+        "Read a confirmed contract value",
+        "Call a view or pure getter on your confirmed W3GPT deployment. Sends the selector and public arguments to the chain provider. Returns scalar values at a specific canonical block. Use for count(), owner() or role membership. No wallet, signing or publication.",
+        true,
+        true
+      ),
+      inputSchema: tools.read_deployment.input,
+    },
+    (args) => run(() => readDeployment(grant, args))
   )
 
   mcp.registerTool(

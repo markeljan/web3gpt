@@ -3,7 +3,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { serve } from "bun"
 import { toHex } from "viem"
 import { identity, login, site } from "@/test/helpers/connect"
-import { httpSpy, localFetch, simulation } from "@/test/helpers/connect-network"
+import { httpSpy, localFetch, simulation, views } from "@/test/helpers/connect-network"
 
 const { POST, GET } = await import("@/app/mcp/route")
 const { POST: decision } = await import("@/app/connect/decision/route")
@@ -113,6 +113,8 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     const preview = { artifactId, chainId: 80_002, testId: tests.testId, requestId: deploymentId }
     const plan = async (updates = {}) => call("prepare_deployment", { ...preview, ...updates })
     const status = () => call("deployment_status", { deploymentId })
+    const read = (extra = {}) =>
+      call("read_deployment", { deploymentId, artifactId, chainId: 80_002, call: "count()", ...extra })
     const verify = () => call("request_verification", { deploymentId })
     expect((await plan({ testId: toHex(0, { size: 32 }) })).code).toBe("TEST_FAILED")
     expect((await plan({ chainId: 11_155_111 })).code).toBe("WRONG_CHAIN")
@@ -156,6 +158,8 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     expect(simulation.sends).toBe(1)
     const pending = await status()
     expect(pending.status).toBe("pending")
+    expect((await read()).code).toBe("NOT_CONFIRMED")
+    expect(views.calls).toBe(0)
     expect(pending.transactionUrl).toContain("/tx/0x")
     expect((await verify()).code).toBe("NOT_CONFIRMED")
     expect((await browser(approve)).status).toBe(409)
@@ -172,6 +176,8 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     simulation.alteredInput = false
     simulation.reorg = true
     expect((await status()).status).toBe("pending")
+    expect((await read()).code).toBe("NOT_CONFIRMED")
+    expect(views.calls).toBe(0)
     simulation.reorg = false
     simulation.revert = true
     expect((await status()).status).toBe("reverted")
@@ -180,6 +186,58 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     expect(recorded.status).toBe("confirmed")
     expect(recorded.explorerUrl).toContain("/address/0x")
     expect(recorded.verification).toBe("unrequested")
+    expect((await read({ call: "inc()" })).code).toBe("INVALID_READ")
+    expect((await read({ call: "0x06661abd" })).code).toBe("INVALID_REQUEST")
+    expect((await read({ call: "count()", args: ["PRIVATE_VALUE"] })).code).toBe("INVALID_READ")
+    expect((await read({ chainId: 11_155_111 })).code).toBe("WRONG_CHAIN")
+    expect((await read({ artifactId: updated.artifactId })).code).toBe("REQUEST_CONFLICT")
+    expect((await read({ address: recorded.address })).code).toBe("INVALID_REQUEST")
+    expect((await read({ from: recorded.address })).code).toBe("INVALID_REQUEST")
+    expect((await read({ value: "1" })).code).toBe("INVALID_REQUEST")
+    expect((await read({ at: "pending" })).code).toBe("INVALID_REQUEST")
+    expect((await read({ rpc: "https://other.invalid" })).code).toBe("INVALID_REQUEST")
+    expect(views.calls).toBe(0)
+    const initial = await read()
+    expect(initial).toMatchObject({
+      status: "read",
+      call: "count()",
+      deploymentId,
+      artifactId,
+      chainId: 80_002,
+      address: recorded.address,
+      transactionHash: recorded.transactionHash,
+      at: "deployment",
+      blockNumber: recorded.blockNumber,
+      blockHash: recorded.blockHash,
+      returnTypes: ["uint256"],
+      returns: ["41"],
+    })
+    const latest = await read({ at: "latest" })
+    expect(latest).toMatchObject({ status: "read", at: "latest", blockNumber: "17", returns: ["41"] })
+    expect(latest.blockHash).not.toBe(recorded.blockHash)
+    expect(views.calls).toBe(2)
+    expect(views.pinnedCode).toBe(2)
+    views.mode = "staleBlock"
+    expect((await read({ at: "latest" })).code).toBe("READ_FAILED")
+    views.mode = "changedCode"
+    expect((await read()).code).toBe("READ_FAILED")
+    expect(views.calls).toBe(2)
+    views.mode = "trailingData"
+    expect((await read()).code).toBe("READ_FAILED")
+    views.mode = "unavailable"
+    expect((await read()).code).toBe("READ_FAILED")
+    views.mode = "reorgDuringRead"
+    expect((await read({ at: "latest" })).code).toBe("READ_FAILED")
+    simulation.reorg = false
+    views.mode = "ok"
+    process.env.VERCEL_ENV = "preview"
+    process.env.VERCEL_URL = "connect.example"
+    expect((await read()).code).toBe("CODE_CHECK_DISABLED")
+    delete process.env.VERCEL_ENV
+    delete process.env.VERCEL_URL
+    expect(simulation.sends).toBe(1)
+    expect(simulation.publications).toBe(0)
+    note("Read count() = 41 at the confirmed deployment block and latest block. Rejected a write and changed runtime.")
     const codeInput = { artifactId, chainId: 80_002, address: recorded.address }
     const checkCode = (extra = {}) => call("check_deployed_code", { ...codeInput, ...extra })
     const creation = { transactionHash: recorded.transactionHash }
