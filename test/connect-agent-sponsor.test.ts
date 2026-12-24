@@ -85,8 +85,18 @@ test("explicit W3GPT sponsorship is pinned to production Sepolia and the owner's
     process.env.W3GPT_CONNECT_AGENT_SEPOLIA = address
     simulation.gas = 500_000
     expect(await prepare().catch(failure)).toMatchObject({ code: "COST_LIMIT" })
+    simulation.gas = 310_000
+    const capped = await prepareDeployment(grant, { ...input, requestId: crypto.randomUUID() })
+    expect(BigInt(capped.quote.maxCostWei)).toBeLessThanOrEqual(1_000_000_000_000_000n)
+    expect(BigInt(capped.quote.maxFeePerGas)).toBe(1_000_000_000_000_000n / BigInt(capped.quote.gas))
     simulation.gas = 150_000
+    simulation.balance = 450_000_000_000_000n
+    const balanceLimited = await prepareDeployment(grant, { ...input, requestId: crypto.randomUUID() })
+    expect(BigInt(balanceLimited.quote.maxCostWei)).toBe(simulation.balance)
+    simulation.balance = 10n ** 18n
     const plan = await prepare()
+    expect(plan.quote.maxFeePerGas).toBe("3400000000")
+    expect(plan.quote.maxPriorityFeePerGas).toBe("1000000000")
     expect(plan).toMatchObject({
       sponsor: "w3gpt",
       signer: "sponsored",
@@ -120,6 +130,12 @@ test("explicit W3GPT sponsorship is pinned to production Sepolia and the owner's
     simulation.nonce = 1
     expect((await browser(allow)).ok).toBe(false)
     simulation.nonce = 0
+    // A rise beyond the reviewed cap fails without a send. A smaller rise
+    // within the original cap needs no repricing or change to the intent.
+    simulation.baseFeePerGas = 2_100_000_000n
+    expect((await browser(allow)).ok).toBe(false)
+    simulation.baseFeePerGas = 1_600_000_000n
+    expect(await prepare()).toEqual(plan)
     expect(simulation.sends).toBe(0)
     expect((await browser(allow)).ok).toBe(true)
     expect((await browser(allow)).status).toBe(409)
@@ -133,6 +149,7 @@ test("explicit W3GPT sponsorship is pinned to production Sepolia and the owner's
     expect(simulation.publications).toBe(0)
     // Simulate a web deployment winning the next pending nonce while Connect is open.
     simulation.nonce = 1
+    simulation.baseFeePerGas = 1_000_000_000n
     const next = crypto.randomUUID()
     await prepareDeployment(grant, { ...input, requestId: next })
     const another = await approval(next)
