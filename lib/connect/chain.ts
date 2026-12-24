@@ -175,9 +175,19 @@ export async function estimate(chainId: number, data: Hex, walletAddress?: Addre
   const client = await rpc(chainId)
   const { nonce, balance, gas, fees } = await conditions(client, address, data)
   const gasLimit = withGasHeadroom(gas)
-  const { maxFeePerGas: fee, maxPriorityFeePerGas: tip } = fees
-  checkCost(gasLimit, fee, tip, balance, chainId)
+  const { maxFeePerGas: estimateFee, maxPriorityFeePerGas: tip } = fees
+  checkCost(gasLimit, estimateFee, tip, balance, chainId)
+  let fee = estimateFee
   if (sponsor) {
+    agentCost(gasLimit * estimateFee)
+    // A review can span several blocks. Budget up to twice the estimated
+    // base component in the preview only. Never raise a tip or a signed cap.
+    const budget = balance < agentCostCap ? balance : agentCostCap
+    const available = budget / gasLimit
+    const padded = estimateFee + (estimateFee - tip)
+    // biome-ignore lint/complexity/useMathMinMax: Math.min cannot compare bigint amounts.
+    fee = padded < available ? padded : available
+    checkCost(gasLimit, fee, tip, balance, chainId)
     agentCost(gasLimit * fee)
   }
   const quote = {
