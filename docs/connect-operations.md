@@ -48,6 +48,8 @@ Only `VERCEL_ENV=production` can expose the shared option. A missing key, mismat
 
 Both web and Connect reserve the pending nonce with atomic SET NX for 24 hours before signing. Protect this shared store and drain old web revisions when enabling the option. Keep reservations after an uncertain result. Reconcile the original ID and public transaction hash before any new attempt. A reservation without a matching pending transaction can stall this account. Never delete the lock to force a retry.
 
+When a complete pre-signing RPC check shows a changed nonce or gas or fee estimates above the approved limits, the shared sponsor closes that request with the same atomic decision key used by approval and decline. The owner page, MCP status and idempotent preview report `expired` and an `expiryReason`. The browser decision keeps the `STALE_PLAN` error. Missing data, ambiguous RPC errors and post-claim failures cannot produce this conclusion. Never treat a generic error as proof of no send. On rollback, leave existing decision records in place. Older readers will show these closed quotes as `unknown` and still refuse to sign them.
+
 Run `bun run connect:demo` for the disposable ownership comparison. Both synthetic receipts confirm. With an explicit constructor owner the intended account has admin access and the sponsor is denied. With `owner = msg.sender` the test catches the reversed privileges by reading the actual created state. The fixture makes no live request. Run `bun test --isolate test/connect-agent-sponsor.test.ts test/connect-agent-nonce.test.ts` after the demo for the signer and nonce checks. To disable this mode, remove the public pin, redeploy, drain old revisions and leave status and receipt reads available.
 
 ## Externally signed creations

@@ -137,6 +137,33 @@ test("the review page prohibits framing and keeps an Origin on same-site native 
   )
 })
 
+test("closed sponsor quotes explain recovery without offering approval or claiming a send", () => {
+  const id = "9946fba4-c64c-4450-b965-2936b404a068"
+  const closed = renderToStaticMarkup(
+    <RequestStatus
+      id={id}
+      outcome={{
+        status: "expired",
+        expiryReason: "fee_cap_exceeded",
+        message:
+          "The new network fee estimate exceeds the reviewed fee cap. Nothing was signed or sent for this request.",
+      }}
+    />
+  )
+  expect(closed).toContain("Quote expired before signing")
+  expect(closed).toContain("Nothing was signed or sent for this request")
+  expect(closed).toContain(`href="/connect?status=${id}"`)
+  expect(closed).not.toContain("Approve and send")
+  expect(closed).not.toContain("/connect?deploy=")
+  const waiting = renderToStaticMarkup(
+    <RequestStatus id={id} outcome={{ status: "awaiting_approval", expiresAt: 10_000 }} />
+  )
+  expect(waiting).toContain("Review open until Thu, 01 Jan 1970 00:00:10 GMT")
+  const expired = renderToStaticMarkup(<RequestStatus id={id} outcome={{ status: "expired" }} />)
+  expect(expired).toContain("This review has closed")
+  expect(expired).not.toContain("before signing")
+})
+
 test("status refresh is read-only and offers source links only for a confirmed match", () => {
   const id = "9946fba4-c64c-4450-b965-2936b404a068"
   const transactionUrl = "https://explorer.invalid/tx/example"

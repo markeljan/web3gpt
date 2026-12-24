@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button"
 
 export type Outcome = {
   status?: string
+  expiryReason?: "nonce_changed" | "gas_limit_exceeded" | "fee_cap_exceeded"
+  expiresAt?: number
   verification?: string
   verificationProvider?: string | null
   message?: string
@@ -46,6 +48,36 @@ function ExplorerLink({ href, children }: { href: string; children: string }) {
   )
 }
 
+function StatusHeading({ outcome }: { outcome: Outcome }) {
+  const { network, status } = outcome
+  const quoteClosed = status === "expired" && outcome.expiryReason && !outcome.transactionHash
+  return (
+    <>
+      <div className="space-y-1">
+        {network ? (
+          <p className="text-muted-foreground text-sm">
+            {network.name} · Chain {network.chainId}
+          </p>
+        ) : null}
+        <h1 className="text-xl font-semibold">{quoteClosed ? "Quote expired before signing" : "Request status"}</h1>
+      </div>
+      {outcome.message ? <p>{outcome.message}</p> : null}
+      {status === "expired" && !outcome.message ? (
+        <p>This review has closed. Check the original request with your assistant before requesting a new estimate.</p>
+      ) : null}
+      {status === "awaiting_approval" && outcome.expiresAt ? (
+        <p>Review open until {new Date(outcome.expiresAt).toUTCString()}. Refreshing this page cannot approve it.</p>
+      ) : null}
+      {status === "awaiting_signature" ? (
+        <p>
+          Only the original approval page can finish signing and broadcast. W3GPT has no recorded submission. Check this
+          request again before taking any other action.
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 export function RequestStatus({ id, outcome }: { id: string; outcome: Outcome }) {
   const { network, status, verification } = outcome
   const confirmed = status === "confirmed"
@@ -53,21 +85,7 @@ export function RequestStatus({ id, outcome }: { id: string; outcome: Outcome })
   const pending = status === "pending" || status === "unknown"
   return (
     <div aria-live="polite" className="mx-auto max-w-2xl space-y-5 rounded-2xl border p-5 sm:p-6">
-      <div className="space-y-1">
-        {network ? (
-          <p className="text-muted-foreground text-sm">
-            {network.name} · Chain {network.chainId}
-          </p>
-        ) : null}
-        <h1 className="text-xl font-semibold">Request status</h1>
-      </div>
-      {outcome.message ? <p>{outcome.message}</p> : null}
-      {status === "awaiting_signature" ? (
-        <p>
-          Only the original approval page can finish signing and broadcast. W3GPT has no recorded submission. Check this
-          request again before taking any other action.
-        </p>
-      ) : null}
+      <StatusHeading outcome={outcome} />
       <Pairs
         entries={{
           Request: id,

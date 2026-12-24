@@ -13,6 +13,7 @@ import {
   network,
   prepareSend,
   prepareWalletSend,
+  QuoteChanged,
   signingEnabled,
   walletEnabled,
 } from "@/lib/connect/chain"
@@ -261,6 +262,16 @@ export async function statusForOwner(owner: string, id: string) {
   return statusForPlan(await loadPlan(owner, id))
 }
 
+const quoteChanges = {
+  nonce_changed: "The sponsor’s transaction nonce changed.",
+  gas_limit_exceeded: "The new gas estimate exceeds the reviewed gas limit.",
+  fee_cap_exceeded: "The new network fee estimate exceeds the reviewed fee cap.",
+} satisfies Record<QuoteChanged["reason"], string>
+
+function isQuoteChange(decision: string | null): decision is QuoteChanged["reason"] {
+  return decision !== null && Object.hasOwn(quoteChanges, decision)
+}
+
 async function statusForPlan(plan: Plan) {
   const info = publicPlan(plan)
   const txHash = await read<Hash>(event(plan, "hash"))
@@ -268,6 +279,15 @@ async function statusForPlan(plan: Plan) {
     const decision = await read<string>(event(plan, "deploy"))
     if (decision === "declined") {
       return { ...info, status: "declined" }
+    }
+    if (plan.sponsor && isQuoteChange(decision)) {
+      return {
+        ...info,
+        status: "expired",
+        expiryReason: decision,
+        retryable: false,
+        message: `${quoteChanges[decision]} Nothing was signed or sent for this request. Ask your assistant for a fresh estimate with a new request ID and review it separately.`,
+      }
     }
     if (plan.ownWallet && decision?.startsWith("wallet:") && !(await read(event(plan, "broadcast")))) {
       const expired = plan.expiresAt <= Date.now() || !(await activeGrant(plan.grantId))
@@ -356,7 +376,7 @@ export async function review(owner: string, id: string, action: Action) {
   }
 }
 
-async function claim(plan: Plan, action: Action, choice: "approved" | "declined") {
+async function claim(plan: Plan, action: Action, choice: "approved" | "declined" | QuoteChanged["reason"]) {
   if (!(await put(event(plan, action), choice, DAY))) {
     throw new ConnectError("ALREADY_USED")
   }
@@ -379,7 +399,19 @@ async function send(plan: Plan, ticket: Challenge) {
   const { quote, metadata } = plan
   const { build } = await findBuild(plan, metadata.artifactId)
   await requirePassed(plan, metadata.artifactId, plan.testId)
-  const sign = await prepareSend(quote, initCode(build), plan.sponsor)
+  const sign = await prepareSend(quote, initCode(build), plan.sponsor).catch(async (error: unknown) => {
+    if (!(plan.sponsor && error instanceof QuoteChanged)) {
+      throw error
+    }
+    // Compete for the exact same one-use decision as approval and decline.
+    // Only the winner can report a closed quote. A concurrent send wins or
+    // loses this claim before it can reserve a nonce or produce a signature.
+    await claim(plan, "deploy", error.reason)
+    return null
+  })
+  if (!sign) {
+    return
+  }
   await limit("deploy", plan.owner, 3, 3600)
   await limit("deploy", "shared", 25, DAY)
   if (plan.sponsor) {
