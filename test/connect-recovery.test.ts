@@ -20,7 +20,13 @@ test("scope and TTL boundaries, closed budgets and no re-broadcast after a lost 
   })
   await expect(findBuild({ ...grant, owner: "999" }, artifactId)).rejects.toThrow()
   await expect(findBuild({ ...grant, clientId: "other" }, artifactId)).rejects.toThrow()
-  const tests = await runTests(grant, { artifactId, cases: [{ call: "ok()", expect: "success" }] })
+  const tests = await runTests(grant, {
+    artifactId,
+    cases: [
+      { call: "ok()", expect: "success" },
+      { call: "0x", expect: "revert" },
+    ],
+  })
   if (!tests.testId) {
     throw new Error("Missing test result")
   }

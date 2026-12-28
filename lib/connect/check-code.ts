@@ -12,12 +12,17 @@ import type { z } from "zod"
 import type { Metadata, Principal } from "@/lib/connect/artifacts"
 import { findBuild } from "@/lib/connect/artifacts"
 import { network, rpc } from "@/lib/connect/chain"
+import { matchesRuntime } from "@/lib/connect/runtime"
 import type { checkCodeInput } from "@/lib/connect/schema"
 import { ConnectError, limit } from "@/lib/connect/storage"
 
 type Client = Awaited<ReturnType<typeof rpc>>
 const blockHashPattern = /^0x[0-9a-f]{64}$/iu
 const bytesPattern = /^0x(?:[0-9a-f]{2})*$/iu
+const coverage =
+  "The comparison covers deployed code and, if supplied, the direct creation transaction. It does not check published source, proxy implementations, storage or security."
+const immutableCoverage =
+  "Immutable values are left out, so expectedRuntimeHash is not the hash of the deployed code. A creation_match covers the constructor arguments that set them."
 
 // A public chain can establish a bytecode match without disclosing the build
 // to the RPC. This is deliberately separate from explorer publication.
@@ -85,12 +90,9 @@ export async function checkDeployedCode(principal: Principal, input: z.infer<typ
     throw new ConnectError("INVALID_REQUEST")
   }
   const { artifactId, chainId } = input
-  const { metadata } = await findBuild(principal, artifactId)
+  const { metadata, build } = await findBuild(principal, artifactId)
   if (chainId !== metadata.chainId) {
     throw new ConnectError("WRONG_CHAIN")
-  }
-  if (metadata.hasImmutables) {
-    throw new ConnectError("UNSUPPORTED_ARTIFACT")
   }
   const address = getAddress(input.address)
   const hash = input.transactionHash?.toLowerCase() as Hash | undefined
@@ -103,7 +105,9 @@ export async function checkDeployedCode(principal: Principal, input: z.infer<typ
     ...(hash ? { transactionHash: hash, transactionUrl: `${explorer}/tx/${hash}` } : {}),
     expectedRuntimeHash: metadata.runtimeBytecodeHash,
     sourceVerification: "not_checked",
-    note: "The comparison covers deployed code and, if supplied, the direct creation transaction. It does not check published source, proxy implementations, storage or security.",
+    ...(metadata.hasImmutables
+      ? { immutableValues: "not_checked", note: `${coverage} ${immutableCoverage}` }
+      : { note: coverage }),
   }
   await limit("code-check", principal.owner, 20)
   const client = await rpc(chainId)
@@ -129,10 +133,10 @@ export async function checkDeployedCode(principal: Principal, input: z.infer<typ
   if (result.status === "pending" || result.status === "reverted" || result.status === "creation_mismatch") {
     return { ...observed, ...result }
   }
-  if (!runtimeHash) {
+  if (!(code && runtimeHash)) {
     return { ...observed, status: "no_code" }
   }
-  if (runtimeHash !== metadata.runtimeBytecodeHash) {
+  if (!matchesRuntime(code, metadata.runtimeBytecodeHash, build.immutableReferences)) {
     return { ...observed, status: "runtime_mismatch" }
   }
   return { ...observed, ...result }

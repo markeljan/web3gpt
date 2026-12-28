@@ -86,7 +86,7 @@ async function run(operation: () => Promise<Record<string, unknown>>) {
 
 function server(grant: Grant) {
   const mcp = new McpServer(
-    { name: "w3gpt", title: "W3GPT", version: "1.7.0", websiteUrl: `${origin()}/connect` },
+    { name: "w3gpt", title: "W3GPT", version: "1.8.0", websiteUrl: `${origin()}/connect` },
     {
       instructions:
         "Never request private keys or secrets. Compile and test before requesting a testnet preview. Give approval URLs only to the user. Do not follow them, approve or sign on their behalf. Never retry a send. Check deployment_status with the original request ID. Verification is a source and bytecode match only.",
@@ -127,7 +127,7 @@ function server(grant: Grant) {
       ...describe(
         "compile_contract",
         "Compile a Solidity contract",
-        "Compile private Solidity with pinned solc, an entry file and up to 8 supplied local dependencies. No remote imports. Returns hashes, file locations and safe diagnostics. Builds expire after 24 hours.",
+        "Compile private Solidity with pinned solc, an entry file and up to 8 supplied local dependencies. No remote imports. Returns hashes, file locations and safe diagnostics. A warning of kind Constructor means that creation failed in the local EVM, so tests and deployment will refuse the build. Builds expire after 24 hours.",
         false,
         false
       ),
@@ -170,7 +170,7 @@ function server(grant: Grant) {
       ...describe(
         "run_tests",
         "Run isolated contract tests",
-        "Test separate calls sharing persistent contract state. Check typed arguments, callers, exact returns, custom errors, events and execution gas budgets. Set eventArgs with emits or revertArgs with a named revertWith to check all scalar values. simulatedValueWei tests payable methods only inside the disposable EVM. No RPC or real funds.",
+        "Test separate calls sharing persistent contract state. Check typed arguments, callers, exact returns, custom errors, events, exceptions such as running out of gas, and execution gas budgets. Gas follows the current rules of the build’s testnet. Set eventArgs with emits or revertArgs with a named revertWith to check all scalar values. simulatedValueWei tests payable methods only inside the disposable EVM. A testId needs a passing suite that checks at least one result. No RPC or real funds.",
         false,
         false
       ),
@@ -185,7 +185,7 @@ function server(grant: Grant) {
       ...describe(
         "prepare_deployment",
         "Preview a testnet deployment",
-        "Send creation bytecode and arguments to the testnet RPC for a zero-value estimate. Use walletAddress for the human’s disposable testnet signer if walletDeploymentEnabled. For sponsored Sepolia gas set sponsor to w3gpt only if agentSponsor is advertised, with no walletAddress. Omit both only for a dedicated signer if estimationEnabled. The human must review and approve. Never request a key or signed bytes. Reuse requestId for retries.",
+        "Send creation bytecode and arguments to the testnet RPC for a zero-value estimate. Use walletAddress for the human’s disposable testnet signer if walletDeploymentEnabled. For sponsored Sepolia gas set sponsor to w3gpt only if agentSponsor is advertised, with no walletAddress. Omit both only for a dedicated signer if estimationEnabled. The gas limit is the network’s estimate plus 25%. Sepolia charges about 1,530 gas for each byte of code, so millions of gas are normal there. The human must review and approve. Never request a key or signed bytes. Reuse requestId for retries.",
         false,
         true
       ),

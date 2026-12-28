@@ -1,7 +1,9 @@
 import "server-only"
 import { concatHex, keccak256 } from "viem"
+import { checksResult } from "@/lib/connect/assertions"
 import type { Grant } from "@/lib/connect/oauth"
 import { projectSources } from "@/lib/connect/project"
+import type { ImmutableReferences } from "@/lib/connect/runtime"
 import type { Build, CompileInput, TestCase } from "@/lib/connect/schema"
 import { ConnectError, DAY, hash, limit, put, read } from "@/lib/connect/storage"
 import { compileInSandbox, testInSandbox } from "@/lib/connect/worker"
@@ -42,6 +44,8 @@ export function describeArtifact(input: CompileInput, build: Build) {
 }
 export type Metadata = ReturnType<typeof describeArtifact>
 export type Artifact = { metadata: Metadata; build: Build; expiresAt: number }
+// What deployed code is compared with. A build expires before its receipts do.
+export type Expected = { metadata: Metadata; immutableReferences?: ImmutableReferences }
 export type Principal = Pick<Grant, "owner" | "clientId">
 const artifactKey = ({ owner, clientId }: Principal, id: string) => `artifact:${owner}:${clientId}:${id}`
 const testKey = (principal: Principal, id: string) => `tests:${artifactKey(principal, id)}`
@@ -75,33 +79,52 @@ export async function compile(principal: Principal, input: CompileInput) {
   const artifact = { metadata, build, expiresAt: Date.now() + DAY * 1000 }
   const stored = await put(artifactKey(principal, metadata.artifactId), artifact, DAY)
   const current = stored ? artifact : await findBuild(principal, metadata.artifactId)
-  return { ...current.metadata, expiresAt: current.expiresAt, diagnostics: current.build.diagnostics }
+  return { ...current.metadata, expiresAt: current.expiresAt, diagnostics: build.diagnostics }
 }
 
-// A test record is bound to its runner semantics as well as its suite.
-const runner = "cancun-independent-calls-v2"
+// A test record is bound to its runner semantics as well as its suite. Each
+// runner follows the gas rules of one testnet since the named upgrade.
+const runners = { 80002: "amoy-chicago-v3", 11155111: "sepolia-glamsterdam-v3" } as const
+const unchecked =
+  "Every call passed, but none checks a result, so there is no testId. Add an expected return value, revert, exception or event to at least one case."
+
 export async function runTests(principal: Principal, input: { artifactId: string; cases: TestCase[] }) {
   const { artifactId, cases } = input
   await limit("tests", principal.owner, 24)
   const artifact = await findBuild(principal, artifactId)
   const output = await testInSandbox(artifact.metadata.chainId, artifact.build, cases)
   if (output.kind === "error") {
-    throw new ConnectError(output.code)
+    throw new ConnectError(output.code, output.diagnostics)
   }
   if (output.kind !== "tested") {
     throw new ConnectError("SANDBOX_FAILED")
   }
-  const passed = output.results.length === cases.length && output.results.every((result) => result.passed)
-  const testId = sha256(JSON.stringify({ runner, artifactId, cases }))
-  if (passed) {
-    await put(testKey(principal, testId), { runner, artifactId, count: cases.length }, DAY)
+  const { creationGasUsed, results } = output
+  const runner = runners[artifact.metadata.chainId]
+  const passed = results.length === cases.length && results.every((result) => result.passed)
+  const count = cases.filter(checksResult).length
+  const testId = passed && count ? sha256(JSON.stringify({ runner, artifactId, cases })) : undefined
+  if (testId) {
+    await put(testKey(principal, testId), { runner, artifactId, count }, DAY)
   }
-  return { runner, artifactId, passed, results: output.results, ...(passed ? { testId } : {}) }
+  return {
+    runner,
+    artifactId,
+    passed,
+    creationGasUsed,
+    results,
+    ...(testId ? { testId } : {}),
+    ...(passed && !testId ? { message: unchecked } : {}),
+  }
 }
 
 export async function requirePassed(principal: Principal, artifactId: string, testId: string) {
   const suite = await read<{ runner?: string; artifactId: string; count: number }>(testKey(principal, testId))
-  if (!suite || suite.runner !== runner || suite.artifactId !== artifactId || suite.count < 1) {
+  if (
+    !(suite && Object.values(runners).some((runner) => runner === suite.runner)) ||
+    suite.artifactId !== artifactId ||
+    suite.count < 1
+  ) {
     throw new ConnectError("TEST_FAILED")
   }
   return suite.count

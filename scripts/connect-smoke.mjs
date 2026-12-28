@@ -50,7 +50,7 @@ function counter(sample) {
   check(add.emits === "Changed(uint256)" && add.eventArgs.join(",") === "42" && add.outcome === "return")
   check(count.call === "count()" && count.returns.join(",") === "42" && count.outcome === "return")
   check(reset.revertWith === "NotAllowed()" && reset.revertArgs.length === 0 && reset.outcome === "revert")
-  check(sample.checks.map((c) => c.gasUsed).join(",") === "6408,2259,207")
+  check(sample.checks.map((c) => c.gasUsed).join(",") === "8928,5619,207")
 }
 
 async function request(send, path, rpc) {

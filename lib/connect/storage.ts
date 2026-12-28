@@ -27,9 +27,9 @@ export const messages = {
   RECOMPILE_REQUIRED:
     "This build predates ABI inspection. Recompile the same sources to inspect the interface or storage.",
   RUNTIME_MISMATCH: "The constructor installed different code from the compiled runtime. No test record was issued.",
-  CONSTRUCTOR_FAILED: "Creation failed in the local EVM. Check the constructor and gas budget.",
-  UNSUPPORTED_ARTIFACT:
-    "Provide one named, deployable contract within EVM size limits and without external libraries. Deployment requires a fixed runtime without immutable references.",
+  CONSTRUCTOR_FAILED:
+    "Creation failed in the local EVM. The diagnostic says how. Fix the constructor and compile again.",
+  UNSUPPORTED_ARTIFACT: "Provide one named, deployable contract within EVM size limits and without external libraries.",
   SANDBOX_FAILED: "Compiler worker unavailable or resource limit reached. Try a smaller contract or fewer tests.",
   TEST_FAILED:
     "Run a fresh passing test suite against this exact artifact with the current runner before requesting deployment.",

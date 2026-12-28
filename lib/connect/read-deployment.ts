@@ -1,8 +1,9 @@
 import "server-only"
 import type { AbiFunction, AbiParameter, Address, Hash, Hex } from "viem"
-import { concatHex, decodeAbiParameters, keccak256, toFunctionSelector, toFunctionSignature, zeroAddress } from "viem"
+import { concatHex, decodeAbiParameters, toFunctionSelector, toFunctionSignature, zeroAddress } from "viem"
 import { encodeArguments } from "@/lib/connect/assertions"
 import { rpc } from "@/lib/connect/chain"
+import { matchesRuntime } from "@/lib/connect/runtime"
 import type { Build, ReadDeploymentInput } from "@/lib/connect/schema"
 import { ConnectError } from "@/lib/connect/storage"
 
@@ -89,7 +90,7 @@ export function prepareRead(input: ReadDeploymentInput, build: Build) {
         typeof code !== "string" ||
         code.length !== build.runtime.length ||
         !bytes.test(code) ||
-        keccak256(code) !== runtimeHash
+        !matchesRuntime(code, runtimeHash, build.immutableReferences)
       ) {
         throw new ConnectError("READ_FAILED")
       }

@@ -85,7 +85,10 @@ test("checked event fields must belong to one log, and named reverts must match 
     { ...pay, eventArgs: [] },
     { ...denied, revertWith: undefined },
     { ...denied, revertWith: "0x12345678" },
-  ]) {
+    { ...denied, exception: "OUT_OF_GAS" },
+    { ...denied, expect: "exception" },
+    { ...pay, expect: "exception" },
+  ] satisfies TestCase[]) {
     expect(() => prepareCase(invalid, build)).toThrow()
   }
   const missing = await testInSandbox(80_002, { ...build, immutableReferences: undefined }, [pay])
@@ -111,5 +114,5 @@ test("a constructor cannot use an immutable to hide a substituted runtime", asyn
   }
   expect(compiled.build.hasImmutables).toBe(true)
   const result = await testInSandbox(80_002, compiled.build, [{ call: "forbidden()", expect: "success" }])
-  expect(result).toEqual({ kind: "error", code: "RUNTIME_MISMATCH" })
+  expect(result).toMatchObject({ kind: "error", code: "RUNTIME_MISMATCH" })
 }, 20_000)

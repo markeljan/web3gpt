@@ -257,7 +257,8 @@ export function Review({ item }: { item: Item }) {
               "Compiler input": artifact.compilerInputSha256,
               "Constructor inputs": artifact.constructorArgsSha256,
               "Creation bytecode": artifact.creationBytecodeHash,
-              "Runtime bytecode": artifact.runtimeBytecodeHash,
+              [artifact.hasImmutables ? "Runtime bytecode without immutables" : "Runtime bytecode"]:
+                artifact.runtimeBytecodeHash,
               Tests: item.testId,
             }}
           />

@@ -158,6 +158,10 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   the dedicated signer. Only explicit `sponsor: "w3gpt"` on production Sepolia may request the
   pinned web deployer. Keep the shared nonce lock and both web and Connect limits.
   Test only with local doubles unless the operator explicitly authorizes a live action.
+- The test runner charges gas by the current rules of each testnet (`lib/connect/evm.ts`), pinned to
+  live measurements in `test/connect-gas-rules.test.ts`. When a testnet upgrades or EthereumJS is
+  updated, measure again as `docs/connect-operations.md` describes. A changed rule needs a new runner
+  name, because test IDs are bound to it.
 - Keep the two marketplaces and host manifests in sync. A local plugin installation is
   independent of public directory publication.
 

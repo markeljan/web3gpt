@@ -1,10 +1,10 @@
 import "server-only"
 import type { Address, Hash, Hex } from "viem"
-import { keccak256 } from "viem"
 import { z } from "zod"
-import type { Artifact, Metadata } from "@/lib/connect/artifacts"
+import type { Artifact, Expected, Metadata } from "@/lib/connect/artifacts"
 import type { Submission, Verification } from "@/lib/connect/explorer"
 import { sourceMatches } from "@/lib/connect/explorer"
+import { matchesRuntime } from "@/lib/connect/runtime"
 import { sourcifyRequest } from "@/lib/connect/sourcify-http"
 import { put, read } from "@/lib/connect/storage"
 
@@ -53,7 +53,13 @@ export async function submitSourcify({ build, metadata }: Artifact, address: Add
   return { state: "unknown" }
 }
 
-export function matchSourcify(value: unknown, metadata: Metadata, address: Address, hash: Hash): Verification {
+// Sourcify leaves immutable values out of its own exact match, as we do here.
+export function matchSourcify(
+  value: unknown,
+  { metadata, immutableReferences }: Expected,
+  address: Address,
+  hash: Hash
+): Verification {
   const parsed = contract.safeParse(value)
   if (!parsed.success) {
     return "unknown"
@@ -69,7 +75,7 @@ export function matchSourcify(value: unknown, metadata: Metadata, address: Addre
     compilation.language.toLowerCase() !== "solidity" ||
     compiler(compilation.compilerVersion) !== compiler(metadata.compilerVersion) ||
     compilation.fullyQualifiedName !== name(metadata) ||
-    keccak256(result.runtimeBytecode.onchainBytecode as Hex) !== metadata.runtimeBytecodeHash ||
+    !matchesRuntime(result.runtimeBytecode.onchainBytecode as Hex, metadata.runtimeBytecodeHash, immutableReferences) ||
     !sourceMatches(JSON.stringify(result.stdJsonInput), metadata)
   ) {
     return "mismatch"
@@ -80,10 +86,11 @@ export function matchSourcify(value: unknown, metadata: Metadata, address: Addre
 export async function sourcifyStatus(
   submission: Submission,
   address: Address,
-  metadata: Metadata,
+  expected: Expected,
   hash: Hash,
   key: string
 ): Promise<Verification> {
+  const { metadata } = expected
   if (submission.state === "failed") {
     return "failed"
   }
@@ -113,7 +120,7 @@ export async function sourcifyStatus(
   if (record.status !== 200) {
     return "unknown"
   }
-  const result = matchSourcify(record.value, metadata, address, hash)
+  const result = matchSourcify(record.value, expected, address, hash)
   if (result === "verified" || result === "mismatch") {
     await put(cache, result, 300)
   }

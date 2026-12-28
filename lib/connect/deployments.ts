@@ -1,7 +1,7 @@
 import "server-only"
 import type { Address, Hash } from "viem"
 import { getAddress, isAddress, zeroAddress } from "viem"
-import type { Metadata, Principal } from "@/lib/connect/artifacts"
+import type { Expected, Principal } from "@/lib/connect/artifacts"
 import { findBuild, initCode, requirePassed, sha256 } from "@/lib/connect/artifacts"
 import type { Quote } from "@/lib/connect/chain"
 import {
@@ -28,17 +28,17 @@ import { ConnectError, DAY, limit, origin, put, random, read } from "@/lib/conne
 import { checkDeployAllowance, getCallerId } from "@/lib/deploy-limits"
 import { agentSepolia, agentSponsorAddress, reserveAgentNonce } from "@/lib/solidity/agent-deployer"
 
-type Plan = Principal & {
-  ownWallet?: true
-  sponsor?: "w3gpt"
-  grantId: string
-  deploymentId: string
-  metadata: Metadata
-  testId: string
-  testsPassed: number
-  quote: Quote
-  expiresAt: number
-}
+type Plan = Principal &
+  Expected & {
+    ownWallet?: true
+    sponsor?: "w3gpt"
+    grantId: string
+    deploymentId: string
+    testId: string
+    testsPassed: number
+    quote: Quote
+    expiresAt: number
+  }
 export type Action = "deploy" | "verify"
 type Challenge = { action: Action; digest: string; expiresAt: number }
 const reviewWindow = 5 * 60 * 1000
@@ -139,9 +139,6 @@ export async function prepareDeployment(grant: Grant, input: PreviewInput) {
   if (metadata.chainId !== input.chainId) {
     throw new ConnectError("WRONG_CHAIN")
   }
-  if (metadata.hasImmutables) {
-    throw new ConnectError("UNSUPPORTED_ARTIFACT")
-  }
   const testsPassed = await requirePassed(grant, input.artifactId, input.testId)
   await limit("estimate", grant.owner, 10)
   const wallet = input.walletAddress ? getAddress(input.walletAddress) : undefined
@@ -157,6 +154,7 @@ export async function prepareDeployment(grant: Grant, input: PreviewInput) {
     clientId: grant.clientId,
     deploymentId: input.requestId,
     metadata,
+    ...(metadata.hasImmutables ? { immutableReferences: artifact.build.immutableReferences } : {}),
     testsPassed,
     testId: input.testId,
     quote,
@@ -171,7 +169,7 @@ async function confirmed(plan: Plan) {
   if (!hash) {
     throw new ConnectError("NOT_CONFIRMED")
   }
-  const receipt = await evidence(plan.quote, plan.metadata, hash)
+  const receipt = await evidence(plan, hash)
   if (receipt.status !== "confirmed") {
     throw new ConnectError("NOT_CONFIRMED")
   }
@@ -260,13 +258,7 @@ async function verification(
   const result = await read<Submission>(event(plan, "submission"))
   try {
     if (providerFor(publication) === "sourcify") {
-      return await sourcifyStatus(
-        result ?? { state: "unknown" },
-        address,
-        plan.metadata,
-        hash,
-        event(plan, "published")
-      )
+      return await sourcifyStatus(result ?? { state: "unknown" }, address, plan, hash, event(plan, "published"))
     }
     return await verificationStatus(result ?? { state: "unknown" }, address, plan.metadata)
   } catch {
@@ -325,7 +317,7 @@ async function statusForPlan(plan: Plan) {
     return { ...info, status: "awaiting_approval", approvalUrl: reviewURL(plan, "deploy") }
   }
   const tx = { ...info, transactionHash: txHash, transactionUrl: `${info.network.explorer}/tx/${txHash}` }
-  const receipt = await evidence(plan.quote, plan.metadata, txHash).catch(() => null)
+  const receipt = await evidence(plan, txHash).catch(() => null)
   if (!receipt) {
     return { ...tx, status: "unknown", retryable: false }
   }
