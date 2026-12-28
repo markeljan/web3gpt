@@ -1,6 +1,6 @@
 # Web3GPT
 
-[![CI](https://github.com/markeljan/web3gpt/actions/workflows/ci.yml/badge.svg)](https://github.com/markeljan/web3gpt/actions/workflows/ci.yml)
+[![Deploy](https://github.com/markeljan/web3gpt/actions/workflows/deploy.yml/badge.svg?event=push)](https://github.com/markeljan/web3gpt/actions/workflows/deploy.yml)
 
 **AI agents that write, compile, deploy and verify smart contracts.**
 
@@ -241,9 +241,23 @@ Optional limit overrides, with defaults in `lib/rate-limit.ts`:
 
 ### Deploying
 
-The app is built for Vercel. `vercel.json` schedules `/api/cron` (contract verification) every
-minute and allows API routes up to 300s, which a deployment turn can need. Set the environment
-variables above in the Vercel project.
+GitHub Actions builds the app and Vercel hosts it. A push to `main` runs
+`.github/workflows/deploy.yml`, which builds the site and uploads the finished output. Vercel's
+own Git builds are off (`git.deploymentEnabled` in `vercel.json`). A pull request is checked and
+built, but not deployed.
+
+Start the same workflow by hand (**Actions > Deploy > Run workflow**) to preview a branch, or to
+deploy `main` again after changing a `NEXT_PUBLIC_*` variable, because those values are fixed
+when the site is built.
+
+`vercel.json` also schedules `/api/cron` (contract verification) every minute and allows API
+routes up to 300s, which a deployment turn can need. Set the environment variables above in the
+Vercel project. The `NEXT_PUBLIC_*` ones must be of type Config there, because the workflow
+cannot read variables of type Secret.
+
+The workflow deploys only this repository. In a fork, remove `git` from `vercel.json` to let
+Vercel build it, or put your own team and project in `deploy.yml` and add an
+[OIDC policy](https://vercel.com/docs/cli/oidc-policies) for it.
 
 The agents platform, metis.fun, is deployed separately, from its own repository (not public
 yet). It needs nothing configured here: it reads the hub from the chain and calls this app's

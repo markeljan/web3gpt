@@ -1,8 +1,17 @@
 name: Deploy
 
-# GitHub Actions builds the site and uploads the finished output to Vercel, which
-# hosts it. For now this runs by hand only, and Vercel still builds main itself.
+# GitHub Actions builds the site and uploads the finished output to Vercel,
+# which only hosts it. Vercel's own Git builds are off (see vercel.json).
 on:
+  push:
+    branches: [ main ]
+    # Nothing in these paths ends up on the site.
+    paths-ignore:
+      - "*.md"
+      - "docs/**"
+      - "test/**"
+  # By hand: a preview of a branch, or production again after a NEXT_PUBLIC_*
+  # variable changed in Vercel. Those values are fixed when the site is built.
   workflow_dispatch:
     inputs:
       branch:
@@ -31,7 +40,7 @@ jobs:
       id-token: write
     environment:
       name: ${{ inputs.branch && 'Preview' || 'Production' }}
-      url: https://${{ steps.site.outputs.host }}
+      url: ${{ inputs.branch && steps.deploy.outputs.url || 'https://w3gpt.ai' }}
     env:
       BRANCH: ${{ inputs.branch || 'main' }}
       TARGET: ${{ inputs.branch && 'preview' || 'production' }}
@@ -79,36 +88,28 @@ jobs:
             exit 1
           fi
 
-      - name: Work out the site's address
-        id: site
-        run: |
-          host=w3gpt.ai
-          if [ "$TARGET" = preview ]; then
-            # Where Vercel shows the newest preview of a branch.
-            slug=$(printf %s "$BRANCH" | tr '[:upper:]' '[:lower:]' | tr -cs a-z0-9 -)
-            host="web3gpt-git-$slug-w3gpt.vercel.app"
-          fi
-          echo "host=$host" >> "$GITHUB_OUTPUT"
-
       - name: Build
         run: vercel build --environment="$TARGET"
         env:
           # This step runs the code of every dependency, so it gets no Vercel token.
           VERCEL_TOKEN: ""
           # Vercel sets these on its own machines. Without them the sitemap, robots.txt
-          # and the links that the browser code copies would say localhost.
+          # and the links that the browser code copies would say localhost. On a preview
+          # they do, because Vercel gives it an address only when it is uploaded.
           VERCEL_ENV: ${{ env.TARGET }}
           VERCEL_PROJECT_PRODUCTION_URL: w3gpt.ai
-          VERCEL_URL: ${{ steps.site.outputs.host }}
+          VERCEL_URL: ${{ !inputs.branch && 'w3gpt.ai' || '' }}
           # Skew protection keeps an open page on the deployment it came from. It needs
           # an id that no other deployment has, of at most 32 characters.
           NEXT_DEPLOYMENT_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
           NEXT_TELEMETRY_DISABLED: 1
 
       - name: Deploy
-        run: >-
-          vercel deploy --prebuilt --environment="$TARGET"
-          --meta githubDeployment=1 --meta githubCommitRef="$BRANCH"
+        id: deploy
+        run: |
+          url=$(vercel deploy --prebuilt --environment="$TARGET" \
+            --meta githubDeployment=1 --meta githubCommitRef="$BRANCH")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
 
   connect-production:
     name: Check public W3GPT Connect
