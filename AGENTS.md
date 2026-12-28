@@ -305,7 +305,8 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 - `NEXT_PUBLIC_*` values are fixed at build time. After changing one in Vercel, run the workflow
   by hand. They must be of type Config, because the workflow cannot read type Secret.
 - Vercel sets `VERCEL_*` only on its own build machines, so the build step sets the ones the app
-  reads. Without them robots.txt, the sitemap and copied links point to localhost.
+  reads. Without them robots.txt, the sitemap and copied links point to localhost, as they do on
+  a preview, which has no address until it is uploaded.
 - This repository is public, and so are its logs and artifacts. Never upload `.vercel`: the
   server bundle contains inlined API keys that browsers do not get.
 
