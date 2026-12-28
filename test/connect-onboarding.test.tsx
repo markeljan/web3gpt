@@ -59,6 +59,34 @@ test("unconfigured hosts show setup preview and local hosts offer their own URL"
   expect(local).not.toContain("markeljan/web3gpt")
 })
 
+test("Claude opens its own dialog with the name and address filled in, and a local address keeps the manual steps", async () => {
+  const links = (html: string) =>
+    Array.from(html.matchAll(/href="(?<href>https:\/\/claude\.ai\/[^"]+)"/gu), (match) =>
+      match.groups?.href.replaceAll("&amp;", "&")
+    )
+  const page = renderToStaticMarkup(<Install enabled url={canonical} />)
+  const filled = links(page).filter((href) => href?.includes("?"))
+  // The format in https://claude.com/docs/connectors/building/directory-vs-custom: one link for a person,
+  // one for the owner of an organization.
+  const query = "modal=add-custom-connector&connectorName=W3GPT&connectorUrl=https%3A%2F%2Fw3gpt.ai%2Fmcp"
+  expect(filled).toEqual([
+    `https://claude.ai/customize/connectors?${query}`,
+    `https://claude.ai/admin-settings/connectors?${query}`,
+  ])
+  expect(page).toContain("Add to Claude")
+  expect(page).toContain(`Check that the address is ${canonical}`)
+  expect(page).toContain("Copy MCP URL")
+  const guide = await readFile("public/connect.md", "utf8")
+  for (const link of filled) {
+    expect(guide).toContain(`](${link})`)
+  }
+  // Claude can't reach a local server, so a filled-in link would lead to a connector that never works.
+  const local = renderToStaticMarkup(<Install enabled url="http://localhost:3000/mcp" />)
+  expect(links(local)).toEqual(["https://claude.ai/customize/connectors"])
+  expect(local).not.toContain("add-custom-connector")
+  expect(local).toContain("Add custom connector")
+})
+
 test("availability and copy prompts show what the host actually enables", () => {
   const panel = renderToStaticMarkup(
     <Capabilities

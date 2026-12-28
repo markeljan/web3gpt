@@ -1,5 +1,6 @@
 "use client"
 
+import type { LucideIcon } from "lucide-react"
 import {
   ArrowUpRight,
   Check,
@@ -30,6 +31,17 @@ const claudePlugin = "claude plugin install w3gpt --marketplace markeljan/web3gp
 const codexMarketplace = "codex plugin marketplace add markeljan/web3gpt"
 const codexPlugin = "codex plugin add w3gpt@w3gpt-tools"
 const codexLink = "codex://plugins/install/w3gpt?marketplace=w3gpt-tools"
+
+/**
+ * Opens Claude's "Add custom connector" dialog with the name and address filled in. Nothing is added until
+ * the person confirms it there. `customize` adds it to their own account, `admin-settings` is where an owner
+ * adds it for an organization.
+ * https://claude.com/docs/connectors/building/directory-vs-custom#custom-connector-install-link
+ */
+function claudeLink(url: string, page: "customize" | "admin-settings") {
+  const query = new URLSearchParams({ modal: "add-custom-connector", connectorName: "W3GPT", connectorUrl: url })
+  return `https://claude.ai/${page}/connectors?${query}`
+}
 
 export function Snippet({
   text,
@@ -117,7 +129,20 @@ function Destination({ href, children }: { href: string; children: string }) {
   )
 }
 
-function DesktopSetup({ client, url, plugins }: { client: "claude" | "chatgpt"; url: string; plugins: boolean }) {
+function Disclosure({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: React.ReactNode }) {
+  return (
+    <details className="group border-t pt-4">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
+        <Icon aria-hidden className="size-4" />
+        {title}
+        <ChevronDown aria-hidden className="ml-auto size-4 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="mt-4 space-y-4 text-sm">{children}</div>
+    </details>
+  )
+}
+
+function DesktopSetup({ client, url }: { client: "claude" | "chatgpt"; url: string }) {
   const claude = client === "claude"
   return (
     <div className="space-y-5">
@@ -143,21 +168,52 @@ function DesktopSetup({ client, url, plugins }: { client: "claude" | "chatgpt"; 
         )}
         <span className="text-muted-foreground text-xs">Your workspace may require admin access.</span>
       </div>
-      {claude && plugins ? (
-        <details className="group border-t pt-4">
-          <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
-            <Terminal aria-hidden className="size-4" />
-            Add to Claude from a terminal
-            <ChevronDown aria-hidden className="ml-auto size-4 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="mt-4 space-y-3 text-sm">
-            <p>
-              With a paid Claude account signed in to a recent Claude Code CLI, use this command for the web connector.
-              Finish in the browser.
-            </p>
-            <Snippet text={`claude mcp add --web w3gpt ${url}`} />
-          </div>
-        </details>
+    </div>
+  )
+}
+
+function ClaudeSetup({ url, plugins }: { url: string; plugins: boolean }) {
+  const manual = <DesktopSetup client="claude" url={url} />
+  // Claude connects from its own servers, so a filled-in link to a local address would never work.
+  if (!url.startsWith("https://")) {
+    return manual
+  }
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <Destination href={claudeLink(url, "customize")}>Add to Claude</Destination>
+        <span className="text-muted-foreground text-sm">Opens Claude with the name and address filled in.</span>
+      </div>
+      <Steps
+        steps={[
+          `Check that the address is ${url} and continue. Choose OAuth with Automatic registration (DCR).`,
+          "Add the connector and select Connect.",
+          "Sign in to W3GPT and choose which tools to allow.",
+        ]}
+      />
+      <p className="text-muted-foreground text-sm">
+        On a Team or Enterprise plan, an owner first{" "}
+        <a
+          className="text-foreground underline underline-offset-4"
+          href={claudeLink(url, "admin-settings")}
+          rel="noreferrer"
+          target="_blank"
+        >
+          adds it for the organization
+        </a>
+        .
+      </p>
+      <Disclosure icon={Clipboard} title="Add to Claude by hand">
+        {manual}
+      </Disclosure>
+      {plugins ? (
+        <Disclosure icon={Terminal} title="Add to Claude from a terminal">
+          <p>
+            With a paid Claude account signed in to a recent Claude Code CLI, use this command for the web connector.
+            Finish in the browser.
+          </p>
+          <Snippet text={`claude mcp add --web w3gpt ${url}`} />
+        </Disclosure>
       ) : null}
     </div>
   )
@@ -211,23 +267,16 @@ function CodexSetup({ url, plugins }: { url: string; plugins: boolean }) {
         </div>
       </details>
       {plugins ? (
-        <details className="group border-t pt-4">
-          <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
-            <CodeXml className="size-4" />
-            Install the Codex plugin with its skill
-            <ChevronDown className="ml-auto size-4 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="mt-4 space-y-4 text-sm">
-            <p>Use this option instead of adding the server directly. First, add the W3GPT marketplace.</p>
-            <Snippet text={codexMarketplace} />
-            <div className="flex flex-wrap items-center gap-3">
-              <Destination href={codexLink}>Add to Codex</Destination>
-              <p className="text-muted-foreground text-xs">Requires the desktop app and the marketplace above.</p>
-            </div>
-            <p>In the CLI, finish installation with this command.</p>
-            <Snippet text={codexPlugin} />
+        <Disclosure icon={CodeXml} title="Install the Codex plugin with its skill">
+          <p>Use this option instead of adding the server directly. First, add the W3GPT marketplace.</p>
+          <Snippet text={codexMarketplace} />
+          <div className="flex flex-wrap items-center gap-3">
+            <Destination href={codexLink}>Add to Codex</Destination>
+            <p className="text-muted-foreground text-xs">Requires the desktop app and the marketplace above.</p>
           </div>
-        </details>
+          <p>In the CLI, finish installation with this command.</p>
+          <Snippet text={codexPlugin} />
+        </Disclosure>
       ) : null}
     </div>
   )
@@ -263,9 +312,8 @@ export function Install({ url, enabled }: { url: string; enabled: boolean }) {
         )}
         {chosen === "codex" ? <CodexSetup plugins={plugins} url={url} /> : null}
         {chosen === "claude-code" ? <ClaudeCodeSetup plugins={plugins} url={url} /> : null}
-        {chosen === "claude" || chosen === "chatgpt" ? (
-          <DesktopSetup client={chosen} key={chosen} plugins={plugins} url={url} />
-        ) : null}
+        {chosen === "claude" ? <ClaudeSetup plugins={plugins} url={url} /> : null}
+        {chosen === "chatgpt" ? <DesktopSetup client="chatgpt" url={url} /> : null}
       </section>
       {enabled ? <CounterSample /> : null}
       <section className="space-y-3">

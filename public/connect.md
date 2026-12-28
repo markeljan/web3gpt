@@ -33,9 +33,11 @@ Use either the direct MCP configuration or a plugin in a client. Installing both
 
 ### Claude web and desktop
 
-1. Open [Claude Connectors](https://claude.ai/customize/connectors). Select **Add** → **Add custom connector**.
-2. Paste `https://w3gpt.ai/mcp` and use OAuth with **Automatic registration (DCR)**. Add the connector and select **Connect**.
-3. Sign in to W3GPT in the browser, inspect the return address and allow selected permissions. Your organization may require an owner to add it first.
+1. Open [Add W3GPT to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=W3GPT&connectorUrl=https%3A%2F%2Fw3gpt.ai%2Fmcp). Claude shows its **Add custom connector** dialog with the name and address filled in, and a notice that they came from a link. Continue only if the address is `https://w3gpt.ai/mcp`.
+2. Use OAuth with **Automatic registration (DCR)**. Add the connector and select **Connect**.
+3. Sign in to W3GPT in the browser, inspect the return address and allow selected permissions.
+
+On a Team or Enterprise plan, an owner first [adds it for the organization](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=W3GPT&connectorUrl=https%3A%2F%2Fw3gpt.ai%2Fmcp). To fill in the dialog yourself, open [Claude Connectors](https://claude.ai/customize/connectors), select **Add** → **Add custom connector** and paste `https://w3gpt.ai/mcp`.
 
 If you are signed in to a recent Claude Code CLI with an eligible paid Claude account, this command starts the **web connector** setup. Finish in your browser.
 
