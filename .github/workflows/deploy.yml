@@ -1,0 +1,132 @@
+name: Deploy
+
+# GitHub Actions builds the site and uploads the finished output to Vercel, which
+# hosts it. For now this runs by hand only, and Vercel still builds main itself.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to preview. Leave empty to deploy main to production.
+        type: string
+
+permissions:
+  contents: read
+
+# One at a time. A newer deployment waits until the running one has finished.
+concurrency:
+  group: deploy-${{ inputs.branch || 'production' }}
+
+jobs:
+  deploy:
+    name: Build and deploy
+    if: github.repository == 'markeljan/web3gpt' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Vercel exchanges this job's GitHub identity for a token that lasts ten
+      # minutes. It trusts only this file on main (an OIDC policy of the W3GPT team),
+      # so a pull request cannot deploy, and renaming the file stops deployments.
+      # The token can deploy to production, so preview only code that you trust.
+      id-token: write
+    environment:
+      name: ${{ inputs.branch && 'Preview' || 'Production' }}
+      url: https://${{ steps.site.outputs.host }}
+    env:
+      BRANCH: ${{ inputs.branch || 'main' }}
+      TARGET: ${{ inputs.branch && 'preview' || 'production' }}
+      VERCEL_PROJECT_ID: prj_IRPNG034gAo6H15op5FglyskNCas
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.branch }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@69.10.0
+
+      - name: Sign in to Vercel
+        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: team_1emr0hddOspykkPdmXrV5RRx
+
+      - name: Get the project settings and the public build values
+        run: |
+          vercel pull --yes --environment="$TARGET"
+          values=".vercel/.env.$TARGET.local"
+          # The build needs nothing else. The server reads its secrets when it runs.
+          sed -i '/^NEXT_PUBLIC_/!d; /^NEXT_PUBLIC_VERCEL_/d' "$values"
+          # Vercel keeps back the value of a Secret, and without a WalletConnect id every
+          # page fails. Stop here rather than publish a broken site.
+          if ! grep -q '^NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=' "$values" ||
+            grep -E '="(\[SENSITIVE\])?"$' "$values"; then
+            echo "::error::A public build value is missing. In Vercel, NEXT_PUBLIC_* variables must be of type Config, not Secret."
+            exit 1
+          fi
+
+      - name: Work out the site's address
+        id: site
+        run: |
+          host=w3gpt.ai
+          if [ "$TARGET" = preview ]; then
+            # Where Vercel shows the newest preview of a branch.
+            slug=$(printf %s "$BRANCH" | tr '[:upper:]' '[:lower:]' | tr -cs a-z0-9 -)
+            host="web3gpt-git-$slug-w3gpt.vercel.app"
+          fi
+          echo "host=$host" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: vercel build --environment="$TARGET"
+        env:
+          # This step runs the code of every dependency, so it gets no Vercel token.
+          VERCEL_TOKEN: ""
+          # Vercel sets these on its own machines. Without them the sitemap, robots.txt
+          # and the links that the browser code copies would say localhost.
+          VERCEL_ENV: ${{ env.TARGET }}
+          VERCEL_PROJECT_PRODUCTION_URL: w3gpt.ai
+          VERCEL_URL: ${{ steps.site.outputs.host }}
+          # Skew protection keeps an open page on the deployment it came from. It needs
+          # an id that no other deployment has, of at most 32 characters.
+          NEXT_DEPLOYMENT_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
+          NEXT_TELEMETRY_DISABLED: 1
+
+      - name: Deploy
+        run: >-
+          vercel deploy --prebuilt --environment="$TARGET"
+          --meta githubDeployment=1 --meta githubCommitRef="$BRANCH"
+
+  connect-production:
+    name: Check public W3GPT Connect
+    needs: deploy
+    if: ${{ !inputs.branch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the public client without retaining credentials
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Verify anonymous MCP discovery and public Solidity example
+        run: node scripts/connect-smoke.mjs
