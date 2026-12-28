@@ -28,10 +28,18 @@ const methods = ["none", "client_secret_basic", "client_secret_post"] as const
 const scopeList = [...scopes, "offline_access"]
 const verifierPattern = /^[A-Za-z0-9._~-]{43,128}$/u
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/u
-const localCallback = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::[1-9]\d{0,4})?\/callback(?:\/[A-Za-z0-9_-]{1,128})?$/u
+// Loopback addresses of apps on the person's own computer. VS Code uses the root path.
+const localCallback =
+  /^http:\/\/(?:(?:127\.0\.0\.1|localhost)(?::[1-9]\d{0,4})?\/callback(?:\/[A-Za-z0-9_-]{1,128})?|127\.0\.0\.1(?::[1-9]\d{0,4})?\/)$/u
+// Every other address that may receive an authorization code. VS Code and Cursor
+// register all of theirs at once, so refusing one address refuses the whole client.
 const callbacks = new Map([
   ["https://chatgpt.com/connector_platform_oauth_redirect", "ChatGPT"],
   ["https://claude.ai/api/mcp/auth_callback", "Claude"],
+  ["https://vscode.dev/redirect", "VS Code"],
+  ["https://insiders.vscode.dev/redirect", "VS Code"],
+  ["https://www.cursor.com/agents/mcp/oauth/callback", "Cursor"],
+  ["cursor://anysphere.cursor-mcp/oauth/callback", "Cursor"],
 ])
 const bearer = /^Bearer (?<value>[\w-]{43})$/iu
 const basic = /^Basic (?<value>[\w+/]+=*)$/iu
@@ -103,7 +111,7 @@ function callbackLabel(redirect: string) {
     return callbacks.get(redirect)
   }
   if (URL.canParse(redirect) && localCallback.test(redirect)) {
-    return "Local CLI"
+    return "Local app"
   }
 }
 
@@ -301,7 +309,7 @@ export async function decideConsent(owner: string, params: URLSearchParams, brow
       clientId,
       offline,
       expiresAt: Date.now() + lifetime * 1000,
-      label: callbackLabel(redirect) ?? "CLI",
+      label: callbackLabel(redirect) ?? "Local app",
       resource: resource(),
     }
     const index = keyFor(`connections:${owner}`)

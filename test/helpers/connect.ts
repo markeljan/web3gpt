@@ -31,20 +31,25 @@ export function post(path: string, fields: Record<string, string>, headers: Reco
     body: new URLSearchParams(fields),
   })
 }
-export function registerBody(callback: string, method = "none") {
+export function registerBody(callbacks: string | string[], method = "none") {
   return new Request(`${site}/oauth/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       client_name: "untrusted_label",
-      redirect_uris: [callback],
+      redirect_uris: [callbacks].flat(),
       token_endpoint_auth_method: method,
     }),
   })
 }
 
-export async function loginStart(scope = allScopes, callback = "http://127.0.0.1:52764/callback", method = "none") {
-  const registration = await handlers.register(registerBody(callback, method))
+export async function loginStart(
+  scope = allScopes,
+  callback = "http://127.0.0.1:52764/callback",
+  method = "none",
+  registered: string | string[] = callback
+) {
+  const registration = await handlers.register(registerBody(registered, method))
   const client = await registration.json()
   const verifier = randomBytes(32).toString("base64url")
   const resource = `${site}/mcp`
@@ -72,8 +77,8 @@ export async function loginStart(scope = allScopes, callback = "http://127.0.0.1
   return { client, choose, params, response, consent, cookie, verifier, resource, callback }
 }
 
-export async function authCode(scope = allScopes, callback?: string, method = "none") {
-  const auth = await loginStart(scope, callback, method)
+export async function authCode(scope = allScopes, callback?: string, method = "none", registered?: string[]) {
+  const auth = await loginStart(scope, callback, method, registered)
   const allowed = await auth.choose()
   const target = new URL(allowed.headers.get("location") ?? "")
   const params = {

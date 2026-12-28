@@ -17,7 +17,12 @@ import { ConnectError, origin } from "@/lib/connect/storage"
 
 function oauthError(error: unknown) {
   if (error instanceof OAuthError) {
-    return json({ error: error.problem }, error.problem === "invalid_client" ? 401 : 400)
+    const body: { error: string; error_description?: string } = { error: error.problem }
+    if (error.problem === "invalid_redirect_uri") {
+      // Cursor registers again with one address, but only if this text names the redirect.
+      body.error_description = "W3GPT does not accept this redirect address. Supported clients are in /connect.md."
+    }
+    return json(body, error.problem === "invalid_client" ? 401 : 400)
   }
   if (error instanceof ConnectError && error.code === "INVALID_REQUEST") {
     return json({ error: "invalid_request" }, 400)
