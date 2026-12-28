@@ -153,7 +153,7 @@ function DesktopSetup({ client, url }: { client: "claude" | "chatgpt"; url: stri
             ? "Open Claude Connectors and choose Add → Add custom connector."
             : "Open ChatGPT Plugins and choose + → Add custom MCP server.",
           claude
-            ? "Paste the URL and continue. Choose OAuth with Automatic registration (DCR)."
+            ? "Paste the URL and continue. If asked, choose OAuth with Automatic registration (DCR)."
             : "Name it W3GPT, paste the URL, and choose OAuth with dynamic registration.",
           claude
             ? "Add the connector and select Connect. Sign in to W3GPT and choose which tools to allow."
@@ -186,7 +186,7 @@ function ClaudeSetup({ url, plugins }: { url: string; plugins: boolean }) {
       </div>
       <Steps
         steps={[
-          `Check that the address is ${url} and continue. Choose OAuth with Automatic registration (DCR).`,
+          `Check that the address is ${url} and continue. If asked, choose OAuth with Automatic registration (DCR).`,
           "Add the connector and select Connect.",
           "Sign in to W3GPT and choose which tools to allow.",
         ]}
