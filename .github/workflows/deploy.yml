@@ -1,8 +1,17 @@
 name: Deploy
 
-# GitHub Actions builds the site and uploads the finished output to Vercel, which
-# hosts it. For now this runs by hand only, and Vercel still builds main itself.
+# GitHub Actions builds the site and uploads the finished output to Vercel,
+# which only hosts it. Vercel's own Git builds are off (see vercel.json).
 on:
+  push:
+    branches: [ main ]
+    # Nothing in these paths ends up on the site.
+    paths-ignore:
+      - "*.md"
+      - "docs/**"
+      - "test/**"
+  # By hand: a preview of a branch, or production again after a NEXT_PUBLIC_*
+  # variable changed in Vercel. Those values are fixed when the site is built.
   workflow_dispatch:
     inputs:
       branch:

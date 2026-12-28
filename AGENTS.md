@@ -46,8 +46,10 @@ bun scripts/deploy-agent-hub.ts --chain 59902   # dry run; --send deploys, --ver
 ```
 
 CI (`.github/workflows/ci.yml`) runs `bun install --frozen-lockfile`, typecheck, test, lint and
-`next build` on every PR and on pushes to `main`. The build needs no environment
+`next build` on every PR. The build needs no environment
 variables; the runtime app still requires configuration (see `.env.example`).
+A push to `main` is built and deployed by `.github/workflows/deploy.yml` (see
+[Builds and releases](#builds-and-releases)).
 Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before each commit.
 
 ## Map
@@ -284,6 +286,28 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 - When the hub contract changes (a new version is a new address), metis-fun needs the new ABI,
   creation bytecode and addresses copied over. Its tests recompute the addresses from the
   bytecode, so a stale copy fails there.
+
+### Builds and releases
+
+- GitHub Actions does every build and Vercel only hosts. `git.deploymentEnabled` in
+  `vercel.json` keeps Vercel's own Git builds off. `deploy.yml` builds `main` and uploads the
+  output with the Vercel CLI, then runs the W3GPT Connect smoke check against production.
+- `main` is not tested again before it deploys, because the "Require CI on main" ruleset admits
+  only what passed CI on top of the newest `main`. If that ruleset goes, add the checks to
+  `deploy.yml`.
+- The workflow signs in to Vercel with its GitHub identity; no token is stored. The OIDC policy
+  in the W3GPT team trusts only `deploy.yml` on `main`, so renaming the file stops deployments.
+  Never add a policy that a pull request can match: Vercel's `deploy` permission always
+  includes production, so any branch could replace the live site without passing CI.
+- Previews are started by hand (**Actions > Deploy > Run workflow**, with a branch) and use
+  `main`'s copy of the workflow. The branch's code runs in a job that can deploy to production,
+  so read it first.
+- `NEXT_PUBLIC_*` values are fixed at build time. After changing one in Vercel, run the workflow
+  by hand. They must be of type Config, because the workflow cannot read type Secret.
+- Vercel sets `VERCEL_*` only on its own build machines, so the build step sets the ones the app
+  reads. Without them robots.txt, the sitemap and copied links point to localhost.
+- This repository is public, and so are its logs and artifacts. Never upload `.vercel`: the
+  server bundle contains inlined API keys that browsers do not get.
 
 ### Verification queue
 
