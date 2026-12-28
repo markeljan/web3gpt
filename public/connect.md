@@ -33,9 +33,11 @@ Use either the direct MCP configuration or a plugin in a client. Installing both
 
 ### Claude web and desktop
 
-1. Open [Claude Connectors](https://claude.ai/customize/connectors). Select **Add** → **Add custom connector**.
-2. Paste `https://w3gpt.ai/mcp` and use OAuth with **Automatic registration (DCR)**. Add the connector and select **Connect**.
-3. Sign in to W3GPT in the browser, inspect the return address and allow selected permissions. Your organization may require an owner to add it first.
+1. Open [Add W3GPT to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=W3GPT&connectorUrl=https%3A%2F%2Fw3gpt.ai%2Fmcp). Claude shows its **Add custom connector** dialog with the name and address filled in, and a notice that they came from a link. Continue only if the address is `https://w3gpt.ai/mcp`.
+2. If Claude asks how to sign in, choose **OAuth** with **Automatic registration (DCR)**. Add the connector and select **Connect**.
+3. Sign in to W3GPT in the browser, inspect the return address and allow selected permissions.
+
+On a Team or Enterprise plan, an owner first [adds it for the organization](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=W3GPT&connectorUrl=https%3A%2F%2Fw3gpt.ai%2Fmcp). To fill in the dialog yourself, open [Claude Connectors](https://claude.ai/customize/connectors), select **Add** → **Add custom connector** and paste `https://w3gpt.ai/mcp`.
 
 If you are signed in to a recent Claude Code CLI with an eligible paid Claude account, this command starts the **web connector** setup. Finish in your browser.
 
@@ -93,6 +95,27 @@ codex plugin add w3gpt@w3gpt-tools
 ```
 
 The **Add to Codex** button on W3GPT starts the desktop install flow **after** the client knows `w3gpt-tools`. The CLI also accepts `codex plugin marketplace add "$PWD"` from a local checkout, followed by the same plugin add command. See [building plugins](https://developers.openai.com/plugins/build/plugins), [MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) and [desktop link requirements](https://learn.chatgpt.com/docs/reference/commands).
+
+### VS Code
+
+1. Run **MCP: Add Server** from the Command Palette and choose **HTTP**.
+2. Paste `https://w3gpt.ai/mcp` and name the server `w3gpt`.
+3. Choose **Allow** when VS Code says that the server wants to authenticate to W3GPT. Finish in the browser.
+
+The return address is `http://127.0.0.1:33418/`, with another port if that one is taken. A remote window (SSH, WSL or a container) uses `https://vscode.dev/redirect`. See [MCP servers in VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers).
+
+### Cursor
+
+Cursor is now called Grok Build. Add W3GPT to `~/.cursor/mcp.json`, or to `.cursor/mcp.json` in one project. Without other servers, the whole file is `{ "mcpServers": { "w3gpt": { "url": "https://w3gpt.ai/mcp" } } }`.
+
+Restart the app, open **Customize** → **MCPs** and sign in to W3GPT in the browser. For the `agent` command, run
+
+```sh
+agent mcp enable w3gpt
+agent mcp login w3gpt
+```
+
+The return address is `http://localhost:8787/callback` or `https://www.cursor.com/agents/mcp/oauth/callback`. Older versions and the iOS app use `cursor://anysphere.cursor-mcp/oauth/callback`. See [MCP in Grok Build](https://docs.grok.com/build/agents-window/mcp).
 
 ## Try a build
 
@@ -306,7 +329,7 @@ After confirmation, use `read_deployment` or a trusted read-only client on the a
 
 `check_deployed_code` and `read_deployment` require both `contracts.read` and `contracts.build`. The first two permissions are selected by default when requested. The two review permissions give the assistant no signing authority. If you need another permission, reconnect with the relevant scopes. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to invalidate the grant, including refresh tokens and pending reviews. Remove the local server or plugin in your client separately.
 
-The MCP server issues a `401` challenge pointing at [protected resource metadata](https://w3gpt.ai/.well-known/oauth-protected-resource/mcp). [Issuer metadata](https://w3gpt.ai/.well-known/oauth-authorization-server) advertises registration, authorization, token and revocation endpoints. Use dynamic registration, authorization code with S256 PKCE, unpredictable `state` and the exact MCP URL as `resource` on both authorization and token requests. Only registered ChatGPT, Claude and loopback CLI callbacks are accepted. Send bearer credentials only in the Authorization header. Access tokens last up to 15 minutes. Clients requesting `offline_access` may renew for up to seven days with rotating refresh tokens. Replaying a used credential invalidates that grant. See the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
+The MCP server issues a `401` challenge pointing at [protected resource metadata](https://w3gpt.ai/.well-known/oauth-protected-resource/mcp). [Issuer metadata](https://w3gpt.ai/.well-known/oauth-authorization-server) advertises registration, authorization, token and revocation endpoints. Use dynamic registration, authorization code with S256 PKCE, unpredictable `state` and the exact MCP URL as `resource` on both authorization and token requests. Only the return addresses of ChatGPT, Claude, VS Code and Cursor are accepted, plus loopback addresses for apps on your own computer. A registration with any other address is refused as a whole. Send bearer credentials only in the Authorization header. Access tokens last up to 15 minutes. Clients requesting `offline_access` may renew for up to seven days with rotating refresh tokens. Replaying a used credential invalidates that grant. See the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
 
 Build inputs are encrypted in the W3GPT store and scoped to the authorizing account and registered client. Build, test and deployment records have a 24-hour TTL. There is no automatic IPFS publication or public dashboard entry. The assistant you use may retain prompts or source under its own policies. Signing or publication cannot be undone by revoking a grant.
 

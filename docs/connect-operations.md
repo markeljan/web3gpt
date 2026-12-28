@@ -1,6 +1,6 @@
 # Operating W3GPT Connect
 
-See the [client guide](../public/connect.md) for the four install paths, example arguments, scopes, retention and recovery states. The SDK and chat API keep their existing authorization and request formats. When shared sponsorship is enabled, web and connector Sepolia deployments reserve nonces in the same store.
+See the [client guide](../public/connect.md) for the install paths, example arguments, scopes, retention and recovery states. The SDK and chat API keep their existing authorization and request formats. When shared sponsorship is enabled, web and connector Sepolia deployments reserve nonces in the same store.
 
 ## Environment and deployment
 
@@ -80,7 +80,7 @@ Use an RPC with EIP-1898 support for `eth_getCode` and `eth_call`, including his
 
 ## Boundaries to maintain
 
-- MCP is authenticated Streamable HTTP at `/mcp`. The application provides resource discovery, issuer metadata, dynamic registration and a single-resource authorization server at `/oauth/*`. Loopback callback hosts and paths are allowlisted, with ephemeral ports for CLI use. The issuer echoes `iss`. Secrets are never accepted as tool arguments. Do not add secret material to static plugin JSON.
+- MCP is authenticated Streamable HTTP at `/mcp`. The application provides resource discovery, issuer metadata, dynamic registration and a single-resource authorization server at `/oauth/*`. Return addresses are an exact allowlist in `lib/connect/oauth.ts`: the web addresses of ChatGPT, Claude, VS Code and Cursor, Cursor's own `cursor://` link, and loopback `/callback` paths or the `http://127.0.0.1` root on any port. One unknown address refuses the whole registration, so adding a client means adding every address it registers. The issuer echoes `iss`. Secrets are never accepted as tool arguments. Do not add secret material to static plugin JSON.
 - The normal browser session identifies the user. Consent also requires the initiating browser’s HttpOnly cookie. Browser writes require the exact configured Origin. Framing is forbidden. The review route rejects requests with an Authorization header. The MCP token alone cannot sign or publish.
 - Build input is limited to a Solidity entry file and bounded inline dependencies. Tests are typed call assertions, with no project install, host scripts, remote imports or arbitrary provider URLs. Two workers may run per process. Each uses a 160 MiB V8 old-space limit, a separate WebAssembly memory cap, a 512 KiB output limit and a 12-second wall clock. These limits complement host isolation and do not cap total RSS. Budget host CPU, memory and outbound access separately.
 - Keep request bodies, full URLs with query strings, callback parameters, credentials, compiler output, child stderr and raw provider errors out of access logs, APM and session replay. Audit the hosting provider’s own logging and retention settings before rollout. Track aggregate results by safe code and chain ID only.

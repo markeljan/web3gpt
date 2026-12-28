@@ -46,10 +46,62 @@ test.each([
   "https://chatgpt.com/connector_platform_oauth_redirect?next=bad",
   "http://localhost:99999/callback",
   "javascript:evil",
+  "http://127.0.0.1:33418/other",
+  "http://127.0.0.1:33418/?next=bad",
+  "http://127.0.0.1.evil.test/",
+  "http://192.168.1.2:33418/",
+  "http://localhost:33418/",
+  "https://vscode.dev/redirect?url=bad",
+  "https://evil.vscode.dev/redirect",
+  "vscode://evil.extension/callback",
+  "https://www.cursor.com/agents/mcp/oauth/callback/next",
+  "https://cursor.com.evil.test/agents/mcp/oauth/callback",
+  "cursor://evil.extension/oauth/callback",
 ])("reject invalid redirect %s", async (target) => {
   const response = await handlers.register(registerBody(target))
   expect(response.status).toBe(400)
-  expect(JSON.stringify(await response.json())).not.toContain(target)
+  const refusal = await response.json()
+  expect(refusal.error).toBe("invalid_redirect_uri")
+  // Cursor tries again with one address when the text says that the redirect was refused.
+  expect(refusal.error_description).toContain("redirect")
+  expect(JSON.stringify(refusal)).not.toContain(target)
+})
+
+// Every address that VS Code 1.105 to 1.151 and Cursor 3.36 register, in one request.
+const vscode = [
+  "https://insiders.vscode.dev/redirect",
+  "https://vscode.dev/redirect",
+  "http://127.0.0.1/",
+  "http://127.0.0.1:33418/",
+]
+const cursor = [
+  "cursor://anysphere.cursor-mcp/oauth/callback",
+  "https://www.cursor.com/agents/mcp/oauth/callback",
+  "http://localhost:8787/callback",
+]
+test.each([
+  ["VS Code", vscode, "http://127.0.0.1:33418/", "Local app"],
+  ["VS Code when its port is taken", vscode, "http://127.0.0.1:49152/", "Local app"],
+  ["VS Code in a remote window", vscode, "https://vscode.dev/redirect", "VS Code"],
+  ["Cursor", cursor, "http://localhost:8787/callback", "Local app"],
+  ["Cursor on the web", cursor, "https://www.cursor.com/agents/mcp/oauth/callback", "Cursor"],
+  ["Cursor through its own link scheme", cursor, "cursor://anysphere.cursor-mcp/oauth/callback", "Cursor"],
+])("%s can sign in", async (_client, registered, callback, label) => {
+  const { target, exchange } = await authCode("contracts.read", callback, "none", registered)
+  expect(target.href.split("?")[0]).toBe(callback)
+  expect(target.searchParams.get("state")).toBe("opaque-user-state")
+  expect((await exchange()).status).toBe(200)
+  expect((await connections("123")).map((grant) => grant.label)).toEqual([label])
+})
+
+test("one unknown address refuses the whole registration, and a sign-in keeps to the registered paths", async () => {
+  expect((await handlers.register(registerBody([...cursor, "https://bad.example/callback"]))).status).toBe(400)
+  const { params } = await loginStart(undefined, "http://127.0.0.1:33418/")
+  for (const other of ["http://127.0.0.1:33418/callback", "https://vscode.dev/redirect"]) {
+    params.set("redirect_uri", other)
+    // biome-ignore lint/performance/noAwaitInLoops: one sign-in at a time.
+    expect((await handlers.authorize(new Request(`${site}/oauth/authorize?${params}`))).status).toBe(400)
+  }
 })
 
 test("a repeated OAuth resource gets safe Codex guidance and no redirect or consent cookie", async () => {
@@ -83,7 +135,7 @@ test("scoped access, expiry, refresh rotation and reuse detection invalidate the
   const grant = await authenticate(request)
   expect(grant.scope).toEqual(["contracts.read"])
   expect(grant.owner).toBe("123")
-  expect(grant.label).toBe("Local CLI")
+  expect(grant.label).toBe("Local app")
   expect(await connections("999")).toEqual([])
   expect((await connections("123")).length).toBe(1)
   const refresh = () =>
