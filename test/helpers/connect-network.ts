@@ -30,6 +30,7 @@ const block = {
 type Simulation = {
   chainId: number
   baseFeePerGas: bigint
+  priorityFeePerGas: bigint
   gas: number
   nonce: number
   balance: bigint
@@ -46,6 +47,7 @@ type Simulation = {
 export const simulation: Simulation = {
   chainId: 80_002,
   baseFeePerGas: 1_000_000_000n,
+  priorityFeePerGas: 1_000_000_000n,
   gas: 150_000,
   nonce: 0,
   balance: 10n ** 18n,
@@ -181,6 +183,7 @@ function rpc(method: string, params: Hex[]) {
     case "eth_getTransactionCount":
       return toHex(simulation.nonce)
     case "eth_maxPriorityFeePerGas":
+      return toHex(simulation.priorityFeePerGas)
     case "eth_gasPrice":
       return gasPrice
     case "eth_estimateGas":

@@ -24,7 +24,10 @@ import { getDeploymentRpcUrls } from "@/lib/solidity/deployment-transport"
 const trailingSlash = /\/$/u
 const prefix = /^0x/iu
 const testKey = /^0x[0-9a-f]{64}$/iu
-const maxGas = 3000000n
+// Creating a contract on Sepolia takes six to seven times more gas since the
+// Glamsterdam upgrade (EIP-8037). Its limit covers about the same contracts as
+// before. What a deployment may cost is bounded by the budgets below, not by this.
+const maxGas = (chainId: number) => (chainId === agentSepolia ? 20000000n : 3000000n)
 const maxFee = 150000000000n
 const totalBudget = (chainId: number) => (chainId === 80_002 ? 100000000000000000n : 30000000000000000n)
 
@@ -118,7 +121,7 @@ export type Quote = {
 function checkCost(gas: bigint, fee: bigint, tip: bigint, balance: bigint, chainId: number) {
   if (
     gas < 53000n ||
-    gas > maxGas ||
+    gas > maxGas(chainId) ||
     fee <= 0n ||
     fee > maxFee ||
     tip < 0n ||

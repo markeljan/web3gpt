@@ -38,7 +38,7 @@ export const messages = {
     "The signed transaction does not match the approved account and every field. Nothing was broadcast.",
   DEPLOY_DISABLED: "Testnet deployment is disabled. No transaction was sent.",
   VERIFY_DISABLED: "Explorer verification is not configured.",
-  COST_LIMIT: "This estimate exceeds the testnet spending limit or available balance.",
+  COST_LIMIT: "This estimate exceeds the testnet gas limit, spending limit or available balance.",
   STALE_PLAN: "The approval window or transaction changed. Check status before requesting a new preview.",
   REQUEST_CONFLICT: "This request ID is already bound to another plan.",
   ALREADY_USED: "This approval was already used. Check the existing deployment status.",
