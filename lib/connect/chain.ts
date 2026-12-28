@@ -12,8 +12,9 @@ import {
 import { privateKeyToAccount } from "viem/accounts"
 import { withGasHeadroom } from "@/lib/agent-hub/gas"
 import { getChainById } from "@/lib/config"
-import type { Metadata } from "@/lib/connect/artifacts"
+import type { Expected } from "@/lib/connect/artifacts"
 import { rpcFetch } from "@/lib/connect/outbound"
+import { matchesRuntime } from "@/lib/connect/runtime"
 import { networks } from "@/lib/connect/schema"
 import { ConnectError } from "@/lib/connect/storage"
 import { checkedSignature, matchesQuote, unsigned } from "@/lib/connect/transaction"
@@ -302,7 +303,7 @@ export async function prepareWalletSend(quote: Quote, data: Hex, signed: string)
   return transport(client, quote, canonical)
 }
 
-export async function evidence(quote: Quote, metadata: Metadata, txHash: Hash) {
+export async function evidence({ quote, metadata, immutableReferences }: Expected & { quote: Quote }, txHash: Hash) {
   const client = await rpc(quote.chainId)
   const receipt = await client.getTransactionReceipt({ hash: txHash }).catch((error) => {
     if (error instanceof TransactionReceiptNotFoundError) {
@@ -345,8 +346,7 @@ export async function evidence(quote: Quote, metadata: Metadata, txHash: Hash) {
     tx.maxFeePerGas !== BigInt(quote.maxFeePerGas) ||
     tx.maxPriorityFeePerGas !== BigInt(quote.maxPriorityFeePerGas) ||
     keccak256(tx.input) !== metadata.initCodeHash ||
-    !code ||
-    keccak256(code) !== metadata.runtimeBytecodeHash
+    !(code && matchesRuntime(code, metadata.runtimeBytecodeHash, immutableReferences))
   ) {
     return { status: "mismatch" } as const
   }

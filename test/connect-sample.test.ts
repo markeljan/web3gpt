@@ -18,7 +18,7 @@ test("public sample uses the real sandbox, rejects input, caches success and iss
   expect(sample.sourceUnits).toBe(2)
   // Pinned compiler and fixture. The constructor and previous writes must not
   // pre-warm count or make its original storage price appear dirty.
-  expect(sample.checks.map((c: { gasUsed: string }) => c.gasUsed)).toEqual(["6408", "2259", "207"])
+  expect(sample.checks.map((c: { gasUsed: string }) => c.gasUsed)).toEqual(["8928", "5619", "207"])
   expect(sample.sizes.runtimeBytes).toBeGreaterThan(0)
   expect(sample.checks[0]).toMatchObject({
     call: "add(uint256)",

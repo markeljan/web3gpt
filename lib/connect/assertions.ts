@@ -163,12 +163,21 @@ function encodeCall(test: TestCase, build: Pick<Build, "abi" | "methods">) {
   }
 }
 
+const outcomes = { success: "return", return: "return", revert: "revert", exception: "exception" } as const
+
+// A call that only has to succeed says nothing about what the contract does, and
+// neither does its gas or an empty return.
+export function checksResult({ expect, emits, output = "0x", returns = [] }: TestCase) {
+  return outcomes[expect] !== "return" || Boolean(emits) || output !== "0x" || returns.length > 0
+}
+
 export function prepareCase(test: TestCase, build: Pick<Build, "abi" | "methods">) {
   const outputs = Number(test.output !== undefined) + Number(test.returns !== undefined)
   if (
     outputs !== Number(test.expect === "return") ||
     (test.revertWith && test.expect !== "revert") ||
-    (test.emits && test.expect === "revert") ||
+    (test.exception && test.expect !== "exception") ||
+    (test.emits && outcomes[test.expect] !== "return") ||
     (test.eventArgs && !test.emits) ||
     (test.revertArgs && !test.revertWith)
   ) {
@@ -186,14 +195,13 @@ export function prepareCase(test: TestCase, build: Pick<Build, "abi" | "methods"
 export function checkCase(
   test: TestCase,
   check: ReturnType<typeof prepareCase>,
-  actual: {
-    outcome: CaseResult["outcome"]
+  actual: Pick<CaseResult, "outcome" | "exception"> & {
     data: Hex
     logs: EventLog[]
     gas: bigint
   }
 ): CaseResult["reason"] {
-  if (actual.outcome !== (test.expect === "revert" ? "revert" : "return")) {
+  if (actual.outcome !== outcomes[test.expect] || (test.exception && actual.exception !== test.exception)) {
     return "OUTCOME"
   }
   if (check.output !== undefined && actual.data !== check.output) {

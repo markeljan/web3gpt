@@ -40,6 +40,16 @@ contract TestLedger {
   expect(low.passed).toBe(false)
   expect(low.results[0].reason).toBe("GAS_BUDGET")
   expect(low.testId).toBeUndefined()
+  // A call that only has to succeed proves nothing, whatever its gas or empty return.
+  const trivial = await runTests(grant, {
+    artifactId,
+    cases: [
+      { call: "count()", expect: "success", maxGas: 50_000 },
+      { call: "remember()", expect: "return", returns: [] },
+    ],
+  })
+  expect(trivial).toMatchObject({ passed: true, message: expect.stringContaining("no testId") })
+  expect(trivial.testId).toBeUndefined()
   const { cases } = testInput.parse({
     artifactId,
     cases: [
@@ -72,5 +82,6 @@ contract TestLedger {
     throw new Error("Missing passing suite")
   }
   expect(passed.testId).not.toBe(prior)
-  expect(await requirePassed(grant, artifactId, passed.testId)).toBe(cases.length)
+  // Seven of the eleven calls check a result. The other four only have to succeed.
+  expect(await requirePassed(grant, artifactId, passed.testId)).toBe(7)
 }, 30_000)

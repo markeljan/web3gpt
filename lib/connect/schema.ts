@@ -58,13 +58,25 @@ export const compileInput = z.strictObject({
 })
 export type CompileInput = z.infer<typeof compileInput>
 
+// What each test call may use, and so the most that maxGas can allow.
+export const CALL_GAS = 3_000_000
+const exceptions = ["OUT_OF_GAS", "INVALID_OPCODE", "OTHER"] as const
+
 const testCase = z.strictObject({
   call: z
     .string()
     .min(1)
     .max(2050)
     .describe("Exact canonical ABI signature such as set(uint256) with args, or 0x calldata."),
-  expect: z.enum(["success", "revert", "return"]),
+  expect: z
+    .enum(["success", "revert", "return", "exception"])
+    .describe(
+      "success and return need a normal return. revert needs an explicit revert. exception needs a call that stops without one, for example by running out of gas."
+    ),
+  exception: z
+    .enum(exceptions)
+    .optional()
+    .describe("Require this kind with expect=exception. An endless loop is OUT_OF_GAS."),
   args: values.optional().describe("Positional scalar arguments as strings. Omit with raw calldata."),
   simulatedValueWei: z
     .string()
@@ -109,7 +121,7 @@ const testCase = z.strictObject({
     .number()
     .int()
     .min(1)
-    .max(500_000)
+    .max(CALL_GAS)
     .optional()
     .describe("Upper bound on execution gas for this call. A higher result fails the check."),
 })
@@ -119,7 +131,9 @@ export const testInput = z.strictObject({
     .array(testCase)
     .min(1)
     .max(12)
-    .describe("Ordered calls sharing state in a disposable local EVM. Never calls an RPC."),
+    .describe(
+      "Ordered calls sharing state in a disposable local EVM. Never calls an RPC. At least one must check a return value, a revert, an exception or an event, or the suite earns no testId."
+    ),
 })
 export type TestCase = z.infer<typeof testCase>
 export const previewInput = z.strictObject({
@@ -262,21 +276,19 @@ export type CaseResult = {
   passed: boolean
   gasUsed: string
   outcome: "return" | "revert" | "exception"
+  exception?: (typeof exceptions)[number]
 }
 export type WorkerJob =
   | { kind: "compile"; request: CompileInput; evmVersion: string; version: string }
   | {
       kind: "test"
       chainId: number
-      build: Pick<
-        Build,
-        "creation" | "constructorData" | "methods" | "runtime" | "hasImmutables" | "immutableReferences" | "abi"
-      >
+      build: Pick<Build, "creation" | "constructorData" | "methods" | "runtime" | "immutableReferences" | "abi">
       cases: TestCase[]
     }
 export type WorkerResult =
   | { kind: "compiled"; build: Build }
-  | { kind: "tested"; results: CaseResult[] }
+  | { kind: "tested"; creationGasUsed: string; results: CaseResult[] }
   | {
       kind: "error"
       code:

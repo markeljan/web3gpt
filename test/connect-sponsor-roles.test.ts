@@ -61,9 +61,15 @@ async function scenario(assignment: "intendedOwner" | "msg.sender") {
     source: source(assignment),
     constructorArgs: [intendedOwner],
   })
-  const basic = await runTests(grant, { artifactId, cases: [{ call: "owner()", expect: "success" }] })
+  const basic = await runTests(grant, {
+    artifactId,
+    cases: [
+      { call: "owner()", expect: "success" },
+      { call: "privileged()", from: sponsor, expect: "revert", revertWith: "Forbidden()" },
+    ],
+  })
   if (!basic.testId) {
-    throw new Error("Basic getter failed")
+    throw new Error("Superficial suite failed")
   }
   const checked = await runTests(grant, {
     artifactId,

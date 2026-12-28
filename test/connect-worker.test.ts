@@ -17,6 +17,7 @@ contract Counter {
  function inc() external {count++;}
  function fail() external pure {revert("PRIVATE_ERROR");}
  function spin() external pure {for(;;){}}
+ function broken() external pure {assembly{invalid()}}
  function chain() external view returns(uint){return block.chainid;}
 }`,
 } as const
@@ -44,6 +45,29 @@ test("pinned builds are reproducible, stateful EVM runs are isolated, revert exc
     expect(first.results.map((r) => r.passed)).toEqual([true, true, true, true, false])
   }
   expect(JSON.stringify(first)).not.toContain("PRIVATE_ERROR")
+  const halted = await testInSandbox(input.chainId, a.build, [
+    { call: "spin()", expect: "exception" },
+    { call: "spin()", expect: "exception", exception: "OUT_OF_GAS" },
+    { call: "broken()", expect: "exception", exception: "INVALID_OPCODE" },
+    { call: "spin()", expect: "exception", exception: "INVALID_OPCODE" },
+    { call: "spin()", expect: "success" },
+    { call: "fail()", expect: "exception" },
+    { call: "inc()", expect: "exception" },
+  ])
+  if (halted.kind !== "tested") {
+    throw new Error("Missing exception results")
+  }
+  expect(halted.results.map(({ passed }) => passed)).toEqual([true, true, true, false, false, false, false])
+  expect(halted.results.map(({ exception }) => exception)).toEqual([
+    "OUT_OF_GAS",
+    "OUT_OF_GAS",
+    "INVALID_OPCODE",
+    "OUT_OF_GAS",
+    "OUT_OF_GAS",
+    undefined,
+    undefined,
+  ])
+  expect(halted.results[4]).toMatchObject({ outcome: "exception", reason: "OUTCOME", gasUsed: "3000000" })
   const second = await testInSandbox(input.chainId, a.build, [
     { call: "count()", expect: "return", output: toHex(41, { size: 32 }) },
   ])
@@ -91,5 +115,5 @@ test("a constructor cannot silently substitute the runtime used for a passing te
   }
   expect(result.build.hasImmutables).toBe(false)
   const run = await testInSandbox(input.chainId, result.build, [{ call: "inc()", expect: "success" }])
-  expect(run).toEqual({ kind: "error", code: "RUNTIME_MISMATCH" })
+  expect(run).toMatchObject({ kind: "error", code: "RUNTIME_MISMATCH" })
 }, 20_000)

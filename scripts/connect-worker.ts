@@ -1,15 +1,16 @@
 // Bundled into a standalone Node process. Nothing from an MCP request is ever
 // a host filename, URL, JS program, host callback, command argument or shell input.
-import { createCustomCommon, Hardfork, Mainnet } from "@ethereumjs/common"
-import { createEVM } from "@ethereumjs/evm"
-import { bytesToHex, createAddressFromString, createZeroAddress, hexToBytes } from "@ethereumjs/util"
+import { EVMError } from "@ethereumjs/evm"
+import { bytesToHex, createAddressFromString, hexToBytes } from "@ethereumjs/util"
 import type { SolcOutput } from "solc"
 import type { Hex } from "viem"
 import { checkCase, encodeArguments, prepareCase } from "@/lib/connect/assertions"
-import { diagnostics as describeDiagnostics } from "@/lib/connect/diagnostics"
+import { constructorDiagnostic, diagnostics as describeDiagnostics } from "@/lib/connect/diagnostics"
+import { createContract, createTestnet, defaultCaller, transaction } from "@/lib/connect/evm"
 import { storageDigest } from "@/lib/connect/layout"
 import { projectSources } from "@/lib/connect/project"
 import type { Build, CaseResult, WorkerJob, WorkerResult } from "@/lib/connect/schema"
+import { CALL_GAS } from "@/lib/connect/schema"
 
 const isCode = /^(?:[\da-f]{2})+$/u
 
@@ -79,16 +80,20 @@ async function compile({
   if (bytecode.object.length + constructorData.length - 2 > 98_304) {
     return { kind: "error", code: "UNSUPPORTED_ARTIFACT" }
   }
+  const program = {
+    creation: `0x${bytecode.object}` as Hex,
+    constructorData,
+    runtime: `0x${deployedBytecode.object}` as Hex,
+    immutableReferences,
+  }
+  const { problem } = await createContract(await createTestnet(request.chainId), program)
   return {
     kind: "compiled",
     build: {
       compilerVersion: version,
       input,
-      creation: `0x${bytecode.object}`,
-      constructorData,
-      runtime: `0x${deployedBytecode.object}`,
+      ...program,
       hasImmutables: Object.keys(immutableReferences ?? {}).length > 0,
-      immutableReferences,
       abi: contract.abi,
       methods: methodIdentifiers,
       gas: contract.evm.gasEstimates?.external ?? {},
@@ -97,91 +102,34 @@ async function compile({
         const details = contract.storageLayout.types[type]
         return { label, offset, slot, type: details.label, bytes: details.numberOfBytes, encoding: details.encoding }
       }),
-      diagnostics,
+      diagnostics: problem ? [constructorDiagnostic(problem, "warning"), ...diagnostics] : diagnostics,
     },
   }
 }
 
-type TestEvm = Awaited<ReturnType<typeof createEVM>>
-
-// runCall is a message-level API. Account and contract state persists between
-// cases, while access warmth, original SSTORE values and transient state are
-// transaction-local. Reapply the Cancun warm set for every independent call.
-async function transaction(evm: TestEvm, options: Parameters<TestEvm["runCall"]>[0]) {
-  await evm.journal.cleanup()
-  evm.stateManager.originalStorageCache.clear()
-  evm.transientStorage.clear()
-  for (const address of evm.precompiles.keys()) {
-    evm.journal.addAlwaysWarmAddress(address)
-  }
-  evm.journal.addAlwaysWarmAddress(createZeroAddress().toString())
-  if (options.caller) {
-    evm.journal.addAlwaysWarmAddress(options.caller.toString())
-  }
-  if (options.to) {
-    evm.journal.addAlwaysWarmAddress(options.to.toString())
-  }
-  return evm.runCall(options)
+const { INVALID_OPCODE, OUT_OF_GAS, REVERT } = EVMError.errorMessages
+const kinds: Record<string, CaseResult["exception"]> = {
+  [INVALID_OPCODE]: "INVALID_OPCODE",
+  [OUT_OF_GAS]: "OUT_OF_GAS",
 }
-
-// Solidity emits a zero-filled runtime template. Every reference to one
-// immutable must have the same 32-byte value. Compare all other bytes too.
-// Never use a template as proof of network code or for deployment.
-function matchesRuntime(
-  installed: Uint8Array,
-  build: Pick<Build, "runtime" | "hasImmutables" | "immutableReferences">
-) {
-  if (build.runtime.length !== 2 + installed.length * 2) {
-    return false
+function outcomeOf(failure?: string): Pick<CaseResult, "outcome" | "exception"> {
+  if (!failure) {
+    return { outcome: "return" }
   }
-  if (!build.hasImmutables) {
-    return bytesToHex(installed) === build.runtime
-  }
-  const groups = Object.values(build.immutableReferences ?? {})
-  if (!groups.length) {
-    return false
-  }
-  const template = Uint8Array.from(installed)
-  for (const group of groups) {
-    let value: Hex | undefined
-    for (const { start, length } of group) {
-      if (!Number.isSafeInteger(start) || start < 0 || length !== 32 || start + length > installed.length) {
-        return false
-      }
-      const actual = bytesToHex(installed.subarray(start, start + length))
-      if (value !== undefined && value !== actual) {
-        return false
-      }
-      value = actual
-      template.fill(0, start, start + length)
-    }
-    if (value === undefined) {
-      return false
-    }
-  }
-  return bytesToHex(template) === build.runtime
+  return failure === REVERT ? { outcome: "revert" } : { outcome: "exception", exception: kinds[failure] ?? "OTHER" }
 }
 
 async function runTests({ build, cases, chainId }: Extract<WorkerJob, { kind: "test" }>): Promise<WorkerResult> {
-  const common = createCustomCommon({ chainId }, Mainnet, { hardfork: Hardfork.Cancun })
-  const evm = await createEVM({ common })
-  const caller = createAddressFromString("0x1000000000000000000000000000000000000001")
-  const creation = await transaction(evm, {
-    caller,
-    origin: caller,
-    data: hexToBytes(`${build.creation}${build.constructorData.slice(2)}`),
-    gasLimit: 5000000n,
-  })
-  const to = creation.createdAddress
-  if (!to || creation.execResult.exceptionError || !creation.execResult.returnValue.length) {
-    return { kind: "error", code: "CONSTRUCTOR_FAILED" }
+  const evm = await createTestnet(chainId)
+  const contract = await createContract(evm, build)
+  if (contract.problem) {
+    return {
+      kind: "error",
+      code: contract.problem === "CONSTRUCTOR_OTHER_CODE" ? "RUNTIME_MISMATCH" : "CONSTRUCTOR_FAILED",
+      diagnostics: [constructorDiagnostic(contract.problem, "error")],
+    }
   }
-  // Inline assembly in a constructor can return arbitrary code, even STOP.
-  // Check the installed code before any assertion can succeed on the wrong
-  // program. Immutable slots are patched at creation and are test-only.
-  if (!matchesRuntime(await evm.stateManager.getCode(to), build)) {
-    return { kind: "error", code: "RUNTIME_MISMATCH" }
-  }
+  const to = contract.address
   const results: CaseResult[] = []
   for (const [index, test] of cases.entries()) {
     let check: ReturnType<typeof prepareCase>
@@ -190,22 +138,18 @@ async function runTests({ build, cases, chainId }: Extract<WorkerJob, { kind: "t
     } catch {
       return { kind: "error", code: "INVALID_TEST" }
     }
-    const sender = test.from ? createAddressFromString(test.from) : caller
     // biome-ignore lint/performance/noAwaitInLoops: each test observes the state left by the preceding call.
-    const { execResult } = await transaction(evm, {
-      caller: sender,
-      origin: sender,
+    const { execResult, gasUsed } = await transaction(evm, {
+      caller: test.from ? createAddressFromString(test.from) : defaultCaller,
       to,
       // Only the disposable local EVM can simulate a value transfer. Seed a
       // synthetic sender up to this call's bounded value if it is short.
       value: BigInt(test.simulatedValueWei ?? "0"),
       skipBalance: test.simulatedValueWei !== undefined,
       data: hexToBytes(check.data),
-      gasLimit: 500000n,
+      gasLimit: BigInt(CALL_GAS),
     })
-    const failure = execResult.exceptionError?.error
-    const otherOutcome = failure ? "exception" : "return"
-    const outcome = failure === "revert" ? "revert" : otherOutcome
+    const outcome = outcomeOf(execResult.exceptionError?.error)
     // Keep all log and revert bytes inside the disposable worker. Match
     // indexed topics and non-indexed data against the same emitting log.
     const logs = check.event
@@ -216,20 +160,14 @@ async function runTests({ build, cases, chainId }: Extract<WorkerJob, { kind: "t
         )
       : []
     const reason = checkCase(test, check, {
-      outcome,
+      ...outcome,
       data: bytesToHex(execResult.returnValue),
       logs,
-      gas: execResult.executionGasUsed,
+      gas: gasUsed,
     })
-    results.push({
-      index,
-      passed: !reason,
-      gasUsed: execResult.executionGasUsed.toString(),
-      outcome,
-      ...(reason ? { reason } : {}),
-    })
+    results.push({ index, passed: !reason, gasUsed: gasUsed.toString(), ...outcome, ...(reason ? { reason } : {}) })
   }
-  return { kind: "tested", results }
+  return { kind: "tested", creationGasUsed: contract.gasUsed.toString(), results }
 }
 
 async function main(): Promise<WorkerResult> {

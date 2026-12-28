@@ -12,6 +12,23 @@ const hints: Record<string, string> = {
   "7576": "Check the declared name, imports and visibility in this scope.",
 }
 
+const constructorHints = {
+  CONSTRUCTOR_CODE_TOO_LARGE: "The constructor returns more code than the network accepts for one contract.",
+  CONSTRUCTOR_HALTED: "The constructor stops at an invalid instruction.",
+  CONSTRUCTOR_OTHER_CODE:
+    "The installed code differs from the compiled code, or there is none. In a contract, remove inline assembly that returns from the constructor. A library always differs, so test it through a contract that uses it.",
+  CONSTRUCTOR_OUT_OF_GAS: "The constructor needs more than 10,000,000 gas. Look for an endless or very long loop.",
+  CONSTRUCTOR_REVERTED:
+    "The constructor reverts with these arguments. The local EVM has no other contracts, and its block number and timestamp are 0.",
+}
+export type ConstructorProblem = keyof typeof constructorHints
+
+// Compiling succeeds with a constructor that can never finish. Say so at once,
+// because tests and a deployment refuse such a build.
+export function constructorDiagnostic(code: ConstructorProblem, severity: Diagnostic["severity"]): Diagnostic {
+  return { code, kind: "Constructor", severity, hint: constructorHints[code] }
+}
+
 // Never forward a solc message, import target or source excerpt. A filename
 // must have been supplied as an allowed source unit. Offsets remain byte-based.
 export function diagnostics(errors: CompilationError[], sources: Record<string, { content: string }>): Diagnostic[] {
