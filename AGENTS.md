@@ -497,7 +497,8 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   reads.
 - **Data model:** `lib/types.ts` and `lib/data/kv.ts` before any route or UI.
 - **Dependencies:** wagmi stays on 2.x until RainbowKit ships wagmi 3 support (RainbowKit 2.2.x
-  peers on `wagmi ^2.9.0`); check its peer range before upgrading wagmi.
+  peers on `wagmi ^2.9.0`); check its peer range before upgrading wagmi. Then remove the patch in
+  `patches/`, which is in wagmi 3 already.
 
 ## DeltaV weekly updates
 

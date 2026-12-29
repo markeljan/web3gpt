@@ -72,6 +72,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "@wagmi/connectors@6.2.0": "patches/@wagmi%2Fconnectors@6.2.0.patch",
+  },
   "overrides": {
     "@farcaster/quick-auth": "0.1.0",
     "axios": "^1.20.0",

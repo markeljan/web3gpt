@@ -348,6 +348,10 @@ is limited to viem, because WalletConnect installs an old viem that pins ws 8.18
 override is no security matter: the version RainbowKit pins can't draw a QR code with today's `qr`.
 Remove an override once the parent package asks for a fixed version by itself.
 
+`patches/` changes a few lines of wagmi 2's connector for Base Account, as in wagmi 3. Without them,
+Base's window opens on every visit of somebody who connected Base before. Bun applies the patch when
+it installs. Remove it with the update to wagmi 3.
+
 ## License
 
 [MIT](LICENSE)
