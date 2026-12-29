@@ -1,14 +1,28 @@
 "use client"
 
 import type { Theme } from "@rainbow-me/rainbowkit"
-import { darkTheme, lightTheme, RainbowKitProvider } from "@rainbow-me/rainbowkit"
+import { darkTheme, lightTheme, RainbowKitProvider, useConnectModal } from "@rainbow-me/rainbowkit"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import "@rainbow-me/rainbowkit/styles.css"
 import { useTheme } from "next-themes"
 import { usePathname } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { cookieToInitialState, WagmiProvider } from "wagmi"
+import { loadWallets } from "@/lib/on-demand-wallets"
 import { wagmiConfig } from "@/lib/wagmi-config"
+
+/** Gets the wallets ready while the visitor chooses one. */
+function LoadWalletsWithDialog() {
+  const { connectModalOpen } = useConnectModal()
+
+  useEffect(() => {
+    if (connectModalOpen) {
+      loadWallets()
+    }
+  }, [connectModalOpen])
+
+  return null
+}
 
 export function Web3Provider({
   children,
@@ -69,6 +83,7 @@ export function Web3Provider({
           }}
           theme={rainbowKitTheme}
         >
+          <LoadWalletsWithDialog />
           {children}
         </RainbowKitProvider>
       </QueryClientProvider>
