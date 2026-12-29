@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { serve } from "bun"
+import { metis } from "viem/chains"
+import { SUPPORTED_CHAINS } from "@/lib/constants"
 import { login, site } from "@/test/helpers/connect"
 
 const { POST, GET } = await import("@/app/mcp/route")
@@ -113,6 +115,13 @@ test.each(["legacy", "auto"] as const)(
         )
         // An assistant's settings decide by this hint whether it asks the person first.
         expect(tool.annotations?.destructiveHint).toBe(irreversible.has(tool.name))
+        // Without the names, an assistant offered a deployment to Ethereum mainnet from the person’s own wallet.
+        if (tool.name === "create_deploy_link") {
+          const mainnets = SUPPORTED_CHAINS.filter(({ testnet }) => !testnet).map(({ id }) => id)
+          expect(mainnets).toEqual([metis.id])
+          expect(tool.description).toContain("one mainnet, Metis Andromeda")
+          expect(tool.description).toContain("Ethereum mainnet is not available")
+        }
         if (tool.name === "read_deployment") {
           expect(tool.annotations?.openWorldHint).toBe(true)
           expect(tool._meta?.securitySchemes).toEqual([

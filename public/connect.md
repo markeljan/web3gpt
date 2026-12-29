@@ -303,7 +303,7 @@ The answer has `verification: "verified"` with a public `sourceUrl`, or `pending
 
 ### Deploy from your own wallet
 
-This is only for people who say that they want to use their own wallet. Call `create_deploy_link` with `{"artifactId":"<artifactId>"}` and give them the `url`. The page loads the contract and its constructor parameters from IPFS. The person can change the parameters and the network there, connects a wallet and deploys. Their wallet signs, pays and is the constructor’s caller.
+This is only for people who say that they want to use their own wallet. Call `create_deploy_link` with `{"artifactId":"<artifactId>"}` and give them the `url`. The page loads the contract and its constructor parameters from IPFS. The person can change the parameters and the network there, connects a wallet and deploys. Their wallet signs, pays and is the constructor’s caller. The page offers testnets and one mainnet, Metis Andromeda, where the person pays with real funds. Ethereum mainnet isn’t available there either.
 
 The link puts every source file on IPFS, where it stays public. A deployment from that page is listed on [W3GPT’s contracts page](https://w3gpt.ai/contracts), and its source goes to a block explorer for verification. `deployment_status` knows nothing about it. To check the contract, use `check_deployed_code` with the address from the page.
 

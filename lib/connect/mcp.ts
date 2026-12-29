@@ -248,7 +248,7 @@ function server(grant: Grant) {
       ...describe(
         "create_deploy_link",
         "Make a link for an own wallet",
-        "Only for a person who explicitly wants to deploy from their own wallet. For every other deployment use deploy_contract. Returns a w3gpt.ai page that loads this build and its constructor parameters from IPFS, lets the person change them, connects their wallet and deploys. Every source file becomes public for good.",
+        "Only for a person who explicitly wants to deploy from their own wallet. For every other deployment use deploy_contract. Returns a w3gpt.ai page that loads this build and its constructor parameters from IPFS, lets the person change them, connects their wallet and deploys. The page offers testnets and one mainnet, Metis Andromeda, where the person pays with real funds. Ethereum mainnet is not available there either. Every source file becomes public for good.",
         irreversible
       ),
       inputSchema: tools.create_deploy_link.input,
