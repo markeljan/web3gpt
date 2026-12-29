@@ -21,6 +21,10 @@ on:
 permissions:
   contents: read
 
+# Everyone can read the caches of a public repository through a pull request, and this
+# build has the site's own settings in it. So its cache must never be saved.
+cache-mode: read
+
 # One at a time. A newer deployment waits until the running one has finished.
 concurrency:
   group: deploy-${{ inputs.branch || 'production' }}
@@ -65,7 +69,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Install the Vercel CLI
-        run: npm install --global vercel@69.10.0
+        run: bun add --global vercel@69.10.0
 
       - name: Sign in to Vercel
         uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
@@ -85,6 +89,14 @@ jobs:
             echo "::error::A public build value is missing. In Vercel, NEXT_PUBLIC_* variables must be of type Config, not Secret."
             exit 1
           fi
+
+      # build-cache.yml keeps it. Without it the build only takes longer.
+      - name: Get the build cache of main
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .next/cache/turbopack
+          key: next-${{ github.sha }}
+          restore-keys: next-
 
       - name: Build
         run: vercel build --environment="$TARGET"
