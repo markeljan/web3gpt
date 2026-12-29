@@ -147,12 +147,14 @@ async function prepare(grant: Grant, { artifactId, chainId, testId }: DeployInpu
     throw new ConnectError("WRONG_CHAIN")
   }
   const testsPassed = await requirePassed(grant, artifactId, testId)
+  const data = initCode(build)
+  const creation = await prepareCreation(chainId, data)
+  // Counted only now. An attempt that the network didn't answer or that costs too much
+  // must not use up one of the person's deployments.
   const allowance = await checkDeployAllowance({ chainId, callerId: getCallerId({ userId: grant.owner }) })
   if (!allowance.ok) {
     throw new ConnectError("DEPLOY_LIMIT")
   }
-  const data = initCode(build)
-  const creation = await prepareCreation(chainId, data)
   const spending = await spend(chainId, grant.owner, costInGwei(creation.quote.maxCostWei), budgetOf(chainId))
   const { quote, sign } = await takeTurn(grant, creation, data, startedAt).catch(async (error: unknown) => {
     await refund(spending)

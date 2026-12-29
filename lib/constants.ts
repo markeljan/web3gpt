@@ -56,7 +56,9 @@ export const DEFAULT_COMPILER_VERSION = "v0.8.39+commit.ce47f2c8"
  */
 export const LEGACY_COMPILER_VERSION = "v0.8.29+commit.ab55807c"
 
-export const POLYGON_AMOY_PUBLIC_RPC_URL = "https://polygon-amoy.drpc.org"
+// Polygon closed its own endpoint in July 2026. viem now defaults to dRPC, whose free plan
+// refuses most deployments with a timeout or a rate limit (measured on 2026-12-29).
+export const POLYGON_AMOY_PUBLIC_RPC_URL = "https://polygon-amoy-bor-rpc.publicnode.com"
 export const METIS_ANDROMEDA_PUBLIC_RPC_URL = "https://andromeda.metis.io/?owner=1088"
 
 export const RPC_URLS: Record<number, string> = {
@@ -117,6 +119,7 @@ const polygonAmoyWithIcon = {
   ...polygonAmoy,
   iconBackground: "#8247E5",
   iconUrl: "/assets/chains/polygon-logo.png",
+  rpcUrls: { default: { http: [POLYGON_AMOY_PUBLIC_RPC_URL] } },
 }
 
 // Polygon mainnet is not a deploy target (see RETIRED_CHAINS); this entry only

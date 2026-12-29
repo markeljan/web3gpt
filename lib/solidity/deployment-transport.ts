@@ -1,16 +1,13 @@
 import type { Chain, Transport } from "viem"
 import { fallback, http } from "viem"
-import { metis, polygonAmoy } from "viem/chains"
+import { metis, polygonAmoy, sepolia } from "viem/chains"
 import { METIS_ANDROMEDA_PUBLIC_RPC_URL, POLYGON_AMOY_PUBLIC_RPC_URL, RPC_URLS } from "@/lib/constants"
 
-/** The public RPC kept as a fallback behind any configured provider. */
-const publicRpcUrl = (chainId: number): string | undefined => {
-  if (chainId === polygonAmoy.id) {
-    return POLYGON_AMOY_PUBLIC_RPC_URL
-  }
-  if (chainId === metis.id) {
-    return METIS_ANDROMEDA_PUBLIC_RPC_URL
-  }
+/** Public RPCs behind any configured provider, in the order they are tried. */
+const publicRpcUrls: Record<number, string[]> = {
+  [metis.id]: [METIS_ANDROMEDA_PUBLIC_RPC_URL],
+  [polygonAmoy.id]: [POLYGON_AMOY_PUBLIC_RPC_URL, "https://polygon-amoy-public.nodies.app"],
+  [sepolia.id]: ["https://ethereum-sepolia-rpc.publicnode.com"],
 }
 
 /** A server-side provider URL (it may carry a key, so it is never sent to the browser). */
@@ -24,9 +21,12 @@ const configuredRpcUrlFor = (chainId: number): string | undefined => {
 }
 
 export const getDeploymentRpcUrls = (chain: Chain, configuredRpcUrl?: string): string[] => {
-  const urls = [configuredRpcUrl, RPC_URLS[chain.id], publicRpcUrl(chain.id), ...chain.rpcUrls.default.http].filter(
-    (url): url is string => Boolean(url)
-  )
+  const urls = [
+    configuredRpcUrl,
+    RPC_URLS[chain.id],
+    ...(publicRpcUrls[chain.id] ?? []),
+    ...chain.rpcUrls.default.http,
+  ].filter((url): url is string => Boolean(url))
 
   return [...new Set(urls)]
 }

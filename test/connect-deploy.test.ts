@@ -2,11 +2,20 @@ import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bu
 import { getContractAddress } from "viem"
 import type { DeployInput } from "@/lib/connect/schema"
 import { fakeStore, identity, login } from "@/test/helpers/connect"
-import { deployer, httpSpy, resetNetwork, simulation, waiting } from "@/test/helpers/connect-network"
+import {
+  deployer,
+  endpoints,
+  httpSpy,
+  resetNetwork,
+  setEndpoints,
+  simulation,
+  waiting,
+} from "@/test/helpers/connect-network"
 
 const { authenticate, revokeGrant, activeGrant } = await import("@/lib/connect/oauth")
 const { compile, runTests, findBuild } = await import("@/lib/connect/artifacts")
-const { deployContract, deploymentStatus } = await import("@/lib/connect/deployments")
+const { checkDeployedCode } = await import("@/lib/connect/check-code")
+const { deployContract, deploymentStatus, readDeployment } = await import("@/lib/connect/deployments")
 const { failure, keyFor, limit, spend } = await import("@/lib/connect/storage")
 const { budgetOf } = await import("@/lib/connect/chain")
 const { reserveAgentNonce } = await import("@/lib/solidity/agent-deployer")
@@ -142,7 +151,7 @@ test("nothing is signed for a request that must not or cannot be deployed", asyn
     ["COST_LIMIT", () => Object.assign(simulation, { baseFeePerGas: 200_000_000_000n })],
     ["WALLET_EMPTY", () => Object.assign(simulation, { balance: 1000n })],
     ["CREATION_REVERTED", () => Object.assign(simulation, { creationReverts: true })],
-    ["WRONG_CHAIN", () => Object.assign(simulation, { chainId: 1 })],
+    ["NETWORK_UNAVAILABLE", () => Object.assign(simulation, { chainId: 1 })],
   ]
   for (const [code, change] of conditions) {
     resetNetwork(sepolia)
@@ -306,6 +315,78 @@ test("one account can't use up the day for everyone, and only the real cost coun
   expect((await leftToday("456")).account).toBe(before.account - 90_112)
 })
 
+const publicnode = "polygon-amoy-bor-rpc.publicnode.com"
+const nodies = "polygon-amoy-public.nodies.app"
+const broadcasts = () => endpoints.asked.filter(({ method }) => method === "eth_sendRawTransaction")
+const hostsAsked = () => [...new Set(endpoints.asked.map(({ host }) => host))]
+
+test.each([
+  ["answers nothing", () => true],
+  ["only says which chain it is", (method: string) => method !== "eth_chainId"],
+  ["can't estimate or read blocks", (method: string) => ["eth_estimateGas", "eth_getBlockByNumber"].includes(method)],
+])("the next endpoint takes over from one that %s", async (_name, fails) => {
+  resetNetwork(amoy)
+  setEndpoints([publicnode, nodies])
+  const { grant, input, deploy, status } = await ready(amoy)
+  endpoints.refuse = (host, method) => host === publicnode && fails(method)
+  simulation.receiptVisible = true
+  const deploymentId = crypto.randomUUID()
+  const deployed = await deploy(deploymentId)
+  expect(deployed).toMatchObject({ status: "confirmed", quote: { nonce: 0 } })
+  // The one that estimated the transaction also sends it.
+  expect(broadcasts()).toEqual([{ host: nodies, method: "eth_sendRawTransaction" }])
+  expect(await status(deploymentId)).toEqual(deployed)
+  const { artifactId } = input
+  const chainId = amoy
+  expect(await readDeployment(grant, { deploymentId, artifactId, chainId, call: "value()" })).toMatchObject({
+    returns: ["42"],
+  })
+  const { address, transactionHash } = deployed as { address: string; transactionHash: string }
+  expect(await checkDeployedCode(grant, { artifactId, chainId, address, transactionHash })).toMatchObject({
+    status: "creation_match",
+  })
+  expect(hostsAsked()).toEqual([publicnode, nodies])
+})
+
+test("another endpoint is not asked for a refusal, for a transaction again, or after a long wait", async () => {
+  resetNetwork(amoy)
+  setEndpoints([publicnode, nodies])
+  const { deploy } = await ready(amoy)
+  simulation.creationReverts = true
+  expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "CREATION_REVERTED" })
+  simulation.creationReverts = false
+  // Whether the network has the transaction is unknown now, and sending it again is no way to find out.
+  endpoints.refuse = (_host, method) => method === "eth_sendRawTransaction"
+  const id = crypto.randomUUID()
+  expect(await deploy(id)).toMatchObject({ status: "unknown" })
+  endpoints.refuse = undefined
+  expect(await deploy(id)).toMatchObject({ status: "unknown" })
+  expect(broadcasts()).toEqual([{ host: publicnode, method: "eth_sendRawTransaction" }])
+  endpoints.refuse = () => {
+    setSystemTime(Date.now() + 12_001)
+    return true
+  }
+  expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "NETWORK_UNAVAILABLE" })
+  expect(hostsAsked()).toEqual([publicnode])
+})
+
+test("a network without an answer costs nothing, and the operator's endpoint stays the only one", async () => {
+  const { deploy, status } = await ready()
+  const id = crypto.randomUUID()
+  endpoints.refuse = () => true
+  const refused = await deploy(id)
+  expect(refused).toMatchObject({ code: "NETWORK_UNAVAILABLE", message: expect.stringContaining("Nothing was sent") })
+  expect(JSON.stringify(refused)).not.toContain("PRIVATE_TRANSPORT_ERROR")
+  expect(await status(id)).toMatchObject({ code: "NOT_FOUND" })
+  expect(await leftToday("123")).toEqual({ everyone: 250_000_000, account: 100_000_000 })
+  expect(fakeStore.keys().filter((key) => key.startsWith("ratelimit:deploy:") || key.startsWith("agent:"))).toEqual([])
+  expect(hostsAsked()).toEqual(["rpc.invalid"])
+  endpoints.refuse = undefined
+  simulation.receiptVisible = true
+  expect(await deploy(id)).toMatchObject({ status: "confirmed", quote: { nonce: 0 } })
+  expect(simulation.sends).toBe(1)
+})
+
 test("each account has an hourly limit, and each network a daily budget for everyone", async () => {
   const { deploy } = await ready()
   simulation.receiptVisible = true
@@ -316,11 +397,13 @@ test("each account has an hourly limit, and each network a daily budget for ever
   expect(simulation.sends).toBe(0)
   simulation.gas = 60_000
   expect(await deploy(crypto.randomUUID())).toMatchObject({ status: "confirmed" })
-  // Attempts count too, and the web chat counts in the same place.
+  // What costs too much for the wallet is no attempt. The web chat counts in the same place.
   simulation.gas = 16_000_001
+  expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "COST_LIMIT" })
+  simulation.gas = 150_000
   for (let attempt = 3; attempt <= 10; attempt += 1) {
     // eslint-disable-next-line no-await-in-loop -- counts one attempt after the other.
-    expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "COST_LIMIT" })
+    expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "DAILY_LIMIT" })
   }
   simulation.gas = 60_000
   expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "DEPLOY_LIMIT" })

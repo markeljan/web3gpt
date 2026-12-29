@@ -334,6 +334,7 @@ W3GPT’s wallet deploys up to 10 contracts per user and hour, counted together 
 - `CONSTRUCTOR_FAILED` means creation failed in the local EVM. The diagnostic says how. `RUNTIME_MISMATCH` means the constructor installed different code from the compiled runtime. No passing test record was issued.
 - `WRONG_CHAIN`, `TEST_FAILED` and `CREATION_REVERTED` mean that this build can’t be deployed like this. Nothing was sent. Never change the chain or inputs silently.
 - `COST_LIMIT`, `WALLET_EMPTY`, `DAILY_LIMIT` and `DEPLOY_LIMIT` mean that W3GPT’s wallet doesn’t pay for this deployment now. Nothing was sent. The message says what helps, for example the other testnet.
+- `NETWORK_UNAVAILABLE` means that the testnet did not answer. Nothing was sent or published. Try again in a minute with the same IDs. A new deployment can also use the other testnet.
 - `BUSY` means that other deployments use the wallet at the moment. Nothing was signed. Try again in a minute with the same `requestId`.
 - `REQUEST_CONFLICT` means that the ID belongs to another deployment. `AMBIGUOUS` or a transport timeout means check the original request first. Never deploy again with a new ID while its outcome is open.
 - `NOT_CONFIGURED`, `DEPLOY_DISABLED`, `VERIFY_DISABLED` or `LINK_DISABLED` means the operator has not enabled the relevant capability. Follow the [operator notes](https://github.com/markeljan/web3gpt/blob/main/docs/connect-operations.md) for setup.

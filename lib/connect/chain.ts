@@ -73,27 +73,53 @@ export function network(id: number) {
 export const budgetOf = (id: number): Budget => budgets[supported(id)]
 export const costInGwei = (wei: string) => Number((BigInt(wei) + gwei - 1n) / gwei)
 
-// Use one transport per operation. Never retry a broadcast or switch providers
-// between checking the chain and broadcasting the signed bytes, which also name it.
-export async function rpc(id: number) {
-  const chain = chainFor(id)
+// Whoever runs an endpoint sees what gets deployed. So when the operator chose one, no
+// other is asked. Otherwise these are the app's public ones for the testnet.
+function endpoints(id: number) {
   const override = id === 80_002 ? process.env.POLYGON_AMOY_RPC_URL : process.env.W3GPT_CONNECT_SEPOLIA_RPC_URL
-  const url = getDeploymentRpcUrls(chain, override).find(
-    (endpoint) => endpoint.startsWith("https://") && !endpoint.includes("undefined")
-  )
-  if (!url || (override && url !== override)) {
-    throw new ConnectError("UNAVAILABLE")
-  }
+  const urls = override ? [override] : getDeploymentRpcUrls(chainFor(id))
+  return urls.filter((url) => url.startsWith("https://") && !url.includes("undefined"))
+}
+
+async function connect(id: number, url: string) {
   const client = createPublicClient({
-    chain,
+    chain: chainFor(id),
     transport: http(url, { retryCount: 0, timeout: 6000, fetchFn: rpcFetch, maxResponseBodySize: 2 * 1024 * 1024 }),
   })
   if ((await client.getChainId()) !== id) {
-    throw new ConnectError("WRONG_CHAIN")
+    throw new ConnectError("UNAVAILABLE")
   }
   return client
 }
-type Client = Awaited<ReturnType<typeof rpc>>
+export type Client = Awaited<ReturnType<typeof connect>>
+
+// Three endpoints that all time out would take longer than an assistant waits.
+const SWITCH_WITHIN = 12_000
+
+/**
+ * Runs an operation on one endpoint, and from the start on the next one if that endpoint
+ * fails, as public ones often do. All answers of a run come from the same endpoint. Only
+ * use this for what can be repeated: reads, and what happens before anything is signed.
+ */
+export async function onNetwork<T>(id: number, operation: (client: Client) => Promise<T>): Promise<T> {
+  const startedAt = Date.now()
+  /* eslint-disable no-await-in-loop -- the next endpoint is only for when this one fails. */
+  for (const url of endpoints(id)) {
+    try {
+      return await operation(await connect(id, url))
+    } catch (error) {
+      // Every other code of ours is an answer, and the next endpoint would only repeat it.
+      if (error instanceof ConnectError && error.code !== "UNAVAILABLE") {
+        throw error
+      }
+    }
+    if (Date.now() - startedAt > SWITCH_WITHIN) {
+      break
+    }
+  }
+  /* eslint-enable no-await-in-loop */
+  throw new ConnectError("NETWORK_UNAVAILABLE")
+}
 
 export type Quote = {
   chainId: number
@@ -144,12 +170,15 @@ const smaller = (a: bigint, b: bigint) => (a < b ? a : b)
  * transaction. Nothing is signed here, and nothing after it can change a field.
  */
 export async function prepareCreation(chainId: number, data: Hex) {
-  const budget = budgetOf(chainId)
   const account = connectDeployer()
   if (!account) {
     throw new ConnectError("DEPLOY_DISABLED")
   }
-  const client = await rpc(chainId)
+  return await onNetwork(chainId, (client) => creationBy(account, client, chainId, data))
+}
+
+async function creationBy(account: Address, client: Client, chainId: number, data: Hex) {
+  const budget = budgetOf(chainId)
   const { nonce, balance, gas, fee: estimated, tip } = await conditions(client, account, data)
   if (gas > budget.gas || estimated > budget.fee || gas * estimated > budget.cost) {
     throw new ConnectError("COST_LIMIT")
@@ -190,6 +219,7 @@ export async function prepareCreation(chainId: number, data: Hex) {
       const txHash = keccak256(signed)
       return {
         txHash,
+        // Once, and only to the endpoint that everything above came from.
         broadcast: async () => {
           if ((await client.sendRawTransaction({ serializedTransaction: signed })) !== txHash) {
             throw new ConnectError("AMBIGUOUS")
@@ -237,8 +267,14 @@ async function isGone(client: Client, { account: address, nonce }: Quote, hash: 
 }
 
 type Sent = Expected & { quote: Quote; createdAt?: number }
-export async function evidence({ quote, metadata, immutableReferences, createdAt = 0 }: Sent, txHash: Hash) {
-  const client = await rpc(quote.chainId)
+export const evidence = (sent: Sent, txHash: Hash) =>
+  onNetwork(sent.quote.chainId, (client) => evidenceFrom(client, sent, txHash))
+
+async function evidenceFrom(
+  client: Client,
+  { quote, metadata, immutableReferences, createdAt = 0 }: Sent,
+  txHash: Hash
+) {
   const receipt = await receiptOf(client, txHash)
   if (!receipt) {
     const gone = await isGone(client, quote, txHash, createdAt)

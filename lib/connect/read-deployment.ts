@@ -2,7 +2,7 @@ import "server-only"
 import type { AbiFunction, AbiParameter, Address, Hash, Hex } from "viem"
 import { concatHex, decodeAbiParameters, toFunctionSelector, toFunctionSignature, zeroAddress } from "viem"
 import { encodeArguments } from "@/lib/connect/assertions"
-import { rpc } from "@/lib/connect/chain"
+import { onNetwork } from "@/lib/connect/chain"
 import { matchesRuntime } from "@/lib/connect/runtime"
 import type { Build, ReadDeploymentInput } from "@/lib/connect/schema"
 import { ConnectError } from "@/lib/connect/storage"
@@ -65,9 +65,9 @@ function decodeValues(outputs: readonly AbiParameter[], result: Hex) {
 export function prepareRead(input: ReadDeploymentInput, build: Build) {
   const { data, outputs } = resolveCall(input, build)
   const { artifactId, deploymentId, chainId, call, at = "deployment" } = input
-  return async (receipt: Receipt, transactionHash: Hash, runtimeHash: Hash) => {
-    const client = await rpc(chainId)
-    try {
+  // UNAVAILABLE passes the question on to the next endpoint, which can know more.
+  return (receipt: Receipt, transactionHash: Hash, runtimeHash: Hash) =>
+    onNetwork(chainId, async (client) => {
       const { number: blockNumber, hash: blockHash } =
         at === "latest"
           ? await client.getBlock({ blockTag: "latest" })
@@ -79,7 +79,7 @@ export function prepareRead(input: ReadDeploymentInput, build: Build) {
         blockNumber < BigInt(receipt.blockNumber) ||
         (blockNumber === BigInt(receipt.blockNumber) && blockHash !== receipt.blockHash)
       ) {
-        throw new ConnectError("READ_FAILED")
+        throw new ConnectError("UNAVAILABLE")
       }
       // Require EIP-1898 for both reads. Never fall back to an unpinned
       // "latest", follow an offchain lookup or accept a state override.
@@ -92,7 +92,7 @@ export function prepareRead(input: ReadDeploymentInput, build: Build) {
         !bytes.test(code) ||
         !matchesRuntime(code, runtimeHash, build.immutableReferences)
       ) {
-        throw new ConnectError("READ_FAILED")
+        throw new ConnectError("UNAVAILABLE")
       }
       const result = await client.request({
         method: "eth_call",
@@ -103,7 +103,7 @@ export function prepareRead(input: ReadDeploymentInput, build: Build) {
         // receipt check and a call against a newer canonical block.
         const anchor = await client.getBlock({ blockNumber: BigInt(receipt.blockNumber) })
         if (anchor.hash !== receipt.blockHash || String(anchor.number) !== receipt.blockNumber) {
-          throw new ConnectError("READ_FAILED")
+          throw new ConnectError("UNAVAILABLE")
         }
       }
       return {
@@ -121,9 +121,8 @@ export function prepareRead(input: ReadDeploymentInput, build: Build) {
         returnTypes: outputs.map(({ type }) => type),
         returns: decodeValues(outputs, result),
       }
-    } catch {
-      // eslint-disable-next-line preserve-caught-error -- Do not expose RPC details, arguments, revert data or returned bytes.
+    }).catch(() => {
+      // Do not expose RPC details, arguments, revert data or returned bytes.
       throw new ConnectError("READ_FAILED")
-    }
-  }
+    })
 }

@@ -175,6 +175,10 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   overwrite a nonce reservation. Waiting for another nonce is safe only before signing.
 - RPC answers can come from nodes that are behind each other. Data that is missing means `pending`,
   never `mismatch` (that needs data that is there and different) and never on its own `dropped`.
+- Public endpoints fail often. `onNetwork` (`lib/connect/chain.ts`) then starts an operation again on
+  the next one, so use it only for what can be repeated: reads, and what happens before signing. The
+  signed transaction goes out once, to the endpoint that estimated it. When the operator set an
+  endpoint, no other is asked.
 - W3GPT's wallet deploys for Connect on Sepolia and Polygon Amoy only, with zero value, only in
   production, and only while `W3GPT_CONNECT_AGENT` names its address. It is the constructor's
   caller, so the tools tell assistants to pass owners as arguments. Keep the nonce lock it shares
