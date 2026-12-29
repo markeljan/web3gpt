@@ -12,6 +12,7 @@ import {
 import { cookieStorage, createConfig, createStorage } from "wagmi"
 import { APP_URL, WALLETCONNECT_PROJECT_ID } from "@/lib/config"
 import { SUPPORTED_CHAINS, viemTransports } from "@/lib/constants"
+import { onDemand } from "@/lib/on-demand-wallets"
 
 export const wagmiConfig = createConfig({
   chains: SUPPORTED_CHAINS,
@@ -33,7 +34,7 @@ export const wagmiConfig = createConfig({
       appUrl: APP_URL,
       projectId: WALLETCONNECT_PROJECT_ID,
     }
-  ),
+  ).map(onDemand),
   ssr: true,
   storage: createStorage({
     storage: cookieStorage,

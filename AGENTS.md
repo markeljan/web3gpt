@@ -112,6 +112,7 @@ The commit hook in `.githooks` fixes and formats the staged files. `bun install`
     `wallet-launch.ts` (the transactions the browser sends), `gas.ts` (the gas limit they are
     sent with), `platform-site.ts` (links to metis.fun)
   - `data/onchain-agents.ts`: links between agents in Redis and their on-chain identities, drafts
+  - `on-demand-wallets.ts`: keeps WalletConnect, MetaMask and Base from downloading before they are needed
   - `auth.ts` (server), `auth-client.ts` (browser)
 - `public/skill.md`, `public/openapi.json`: public API docs (keep both in sync with `api/skill`).
   `proxy.ts` serves `skill.md` for `/` when a client sends `Accept: text/markdown`, and a markdown 404 (still status 404, via `app/api/not-found`) for paths with no page. New top-level pages must be added to `KNOWN_SEGMENTS` in `lib/not-found-markdown.ts` (a test enforces it).
@@ -204,6 +205,20 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   name, because test IDs are bound to it.
 - Keep the two marketplaces and host manifests in sync. A local plugin installation is
   independent of public directory publication.
+
+### Wallet connections
+
+- A visitor without a wallet downloads no wallet SDK. That is more than a third of a page's scripts,
+  and wagmi would fetch it on every visit, because it asks every connector whether it is still
+  connected. `onDemand` (`lib/on-demand-wallets.ts`) lets only the wallets answer that were connected
+  in this browser. Wrap every connector in it.
+- Those wallets are read from RainbowKit's own list (`rk-recent` in localStorage), and a test checks
+  that RainbowKit still keeps it there. wagmi's own note is no help: it is in a session cookie here,
+  which is gone after a browser restart.
+- The other wallets load when the connect dialog opens (`loadWallets` in `web3-provider.tsx`), not when
+  one is picked. RainbowKit asks for the QR code before it connects, and a browser may block Base's
+  window when it opens too long after the click.
+- metis-fun has a copy of `on-demand-wallets.ts` and its test. Change both.
 
 ### Deployments
 
