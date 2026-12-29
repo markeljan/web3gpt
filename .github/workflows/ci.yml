@@ -58,7 +58,7 @@ jobs:
       # their end, so one failure does not hide another.
       - parallel:
           - name: Test
-            run: bun test --isolate=modules --parallel --timeout 30000
+            run: bun test --isolate=modules --parallel --timeout 30000 --timings=test/timings.json
 
           - name: Build
             run: bunx next build
