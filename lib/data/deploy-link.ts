@@ -57,9 +57,10 @@ export async function loadDeployLink(cid: string): Promise<LoadedDeployLink> {
     if (response.ok) {
       return parse(await readText(response, MAX_BYTES))
     }
-    // The gateway answers 403 for content W3GPT never pinned and 404 for a folder
-    // without this file. Both mean that the link is wrong. The rest can be temporary.
-    return { state: response.status === 403 || response.status === 404 ? "missing" : "unavailable" }
+    // The gateway answers 400 for a CID that can't exist, 403 for content W3GPT never
+    // pinned and 404 for a folder without this file. All of them mean that the link is
+    // wrong. The rest can be temporary.
+    return { state: [400, 403, 404].includes(response.status) ? "missing" : "unavailable" }
   } catch (error) {
     // readText refuses what is too large or not text. Everything else is the network.
     return { state: error instanceof ConnectError ? "missing" : "unavailable" }

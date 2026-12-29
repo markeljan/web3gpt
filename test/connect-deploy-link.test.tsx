@@ -241,6 +241,7 @@ test("only a well-formed deployment of W3GPT opens, and a slow gateway is not a 
     expect(await load(body)).toEqual({ state: "missing" })
   }
   expect(await load(new Uint8Array([0xff, 0xfe]))).toEqual({ state: "missing" })
+  expect(await load(null, 400)).toEqual({ state: "missing" })
   expect(await load(null, 404)).toEqual({ state: "missing" })
   expect(await load(null, 403)).toEqual({ state: "missing" })
   expect(await load(null, 502)).toEqual({ state: "unavailable" })
