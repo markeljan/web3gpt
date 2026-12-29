@@ -274,8 +274,9 @@ bun run typecheck
 bun run test
 ```
 
-Pull requests should pass all three checks, as CI does. `bun run test` uses
-`bun test --isolate` to prevent test mocks from leaking between files.
+Pull requests should pass all three checks, as CI does. `bun run typecheck` is the only type check:
+the build has none. `bun run test` runs the test files in parallel and keeps their modules apart, so
+that mocks don't leak from one file to another.
 
 ```bash
 bun dev              # dev server on :3000
