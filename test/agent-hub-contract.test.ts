@@ -599,13 +599,14 @@ describe("a registry that misbehaves", () => {
     const agentId = await registerAgent(ALICE)
     await agentHub.write(BOB, "tip", [agentId], { value: ONE })
 
+    /* eslint-disable no-await-in-loop -- each case changes the registry, then reads through it */
     for (const junkBytes of [64n, 31n, 32n]) {
-      // biome-ignore lint/performance/noAwaitInLoops: each case changes the registry, then reads through it
       await identity.write(DEPLOYER, "setJunkAnswerBytes", [junkBytes])
       expect(await agentHub.read<Address>("agentOwner", [agentId])).toBe(zeroAddress)
       expect((await agentHub.read<AgentView[]>("getAgents", [0n, 10n]))[0].owner).toBe(zeroAddress)
       expect((await agentHub.write(ALICE, "withdraw", [agentId, ALICE])).error).toBe("NotAgentOwner")
     }
+    /* eslint-enable no-await-in-loop */
 
     // Launching and tipping never ask the registry anything.
     await launchGreeter(BOB, agentId)

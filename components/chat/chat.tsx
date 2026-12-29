@@ -57,7 +57,7 @@ export const Chat = ({ initialChatId, initialMessages = [], agent, className, us
   const scrollContext = useMemo(() => ({ isAtBottom, scrollToBottom }), [isAtBottom, scrollToBottom])
 
   // Generate a new chat ID if not provided
-  // biome-ignore lint/correctness/useExhaustiveDependencies: newChatNonce intentionally forces a fresh id
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- newChatNonce intentionally forces a fresh id
   const currentChatId = useMemo(() => chatId || generateId(), [chatId, newChatNonce])
 
   const { messages, status, stop, sendMessage, setMessages, regenerate, error, id } = useChat({
@@ -75,7 +75,7 @@ export const Chat = ({ initialChatId, initialMessages = [], agent, className, us
 
   // Re-pin after every streamed update. This is the primary autoscroll driver:
   // it is tied to React commits rather than to the browser's rendering steps.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `messages` is the growth signal we re-pin on
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `messages` is the growth signal we re-pin on
   useEffect(() => {
     follow()
   }, [messages, follow])
@@ -120,7 +120,6 @@ export const Chat = ({ initialChatId, initialMessages = [], agent, className, us
       return
     }
 
-    // biome-ignore lint/suspicious/noUnnecessaryConditions: Biome types useRef(false).current as always false, but it is set to true below and persists across renders
     if (!hasSyncedNewChat.current) {
       hasSyncedNewChat.current = true
       router.refresh()

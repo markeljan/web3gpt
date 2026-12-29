@@ -2,13 +2,13 @@
 
 import type { Theme } from "@rainbow-me/rainbowkit"
 import { darkTheme, lightTheme, RainbowKitProvider } from "@rainbow-me/rainbowkit"
-import { wagmiConfig } from "@/lib/wagmi-config"
-import "@rainbow-me/rainbowkit/styles.css"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { usePathname } from "next/navigation"
+import "@rainbow-me/rainbowkit/styles.css"
 import { useTheme } from "next-themes"
+import { usePathname } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { cookieToInitialState, WagmiProvider } from "wagmi"
+import { wagmiConfig } from "@/lib/wagmi-config"
 
 export function Web3Provider({
   children,

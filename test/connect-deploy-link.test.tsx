@@ -16,8 +16,8 @@ process.env.VERCEL_ENV = "production"
 type Upload = { sources: Record<string, { content: string }>; extra: Record<string, string> }
 const ipfs = { uploads: [] as Upload[], cid: cid as string | null }
 mock.module("@/lib/data/ipfs", () => ({
-  ipfsUploadDir: (...[sources, , , , extra]: [Upload["sources"], unknown, unknown, unknown, Upload["extra"]]) => {
-    ipfs.uploads.push({ extra, sources })
+  ipfsUploadDir: (sources: Upload["sources"], ...rest: [unknown, unknown, unknown, Upload["extra"]]) => {
+    ipfs.uploads.push({ extra: rest[3], sources })
     return Promise.resolve(ipfs.cid)
   },
 }))
@@ -237,7 +237,7 @@ test("only a well-formed deployment of W3GPT opens, and a slow gateway is not a 
     change({ sources: { "Vault.sol": "x".repeat(256 * 1024) } }),
   ]
   for (const body of wrong) {
-    // biome-ignore lint/performance/noAwaitInLoops: one answer of the gateway at a time.
+    // eslint-disable-next-line no-await-in-loop -- one answer of the gateway at a time.
     expect(await load(body)).toEqual({ state: "missing" })
   }
   expect(await load(new Uint8Array([0xff, 0xfe]))).toEqual({ state: "missing" })
@@ -249,7 +249,7 @@ test("only a well-formed deployment of W3GPT opens, and a slow gateway is not a 
 
   requests.length = 0
   for (const path of ["", "abc", `${cid}/../x`, `${cid}?`, cid.toUpperCase(), "Qm".padEnd(46, "a")]) {
-    // biome-ignore lint/performance/noAwaitInLoops: each one must be refused before any request.
+    // eslint-disable-next-line no-await-in-loop -- each one must be refused before any request.
     expect(await loadDeployLink(path)).toEqual({ state: "missing" })
   }
   expect(requests).toEqual([])

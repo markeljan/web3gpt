@@ -17,7 +17,7 @@ export function PermanentSidebar({ children, className, user }: PermanentSidebar
   const [isCollapsed, setIsCollapsed] = useState(false)
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-sidebar-collapsed", isCollapsed.toString())
+    document.documentElement.dataset.sidebarCollapsed = isCollapsed.toString()
   }, [isCollapsed])
 
   return (
@@ -41,7 +41,7 @@ export function PermanentSidebar({ children, className, user }: PermanentSidebar
 
       {/* Sidebar Content */}
       <div className={cn("flex h-full flex-col overflow-hidden")}>
-        {/* biome-ignore lint/suspicious/noLeakedRender: `children` is the expanded sidebar content and is meant to render */}
+        {/* eslint-disable-next-line react/jsx-no-leaked-render -- `children` is the expanded sidebar content and is meant to render */}
         {isCollapsed ? <SidebarCollapsed user={user} /> : children}
       </div>
     </div>

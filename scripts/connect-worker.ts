@@ -138,7 +138,7 @@ async function runTests({ build, cases, chainId }: Extract<WorkerJob, { kind: "t
     } catch {
       return { kind: "error", code: "INVALID_TEST" }
     }
-    // biome-ignore lint/performance/noAwaitInLoops: each test observes the state left by the preceding call.
+    // eslint-disable-next-line no-await-in-loop -- each test observes the state left by the preceding call.
     const { execResult, gasUsed } = await transaction(evm, {
       caller: test.from ? createAddressFromString(test.from) : defaultCaller,
       to,

@@ -134,7 +134,7 @@ test("nothing is signed for a request that must not or cannot be deployed", asyn
     ["TEST_FAILED", () => deploy(id, { testId: `0x${"0".repeat(64)}` })],
   ]
   for (const [code, attempt] of cases) {
-    // biome-ignore lint/performance/noAwaitInLoops: one attempt at a time, all with the same ID.
+    // eslint-disable-next-line no-await-in-loop -- one attempt at a time, all with the same ID.
     expect(await attempt().catch(failure)).toMatchObject({ code })
   }
   const conditions: [string, () => void][] = [
@@ -147,7 +147,7 @@ test("nothing is signed for a request that must not or cannot be deployed", asyn
   for (const [code, change] of conditions) {
     resetNetwork(sepolia)
     change()
-    // biome-ignore lint/performance/noAwaitInLoops: one attempt at a time, all with the same ID.
+    // eslint-disable-next-line no-await-in-loop -- one attempt at a time, all with the same ID.
     const refused = await deploy(id)
     expect(refused).toMatchObject({ code })
     expect(JSON.stringify(refused)).not.toContain("PRIVATE_REASON")
@@ -319,7 +319,7 @@ test("each account has an hourly limit, and each network a daily budget for ever
   // Attempts count too, and the web chat counts in the same place.
   simulation.gas = 16_000_001
   for (let attempt = 3; attempt <= 10; attempt += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: counts one attempt after the other.
+    // eslint-disable-next-line no-await-in-loop -- counts one attempt after the other.
     expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "COST_LIMIT" })
   }
   simulation.gas = 60_000

@@ -115,8 +115,8 @@ describe("deterministic deployment", () => {
   }
 
   test("one transaction to the deployment proxy puts the hub at the configured address", async () => {
+    /* eslint-disable no-await-in-loop -- one chain at a time keeps the failure output readable */
     for (const chainId of AGENT_HUB_CHAIN_IDS) {
-      // biome-ignore lint/performance/noAwaitInLoops: one chain at a time keeps the failure output readable
       const { deployment, evm } = await setUp(chainId)
       expect(await evm.codeOf(deployment.address)).toBe("0x")
 
@@ -146,6 +146,7 @@ describe("deterministic deployment", () => {
       })
       expect(again.ok).toBeFalse()
     }
+    /* eslint-enable no-await-in-loop */
   })
 
   test("the deployment fails on a chain without the identity registry", async () => {

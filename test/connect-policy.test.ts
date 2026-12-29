@@ -146,7 +146,7 @@ test("UTF-8 byte limit and malformed Unicode fail before reaching solc", async (
   expect(await compile(grant, { ...args, source: "🎯".repeat(15_000) }).catch(failure)).toMatchObject({
     code: "TOO_LARGE",
   })
-  expect(await compile(grant, { ...args, source: "contract Counter {} // \ud800" }).catch(failure)).toMatchObject({
+  expect(await compile(grant, { ...args, source: "contract Counter {} // \uD800" }).catch(failure)).toMatchObject({
     code: "INVALID_REQUEST",
   })
 })

@@ -12,9 +12,8 @@ mock.module("server-only", () => ({}))
 mock.module("@/lib/redis", () => ({ redis: {} }))
 
 const { DEPLOY_SEND_BY_MS, isTurnTimeoutError, TURN_TIMEOUT_MS, toModelMessages } = await import("@/lib/agent-chat")
-const { assertTimeToSend, DeployDeadlineError, POST_SEND_BUDGET_MS, signalUntil } = await import(
-  "@/lib/solidity/deploy-deadline"
-)
+const { assertTimeToSend, DeployDeadlineError, POST_SEND_BUDGET_MS, signalUntil } =
+  await import("@/lib/solidity/deploy-deadline")
 const { withTimeout } = await import("@/lib/with-timeout")
 
 const usage = {
@@ -77,10 +76,10 @@ describe("turn time limit", () => {
       doGenerate: ({ abortSignal }) =>
         new Promise((_, reject) => abortSignal?.addEventListener("abort", () => reject(abortSignal.reason))),
     })
-    const error = await generateText({ model: hangingModel, prompt: "hi", timeout: { totalMs: 20 } }).catch(
-      (caught: unknown) => caught
+    const timedOut = await generateText({ model: hangingModel, prompt: "hi", timeout: { totalMs: 20 } }).catch(
+      (error: unknown) => error
     )
-    expect(isTurnTimeoutError(error)).toBe(true)
+    expect(isTurnTimeoutError(timedOut)).toBe(true)
     expect(isTurnTimeoutError(new Error("boom"))).toBe(false)
   })
 })

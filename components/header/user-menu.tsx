@@ -1,9 +1,9 @@
 "use client"
 
 import { ChevronsUpDown, LoaderCircle, LogOut, Mail, Monitor, Moon, Sun, Trash2 } from "lucide-react"
+import { useTheme } from "next-themes"
 import Image from "next/image"
 import { usePathname, useRouter } from "next/navigation"
-import { useTheme } from "next-themes"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { EarlyAccessDialog } from "@/components/early-access/early-access-card"

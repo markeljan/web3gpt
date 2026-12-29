@@ -135,7 +135,7 @@ export const CodeBlock = memo(({ language, isStreaming = false, value }: CodeBlo
     }
     const fileExtension = PROGRAMMING_LANGUAGES[normalizedLanguage] || ".file"
     const suggestedFileName = `web3gpt-${generateId()}${fileExtension}`
-    // biome-ignore lint/suspicious/noAlert: intentional use of prompt for simple filename input
+    // eslint-disable-next-line no-alert -- intentional use of prompt for simple filename input
     const fileName = window.prompt("Enter file name", suggestedFileName)
 
     if (!fileName) {
@@ -148,7 +148,7 @@ export const CodeBlock = memo(({ language, isStreaming = false, value }: CodeBlo
     link.download = fileName
     link.href = url
     link.style.display = "none"
-    document.body.appendChild(link)
+    document.body.append(link)
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)

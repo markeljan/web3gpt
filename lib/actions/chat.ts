@@ -46,12 +46,12 @@ export const clearChatsAction = withUser<void, void>(async (_, userId) => {
   const owners = await ownerLookup.exec<(string | number | null)[]>()
 
   const pipeline = redis.pipeline()
-  chatKeys.forEach((key, index) => {
+  for (const [index, key] of chatKeys.entries()) {
     if (isChatOwner(owners[index], userId)) {
       pipeline.del(key)
     }
     pipeline.zrem(`user:chat:${userId}`, key)
-  })
+  }
   await pipeline.exec()
 
   updateTag("chat-list")

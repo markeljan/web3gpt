@@ -225,10 +225,10 @@ export const tools = {
 export type ToolName = keyof typeof tools
 
 // These three also read a private build.
-const buildReaders: ToolName[] = ["check_deployed_code", "read_deployment", "create_deploy_link"]
+const buildReaders = new Set<ToolName>(["check_deployed_code", "read_deployment", "create_deploy_link"])
 export function requiredScopes(name: ToolName): Scope[] {
   const { scope } = tools[name]
-  return buildReaders.includes(name) ? scopes.filter((s) => s === scope || s === "contracts.build") : [scope]
+  return buildReaders.has(name) ? scopes.filter((s) => s === scope || s === "contracts.build") : [scope]
 }
 
 export type Diagnostic = {

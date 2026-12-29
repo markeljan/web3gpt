@@ -503,7 +503,7 @@ describe("publishing an agent", () => {
     const body = { chainId: metis.id, ownerAddress: ALICE, ...NEW_AGENT }
     const statuses: number[] = []
     for (let attempt = 0; attempt < 11; attempt += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: the limit counts requests in order
+      // eslint-disable-next-line no-await-in-loop -- the limit counts requests in order
       statuses.push((await post(draftRoute, body, "203.0.113.7")).status)
     }
     expect(statuses.slice(0, 10)).toEqual(new Array(10).fill(200))
@@ -811,7 +811,7 @@ describe("the agent profiles API (what metis.fun reads)", () => {
     const ip = "10.9.9.9"
     const statuses: number[] = []
     for (let index = 0; index < 241; index += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: the limit counts requests in order
+      // eslint-disable-next-line no-await-in-loop -- the limit counts requests in order
       statuses.push((await getProfiles("?ids=0", ip)).status)
     }
     expect(statuses.slice(0, 240).every((status) => status === 200)).toBe(true)

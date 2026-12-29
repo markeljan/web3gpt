@@ -96,7 +96,7 @@ export async function smoke(send = fetch) {
     stage = "two-file Counter and EVM assertions"
     counter(await request(send, "/connect/demo"))
   } catch {
-    // biome-ignore lint/style/useErrorCause: Never include a server response or exception in a public log.
+    // eslint-disable-next-line preserve-caught-error -- Never include a server response or exception in a public log.
     throw new Error(`W3GPT production check failed at ${stage}`)
   }
 }

@@ -90,7 +90,7 @@ export async function hitRateLimits(
   for (const { rule, id } of checks) {
     // Sequential on purpose: a request refused by an earlier rule must not use up
     // the later ones.
-    // biome-ignore lint/performance/noAwaitInLoops: order matters, see above
+    // eslint-disable-next-line no-await-in-loop -- order matters, see above
     const result = await hitRateLimit(rule, id, options)
     if (!result.ok) {
       return { ...result, bucket: rule.bucket }

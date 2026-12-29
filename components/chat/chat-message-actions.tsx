@@ -32,7 +32,7 @@ function getMessageText(message: UIMessage | LegacyMessage): string {
       return content
     }
     if (Array.isArray(content)) {
-      return (content as Array<{ type?: string; text?: string }>)
+      return (content as { type?: string; text?: string }[])
         .filter((part) => part.type === "text" && typeof part.text === "string")
         .map((part) => part.text || "")
         .join("")

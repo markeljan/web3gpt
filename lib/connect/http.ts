@@ -47,8 +47,8 @@ export async function readText(source: Request | Response, maximum: number) {
   }
   const chunks: Uint8Array[] = []
   let size = 0
+  /* eslint-disable no-await-in-loop -- enforce the byte limit before accepting the next chunk. */
   while (true) {
-    // biome-ignore lint/performance/noAwaitInLoops: enforce the byte limit before accepting the next chunk.
     const chunk = await reader.read()
     if (chunk.done) {
       break
@@ -60,6 +60,7 @@ export async function readText(source: Request | Response, maximum: number) {
     }
     chunks.push(chunk.value)
   }
+  /* eslint-enable no-await-in-loop */
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))
   } catch {

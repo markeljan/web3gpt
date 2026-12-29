@@ -63,7 +63,7 @@ const unquote = (text: string) => {
 const readList = (value: unknown, itemOf: (item: unknown, index: number) => unknown, label: string) => {
   const list = typeof value === "string" ? readJson(value.trim()) : value
   if (!Array.isArray(list)) {
-    throw new Error(`${label}: enter a list, for example [1, 2, 3] or ["First name", "Second name"]`)
+    throw new TypeError(`${label}: enter a list, for example [1, 2, 3] or ["First name", "Second name"]`)
   }
   return list.map(itemOf)
 }

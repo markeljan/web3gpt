@@ -178,7 +178,7 @@ describe("processVerifications", () => {
     // Simulate a day of minute-by-minute cron runs.
     for (let run = 0; run < 24 * 60 && store.has("verification:0xthrows"); run += 1) {
       const before = explorerCalls.length
-      // biome-ignore lint/performance/noAwaitInLoops: each simulated cron run depends on the previous one
+      // eslint-disable-next-line no-await-in-loop -- each simulated cron run depends on the previous one
       await processVerifications()
       submissions += explorerCalls.length - before
       now += 60_000

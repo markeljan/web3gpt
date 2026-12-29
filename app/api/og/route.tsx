@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
         <div tw="flex w-full items-center">
           <div tw="flex h-[80px] w-[80px] items-center justify-center rounded-md border border-[#9b9ba4]">
             {chat?.avatarUrl ? (
-              // biome-ignore lint/performance/noImgElement: og generation
+              // eslint-disable-next-line nextjs/no-img-element -- og generation
               <img
                 alt={chat.title}
                 height={48}
@@ -71,9 +71,9 @@ export async function GET(req: NextRequest) {
         </div>
         <div tw="flex w-full mt-14 items-start">
           <div tw="flex h-[80px] w-[80px] items-center justify-center rounded-md border border-[#9b9ba4]">
-            {/** biome-ignore lint/performance/noImgElement: og generation */}
+            {/* eslint-disable-next-line nextjs/no-img-element -- og generation */}
             <img
-              alt={"Web3GPT assistant logo"}
+              alt="Web3GPT assistant logo"
               height={48}
               src={web3GPTLogoUrl}
               tw="w-full h-full object-cover rounded-md"

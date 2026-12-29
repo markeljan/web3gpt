@@ -70,7 +70,7 @@ export const BUNDLED_RELEASE = toRelease(BUNDLED_COMPILER_VERSION)
 
 /** The text of every `pragma solidity ...;` in `source`, ignoring comments. */
 export const extractVersionPragmas = (source: string): string[] =>
-  Array.from(maskComments(source).matchAll(PRAGMA_REGEX), (match) => match[1].trim().replace(/\s+/gu, " "))
+  Array.from(maskComments(source).matchAll(PRAGMA_REGEX), (match) => match[1].trim().replaceAll(/\s+/gu, " "))
 
 /**
  * solc accepts comparators written without a space between them

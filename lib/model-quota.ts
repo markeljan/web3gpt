@@ -37,7 +37,7 @@ async function stopOnQuota<T>(run: () => PromiseLike<T>): Promise<T> {
     if (APICallError.isInstance(error)) {
       const code = quotaCode(error)
       if (code) {
-        // biome-ignore lint/style/useErrorCause: the upstream error contains request and response contents
+        // eslint-disable-next-line preserve-caught-error -- the upstream error contains request and response contents
         throw new APICallError({
           data: { error: { code } },
           isRetryable: false,

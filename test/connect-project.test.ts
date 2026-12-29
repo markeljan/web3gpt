@@ -65,7 +65,7 @@ test("only supplied, distinct relative source units within the combined UTF-8 bu
   expect(projectSources({ ...input, dependencies: [{ ...limits, source: "é".repeat(24_576) }] }).error).toBe(
     "TOO_LARGE"
   )
-  expect(projectSources({ ...input, dependencies: [{ ...limits, source: "\ud800" }] }).error).toBe("INVALID_REQUEST")
+  expect(projectSources({ ...input, dependencies: [{ ...limits, source: "\uD800" }] }).error).toBe("INVALID_REQUEST")
   expect(compileInput.safeParse({ ...input, dependencies: new Array(9).fill(limits) }).success).toBe(false)
   expect(
     testInput.safeParse({

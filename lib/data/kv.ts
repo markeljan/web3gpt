@@ -166,14 +166,14 @@ const readHashes = async <T extends Record<string, unknown>>(keys: string[]): Pr
   }
   try {
     const results = await pipeline.exec<(T | null)[]>({ keepErrors: true })
-    return results.map(
-      ({ error, result }): HashRead<T> => (error ? { ok: false } : { ok: true, value: result ?? null })
+    return results.map(({ error, result }): HashRead<T> =>
+      error ? { ok: false } : { ok: true, value: result ?? null }
     )
   } catch {
     const reads: HashRead<T>[] = []
     for (let start = 0; start < keys.length; start += KEY_BY_KEY_CONCURRENCY) {
       const chunk = keys.slice(start, start + KEY_BY_KEY_CONCURRENCY)
-      // biome-ignore lint/performance/noAwaitInLoops: bounds the number of concurrent requests
+      // eslint-disable-next-line no-await-in-loop -- bounds the number of concurrent requests
       reads.push(...(await Promise.all(chunk.map((key) => readHashOrUnreadable<T>(key)))))
     }
     return reads
@@ -192,9 +192,9 @@ export const getVerifications = async (): Promise<VerificationScanResult> => {
   const BATCH_SIZE = 100 // Process 100 keys at a time
   let cursor = 0
 
+  /* eslint-disable no-await-in-loop -- each SCAN call needs the previous cursor */
   do {
     // Use SCAN instead of KEYS to avoid blocking
-    // biome-ignore lint/performance/noAwaitInLoops: each SCAN call needs the previous cursor
     const [nextCursor, keys] = await redis.scan(cursor, {
       count: BATCH_SIZE,
       match: `${VERIFICATION_KEY_PREFIX}*`,
@@ -213,6 +213,7 @@ export const getVerifications = async (): Promise<VerificationScanResult> => {
       }
     }
   } while (cursor !== 0)
+  /* eslint-enable no-await-in-loop */
 
   return { entries, unreadable }
 }
@@ -367,8 +368,8 @@ export const getAllDeployments = async () => {
   let cursor = 0
 
   // Use SCAN instead of KEYS to avoid blocking
+  /* eslint-disable no-await-in-loop -- each SCAN call needs the previous cursor */
   do {
-    // biome-ignore lint/performance/noAwaitInLoops: each SCAN call needs the previous cursor
     const [nextCursor, keys] = await redis.scan(cursor, {
       count: BATCH_SIZE,
       match: "deployment:*",
@@ -387,6 +388,7 @@ export const getAllDeployments = async () => {
       }
     }
   } while (cursor !== 0)
+  /* eslint-enable no-await-in-loop */
 
   if (unreadable > 0) {
     console.warn(`getAllDeployments: skipped ${unreadable} deployment:* key(s) that could not be read as a hash`)

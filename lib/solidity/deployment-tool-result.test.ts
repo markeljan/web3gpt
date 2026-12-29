@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test"
-
 import { formatDeploymentToolResult } from "@/lib/solidity/deployment-tool-result"
 
 describe("formatDeploymentToolResult", () => {

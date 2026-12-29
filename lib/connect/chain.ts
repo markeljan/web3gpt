@@ -33,14 +33,14 @@ const gwei = 1_000_000_000n
 // about the same contracts as the ones on Amoy, where fees of over 100 gwei are normal.
 type Budget = { gas: bigint; fee: bigint; cost: bigint; daily: number; share: number }
 const budgets = {
-  80002: {
+  80_002: {
     gas: 3_000_000n,
     fee: 500n * gwei,
     cost: 500_000_000n * gwei,
     daily: 2_500_000_000,
     share: 1_000_000_000,
   },
-  11155111: { gas: 20_000_000n, fee: 150n * gwei, cost: 5_000_000n * gwei, daily: 250_000_000, share: 100_000_000 },
+  11_155_111: { gas: 20_000_000n, fee: 150n * gwei, cost: 5_000_000n * gwei, daily: 250_000_000, share: 100_000_000 },
 } satisfies Record<(typeof networks)[number], Budget>
 
 function supported(id: number) {
@@ -111,7 +111,7 @@ async function creationGas(client: Client, address: Address, data: Hex) {
     return await client.estimateGas({ account: address, data, value: 0n })
   } catch (error) {
     if (error instanceof BaseError && error.walk((cause) => cause instanceof ExecutionRevertedError)) {
-      // biome-ignore lint/style/useErrorCause: The RPC error contains the creation bytecode and its arguments.
+      // eslint-disable-next-line preserve-caught-error -- The RPC error contains the creation bytecode and its arguments.
       throw new ConnectError("CREATION_REVERTED")
     }
     throw error
@@ -130,7 +130,7 @@ async function conditions(client: Client, address: Address, data: Hex) {
     throw new ConnectError("DEPLOY_DISABLED")
   }
   const { maxFeePerGas: fee, maxPriorityFeePerGas: tip } = fees
-  if (!Number.isSafeInteger(nonce) || nonce < 0 || gas < 53000n || fee <= 0n || tip < 0n || tip > fee) {
+  if (!Number.isSafeInteger(nonce) || nonce < 0 || gas < 53_000n || fee <= 0n || tip < 0n || tip > fee) {
     throw new ConnectError("UNAVAILABLE")
   }
   return { nonce, balance, gas: withGasHeadroom(gas), fee, tip }

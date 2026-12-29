@@ -27,7 +27,7 @@ and metis-fun carries copies of its ABI, creation bytecode and addresses.
 | Web3                      | viem, wagmi 2 + RainbowKit (wallet deploys), `solc` (compiles)                                                |
 | Storage                   | Upstash Redis over REST (`@upstash/redis`; shared client in `lib/redis.ts`)                                   |
 | Files                     | Pinata (public IPFS)                                                                                          |
-| Lint / format             | Ultracite (Biome)                                                                                             |
+| Lint / format             | Bun's own linter and formatter, set up by Ultracite                                                           |
 
 ## Commands
 
@@ -50,7 +50,7 @@ PR, then the tests and `next build` side by side. The build needs no environment
 variables; the runtime app still requires configuration (see `.env.example`).
 A push to `main` is built and deployed by `.github/workflows/deploy.yml` (see
 [Builds and releases](#builds-and-releases)).
-Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before each commit.
+The commit hook in `.githooks` fixes and formats the staged files. `bun install` turns it on.
 
 ## Map
 
@@ -432,12 +432,14 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 
 ## Conventions
 
-- Bun for everything; `@/` imports; semicolon-free formatting; let Ultracite fix style.
+- Bun for everything; `@/` imports; semicolon-free formatting; let `bun run format` fix style.
 - Styling is Tailwind 4: theme tokens, plugins and animations live in `app/globals.css` (there
   is no `tailwind.config.ts`). Colour tokens are full colours, so write `var(--primary)`, never
   `hsl(var(--primary))`.
-- Lint is at zero warnings and every rule is an error. Suppress only with a targeted
-  `biome-ignore` that states the reason.
+- Lint is at zero warnings and every rule is an error. The rules are in `oxlint.config.ts` and the
+  formatting in `oxfmt.config.ts`, which Bun's tools read. Suppress a rule only with a targeted
+  `eslint-disable-next-line <rule> -- <reason>`.
+- `bun lint` runs the `lint` script. `bun lint --no-script <files>` is Bun's linter itself.
 - Keep client and server boundaries explicit: `lib/data/*` and `lib/solidity/*` are server-only;
   wallet and chat UI code lives in client components and hooks.
 - When changing deployment logic, trace all three paths: the agent tool (`lib/tools.ts` →
