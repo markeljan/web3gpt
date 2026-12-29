@@ -44,7 +44,7 @@ Test IDs bind to a runner revision. A new revision invalidates earlier pass reco
 
 ## Deployments from W3GPT’s wallet
 
-`deploy_contract` signs with the web chat’s account and sends right away. There is no approval on this site: the person asks in the chat, and their assistant decides whether to ask back. The tool carries `destructiveHint`, so most assistants ask by default. What protects the wallet and the person is therefore on the server:
+`deploy_contract` signs with the web chat’s account and sends right away. There is no approval on this site: the person asks in the chat, and their assistant decides whether to ask back. The tool carries `destructiveHint`, but that is only a hint. [ChatGPT](https://developers.openai.com/api/docs/guides/developer-mode.md) and [Codex](https://learn.chatgpt.com/docs/agent-approvals-security.md) ask by default. [Claude](https://claude.com/docs/cowork/safety) in Auto mode, where most of its plans start, runs its own safety check instead and usually doesn’t ask (all read on 2026-12-29). So never count on a question. What protects the wallet and the person is on the server:
 
 - Only production signs, only on Sepolia and Polygon Amoy, only when `W3GPT_CONNECT_AGENT` names the account of the key, and never with value.
 - Only a build that passed `run_tests` can be deployed, by the account and client that made it.

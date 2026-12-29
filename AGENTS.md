@@ -168,8 +168,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   host scripts or echo private source in diagnostics or logs.
 - A contract must be fully deployable from the chat. Do not bring back an approval page: since
   version 2.0 `deploy_contract` sends right away from the web chat's wallet, and `verify_contract`
-  publishes. What asks the person is their own assistant, so keep `destructiveHint` on every tool
-  that sends or publishes, and say in its description that it needs the person's request.
+  publishes. Keep `destructiveHint` on every tool that sends or publishes, and say in its description
+  that it needs the person's request. Whether the person is asked first is up to their assistant, and
+  Claude in Auto mode usually doesn't ask. So never count on a question, and never promise one.
 - A `requestId` sends at most one transaction. Keep the order in `lib/connect/deployments.ts`:
   claim the ID, reserve the nonce, store the hash, then send once. Never retry a send or
   overwrite a nonce reservation. Waiting for another nonce is safe only before signing.
