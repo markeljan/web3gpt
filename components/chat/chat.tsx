@@ -11,6 +11,7 @@ import { ChatList } from "@/components/chat/chat-list"
 import { ChatPanel } from "@/components/chat/chat-panel"
 import { ChatScrollProvider } from "@/components/chat/chat-scroll-context"
 import { StreamAnnouncer } from "@/components/chat/stream-announcer"
+import { preloadHighlighter } from "@/components/highlighted-code"
 import { Landing } from "@/components/landing"
 import { NewChatButton } from "@/components/new-chat-button"
 import { DEFAULT_AGENT, DEFAULT_AGENT_ID } from "@/lib/constants"
@@ -95,6 +96,7 @@ export const Chat = ({ initialChatId, initialMessages = [], agent, className, us
 
   const handleSubmit = useCallback(
     (text: string) => {
+      void preloadHighlighter()
       scrollToBottom("auto")
       return sendMessage({ text })
     },

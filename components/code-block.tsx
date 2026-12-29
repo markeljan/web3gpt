@@ -1,16 +1,13 @@
 "use client"
 
 import { generateId } from "ai"
-import { useTheme } from "next-themes"
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter"
-import { coldarkCold, coldarkDark } from "react-syntax-highlighter/dist/cjs/styles/prism"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { DeployContractButton } from "@/components/deploy-contract-button"
+import { HighlightedCode } from "@/components/highlighted-code"
 import { IconCheck, IconCopy, IconDownload } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { normalizeCodeLanguage } from "@/lib/code-language"
 import { useCopyToClipboard } from "@/lib/hooks/use-copy-to-clipboard"
-import { useIsClient } from "@/lib/hooks/use-is-client"
 
 const PROGRAMMING_LANGUAGES: Record<string, string> = {
   c: ".c",
@@ -42,6 +39,14 @@ const PROGRAMMING_LANGUAGES: Record<string, string> = {
 
 const HIGHLIGHT_UPDATE_INTERVAL_MS = 150
 
+const CODE_BOX_STYLE = {
+  // Long Solidity lines must scroll inside the block rather than clip,
+  // which matters most on phones. Don't rely on the prism theme for it.
+  overflowX: "auto",
+  padding: "1.5rem 1rem",
+  width: "100%",
+} as const
+
 type CodeBlockProps = {
   language: string
   isStreaming?: boolean
@@ -49,8 +54,6 @@ type CodeBlockProps = {
 }
 
 export const CodeBlock = memo(({ language, isStreaming = false, value }: CodeBlockProps) => {
-  const isClient = useIsClient()
-  const { resolvedTheme } = useTheme()
   const { isCopied, copyToClipboard } = useCopyToClipboard({ timeout: 2000 })
   const [highlightedValue, setHighlightedValue] = useState(value)
   const lastHighlightAtRef = useRef(0)
@@ -58,8 +61,6 @@ export const CodeBlock = memo(({ language, isStreaming = false, value }: CodeBlo
   const pendingHighlightRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const normalizedLanguage = normalizeCodeLanguage(language, value)
   const languageLabel = normalizedLanguage || language || "code"
-
-  const isDarkMode = isClient ? resolvedTheme === "dark" : true
 
   useEffect(() => {
     latestValueRef.current = value
@@ -97,34 +98,6 @@ export const CodeBlock = memo(({ language, isStreaming = false, value }: CodeBlo
       }
     },
     []
-  )
-
-  const memoizedHighlighter = useMemo(
-    () => (
-      <SyntaxHighlighter
-        codeTagProps={{
-          style: {
-            fontFamily: "var(--font-mono)",
-            fontSize: "0.9rem",
-          },
-        }}
-        customStyle={{
-          background: "transparent",
-          margin: 0,
-          // Long Solidity lines must scroll inside the block rather than clip,
-          // which matters most on phones. Don't rely on the prism theme for it.
-          overflowX: "auto",
-          padding: "1.5rem 1rem",
-          width: "100%",
-        }}
-        language={normalizedLanguage || undefined}
-        PreTag="div"
-        style={isDarkMode ? coldarkDark : coldarkCold}
-      >
-        {highlightedValue}
-      </SyntaxHighlighter>
-    ),
-    [highlightedValue, isDarkMode, normalizedLanguage]
   )
 
   const downloadAsFile = useCallback(() => {
@@ -185,7 +158,7 @@ export const CodeBlock = memo(({ language, isStreaming = false, value }: CodeBlo
           </Button>
         </div>
       </div>
-      {memoizedHighlighter}
+      <HighlightedCode code={highlightedValue} fontSize="0.9rem" language={normalizedLanguage} style={CODE_BOX_STYLE} />
     </div>
   )
 })

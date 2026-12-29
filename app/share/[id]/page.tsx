@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { AgentCard } from "@/components/agent-card"
 import { ChatList } from "@/components/chat/chat-list"
+import { HighlighterProvider } from "@/components/highlighter-provider"
 import { Landing } from "@/components/landing"
 import { getSession } from "@/lib/auth"
 import { APP_URL } from "@/lib/config"
@@ -56,7 +57,9 @@ export default async function SharePage({ params, searchParams }: NextPageProps)
       </div>
       <div className="mx-auto flex w-full max-w-3xl flex-col px-4 pt-6 pb-16">
         {agent ? <AgentCard agent={agent} className="w-full max-w-none" /> : <Landing userId={userId} />}
-        <ChatList agentImageUrl={agent?.imageUrl} agentName={agent?.name} avatarUrl={avatarUrl} messages={messages} />
+        <HighlighterProvider>
+          <ChatList agentImageUrl={agent?.imageUrl} agentName={agent?.name} avatarUrl={avatarUrl} messages={messages} />
+        </HighlighterProvider>
       </div>
     </div>
   )
