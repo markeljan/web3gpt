@@ -5,7 +5,6 @@ import type { ReactNode } from "react"
 import { Fragment, memo } from "react"
 import type { Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
-import remarkMath from "remark-math"
 import {
   ChainOfThought,
   ChainOfThoughtContent,
@@ -343,7 +342,7 @@ function ChatMessageComponent({
                   <MemoizedReactMarkdown
                     className="prose prose-sm dark:prose-invert prose-headings:my-0 prose-p:my-0 prose-pre:my-2 prose-pre:p-0 max-w-full wrap-break-word"
                     components={components}
-                    remarkPlugins={[remarkGfm, remarkMath]}
+                    remarkPlugins={[remarkGfm]}
                   >
                     {title}
                   </MemoizedReactMarkdown>
@@ -354,7 +353,7 @@ function ChatMessageComponent({
                   <MemoizedReactMarkdown
                     className="prose prose-sm dark:prose-invert prose-headings:my-0 prose-ol:my-2 prose-p:my-0 prose-pre:my-2 prose-ul:my-2 prose-pre:p-0 text-muted-foreground max-w-full wrap-break-word"
                     components={components}
-                    remarkPlugins={[remarkGfm, remarkMath]}
+                    remarkPlugins={[remarkGfm]}
                   >
                     {details}
                   </MemoizedReactMarkdown>
@@ -383,7 +382,7 @@ function ChatMessageComponent({
               isUser ? "prose-p:my-0 text-inherit **:text-inherit" : "dark:prose-invert"
             )}
             components={components}
-            remarkPlugins={[remarkGfm, remarkMath]}
+            remarkPlugins={[remarkGfm]}
           >
             {item.text}
           </MemoizedReactMarkdown>
