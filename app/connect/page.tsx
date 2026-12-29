@@ -11,6 +11,7 @@ import { LoginButton } from "@/components/header/login-button"
 import { getSession } from "@/lib/auth"
 import { features } from "@/lib/connect/deployments"
 import { connections, consentCookie, consentView } from "@/lib/connect/oauth"
+import { reviewerEnabled } from "@/lib/connect/reviewer"
 import { connectOrigin, failure, messages } from "@/lib/connect/storage"
 
 type Params = Record<string, string | string[] | undefined>
@@ -67,20 +68,34 @@ function Retired() {
   )
 }
 
+/** People who review W3GPT for a plugin directory can't use GitHub (lib/connect/reviewer.ts). */
+function ReviewerNote({ id }: { id: string }) {
+  return reviewerEnabled() ? (
+    <p className="text-muted-foreground text-xs">
+      Reviewing W3GPT for a plugin directory?{" "}
+      <a className="underline underline-offset-4" href={`/connect?consent=${id}&reviewer=1`}>
+        Use the test account
+      </a>
+    </p>
+  ) : null
+}
+
 async function Action({ params }: { params: Params }) {
   if (!("consent" in params)) {
     return <Retired />
   }
-  const parsed = consentId.safeParse(params.consent)
-  if (!parsed.success || Object.keys(params).length !== 1) {
+  const { consent, reviewer, ...others } = params
+  const parsed = consentId.safeParse(consent)
+  if (!parsed.success || Object.keys(others).length > 0) {
     return <Unavailable message={messages.INVALID_REQUEST} />
   }
   if (!connectOrigin()) {
     return <Unavailable message={messages.NOT_CONFIGURED} />
   }
   const id = parsed.data
-  const user = (await getSession())?.user
-  if (!user) {
+  const asReviewer = reviewer !== undefined && reviewerEnabled()
+  const user = asReviewer ? undefined : (await getSession())?.user
+  if (!(user || asReviewer)) {
     return (
       <div className="mx-auto max-w-md space-y-5 rounded-2xl border p-6 shadow-sm">
         <ShieldCheck className="text-primary size-8" />
@@ -90,13 +105,23 @@ async function Action({ params }: { params: Params }) {
           access.
         </p>
         <LoginButton callbackURL={`/connect?consent=${id}`} className="h-11 w-full" text="Continue with GitHub" />
+        <ReviewerNote id={id} />
       </div>
     )
   }
   try {
     const browser = (await cookies()).get(consentCookie())?.value
     const request = await consentView(id, browser)
-    return <Consent id={id} request={request} user={user.name || user.id} />
+    return (
+      <>
+        <Consent id={id} request={request} retry={reviewer === "retry"} user={user ? user.name || user.id : null} />
+        {user ? (
+          <div className="mx-auto mt-6 max-w-xl">
+            <ReviewerNote id={id} />
+          </div>
+        ) : null}
+      </>
+    )
   } catch (error) {
     return <Unavailable message={failure(error).message} />
   }

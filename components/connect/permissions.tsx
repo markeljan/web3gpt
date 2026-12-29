@@ -1,16 +1,53 @@
 import { ShieldCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import type { connections, consentView } from "@/lib/connect/oauth"
 import { permissions } from "@/lib/connect/schema"
 
+/** For the people who review W3GPT for a plugin directory (lib/connect/reviewer.ts). */
+function ReviewerSignIn({ retry }: { retry: boolean }) {
+  return (
+    <fieldset className="space-y-3 rounded-xl border px-4 pt-1 pb-4">
+      <legend className="px-1 text-lg font-semibold">Test account</legend>
+      <p className="text-muted-foreground text-sm leading-relaxed">
+        For people who review W3GPT for a plugin directory. The user name and password are in the review details.
+      </p>
+      <div className="space-y-1.5">
+        <Label htmlFor="reviewer-name">User name</Label>
+        <Input
+          autoCapitalize="none"
+          autoComplete="username"
+          id="reviewer-name"
+          name="name"
+          required
+          spellCheck={false}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="reviewer-password">Password</Label>
+        <Input autoComplete="current-password" id="reviewer-password" name="password" required type="password" />
+      </div>
+      {retry ? (
+        <p className="text-destructive text-sm" role="alert">
+          The user name or password is wrong. Check both and try again.
+        </p>
+      ) : null}
+    </fieldset>
+  )
+}
+
+/** Without a `user`, the form asks for the reviewers' test account. */
 export function Consent({
   id,
   request,
+  retry = false,
   user,
 }: {
   id: string
   request: Awaited<ReturnType<typeof consentView>>
-  user: string
+  retry?: boolean
+  user: string | null
 }) {
   return (
     <form action="/oauth/authorize" className="mx-auto max-w-xl space-y-6" method="post">
@@ -19,10 +56,12 @@ export function Consent({
         <ShieldCheck className="text-primary size-8" />
         <h1 className="text-2xl font-semibold tracking-tight">Connect {request.label} to W3GPT</h1>
         <p className="text-muted-foreground text-sm">
-          Signed in as {user}. Continue only if you started this connection. Your browser will return to
+          {user ? `Signed in as ${user}. ` : null}Continue only if you started this connection. Your browser will return
+          to
         </p>
         <code className="bg-muted block rounded-lg px-3 py-2 text-xs break-all">{request.redirect}</code>
       </div>
+      {user ? null : <ReviewerSignIn retry={retry} />}
       <fieldset className="space-y-3">
         <legend className="mb-3 text-lg font-semibold">Choose permissions</legend>
         {request.scope.map((scope) => (
@@ -48,15 +87,17 @@ export function Consent({
         W3GPT asks for no other approval after this. Whether your assistant asks you in the chat before it deploys or
         publishes depends on its settings. If you leave a permission out, it can&apos;t do that at all.{" "}
         {request.offline ? "The connection lasts up to 90 days. " : ""}
-        You can revoke it on the Connect page at any time.
+        {user ? "You can revoke it on the Connect page at any time." : "To end it, remove W3GPT from your assistant."}
       </p>
       <div className="flex flex-wrap gap-3">
         <Button className="h-11 bg-green-700 text-white hover:bg-green-800" name="decision" type="submit" value="allow">
           Allow selected permissions
         </Button>
-        <Button className="h-11" name="decision" type="submit" value="deny" variant="outline">
-          Deny
-        </Button>
+        {user ? (
+          <Button className="h-11" name="decision" type="submit" value="deny" variant="outline">
+            Deny
+          </Button>
+        ) : null}
       </div>
     </form>
   )

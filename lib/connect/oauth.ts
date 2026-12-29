@@ -2,6 +2,7 @@ import "server-only"
 import { createHash, timingSafeEqual } from "node:crypto"
 import { z } from "zod"
 import { invalid, json, privateHeaders, readJson, readText } from "@/lib/connect/http"
+import { ownerExists } from "@/lib/connect/reviewer"
 import type { Scope } from "@/lib/connect/schema"
 import { scopes } from "@/lib/connect/schema"
 import {
@@ -193,14 +194,16 @@ export async function form(request: Request) {
   return params
 }
 
+// There is only one resource here, so a request that names none means this one (RFC 8707).
+// OpenAI's plugin portal sends neither a resource nor a scope.
 function checkResource(params: URLSearchParams) {
-  if (params.get("resource") !== resource()) {
+  if ((params.get("resource") || resource()) !== resource()) {
     throw new OAuthError("invalid_target")
   }
 }
 
 function parseScopes(raw: string | null) {
-  const requested = raw?.trim().split(scopeSpaces) ?? [...scopes]
+  const requested = raw?.trim() ? raw.trim().split(scopeSpaces) : scopeList
   if (!requested.every((item) => scopeList.includes(item))) {
     throw new OAuthError("invalid_scope")
   }
@@ -251,7 +254,8 @@ export async function authorize(request: Request) {
   }
   const state = params.get("state") ?? ""
   const challenge = params.get("code_challenge") ?? ""
-  if (!tokenPattern.test(challenge) || state.length > 2048 || !state) {
+  // The portal's state is long. It makes ChatGPT pass the answer on to the portal.
+  if (!tokenPattern.test(challenge) || state.length > 4096 || !state) {
     return invalid()
   }
   const browser = random()
@@ -374,7 +378,7 @@ async function authenticateClient(request: Request, params: URLSearchParams) {
 
 export async function activeGrant(id: string): Promise<Grant | null> {
   const grant = await read<StoredGrant>(`grant:${id}`)
-  if (!grant || grant.expiresAt <= Date.now() || grant.resource !== resource()) {
+  if (!grant || grant.expiresAt <= Date.now() || grant.resource !== resource() || !ownerExists(grant.owner)) {
     return null
   }
   const { scope: granted } = grant

@@ -13,6 +13,7 @@ import {
   serverMetadata,
   tokenResponse,
 } from "@/lib/connect/oauth"
+import { signInReviewer } from "@/lib/connect/reviewer"
 import { ConnectError, origin } from "@/lib/connect/storage"
 
 function oauthError(error: unknown) {
@@ -59,7 +60,16 @@ export async function start(request: Request) {
 export async function consent(request: Request, browser?: string) {
   try {
     await guard(request, "consent", 60, true)
-    return await decideConsent(await sessionOwner(), await form(request), browser)
+    const params = await form(request)
+    if (!params.has("password")) {
+      return await decideConsent(await sessionOwner(), params, browser)
+    }
+    const owner = await signInReviewer(params.get("name") ?? "", params.get("password") ?? "")
+    if (!owner) {
+      const again = new URLSearchParams({ consent: params.get("consent") ?? "", reviewer: "retry" })
+      return Response.redirect(`${origin()}/connect?${again}`, 303)
+    }
+    return await decideConsent(owner, params, browser)
   } catch (error) {
     return oauthError(error)
   }
