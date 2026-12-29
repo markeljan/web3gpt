@@ -50,6 +50,33 @@ test("OAuth challenges and strict validation fail before execution", async () =>
   expect((await call("get_networks", { padding: "x".repeat(99_000) }, access)).status).toBe(413)
 })
 
+test("an input that doesn’t fit is named with what fits, and nothing of the request comes back", async () => {
+  const { access } = await login()
+  const artifactId = `0x${"a".repeat(64)}`
+  const read = { call: "count()", expect: "return", returns: ["0"] }
+  const refusal = async (name: string, args: unknown): Promise<string> => {
+    const { result } = await (await call(name, args, access)).json()
+    expect(result.isError).toBe(true)
+    expect(result.structuredContent.code).toBe("INVALID_REQUEST")
+    return result.structuredContent.message
+  }
+  // Codex sent 14 cases, and nothing told it that 12 is the most.
+  expect(await refusal("run_tests", { artifactId, cases: Array.from({ length: 14 }, () => read) })).toContain(
+    "cases: Too big: expected array to have <=12 items."
+  )
+  expect(await refusal("compile_contract", { chainId: 1, contractName: "A", source: "contract A {}" })).toContain(
+    "chainId: Expected 80002 or 11155111."
+  )
+  const unknown = await refusal("run_tests", {
+    artifactId: "DO_NOT_ECHO",
+    cases: [read, { ...read, call: 7, PRIVATE_SOURCE: "DO_NOT_ECHO" }],
+  })
+  expect(unknown).toContain("artifactId: ")
+  expect(unknown).toContain("cases[1].call: Invalid input: expected string, received number.")
+  expect(unknown).toContain("cases[1]: Has a field that W3GPT doesn’t know.")
+  expect(unknown).not.toMatch(/DO_NOT_ECHO|PRIVATE_SOURCE/u)
+})
+
 test("the tools from before version 2 name their successor and do nothing", async () => {
   const { access } = await login()
   for (const [old, successor] of [
@@ -121,6 +148,10 @@ test.each(["legacy", "auto"] as const)(
           expect(mainnets).toEqual([metis.id])
           expect(tool.description).toContain("one mainnet, Metis Andromeda")
           expect(tool.description).toContain("Ethereum mainnet is not available")
+        }
+        // Codex doesn’t tell its model how long a list may be, so the text has to.
+        if (tool.name === "run_tests") {
+          expect(tool.description).toContain("up to 12")
         }
         if (tool.name === "read_deployment") {
           expect(tool.annotations?.openWorldHint).toBe(true)

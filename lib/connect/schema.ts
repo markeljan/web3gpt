@@ -134,7 +134,7 @@ export const testInput = z.strictObject({
     .min(1)
     .max(12)
     .describe(
-      "Ordered calls sharing state in a disposable local EVM. Never calls an RPC. At least one must check a return value, a revert, an exception or an event, or the suite earns no testId."
+      "1 to 12 ordered calls sharing state in a disposable local EVM. Never calls an RPC. At least one must check a return value, a revert, an exception or an event, or the suite earns no testId."
     ),
 })
 export type TestCase = z.infer<typeof testCase>
