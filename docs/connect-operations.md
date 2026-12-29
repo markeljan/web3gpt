@@ -127,6 +127,8 @@ The people who review plugins for OpenAI need a user name and a password that wo
 
 OpenAI’s portal returns to the same address as ChatGPT, but asks for less. Other servers’ maintainers saw in December 2026 that it names no `resource` and no `scope`, and that its `state` is longer than 512 characters. W3GPT therefore takes a missing resource as its only one, a missing scope as every permission with `offline_access`, and a state of up to 4,096 characters. The person still chooses the permissions on the consent page.
 
+The ZIP for OpenAI’s portal needs the sign-in settings as well. They go into its `mcp.json`, under `extensions["com.openai"].auth` of the server ([package guide](https://developers.openai.com/plugins/build/plugins)): `type` is `oauth`, `client.mode` is `dcr`, the three addresses are the ones in `/.well-known/oauth-authorization-server`, and `baseScopes` names every scope and `offline_access`, because a connection without it ends after 15 minutes. Add them to that ZIP only. Codex installs the plugin from this repository, and version 0.180.0 skips a server whose entry has a field besides `type`, `url` and `headers`. The plugin then looks installed but has no tools, and only Codex’s log says why. To check it, install the plugin in an empty profile (`CODEX_HOME`) and look for W3GPT in `codex mcp list`.
+
 ## MCP registry
 
 The [MCP registry](https://registry.modelcontextprotocol.io) lists Connect as `ai.w3gpt/solidity`. It takes that name only from someone who controls this site, and reads the proof from `/.well-known/mcp-registry-auth`. The private half of the key there was deleted after its one use. A published version can’t be edited, so each change to the listing is a new version with a new key:

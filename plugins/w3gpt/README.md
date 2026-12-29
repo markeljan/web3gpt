@@ -17,7 +17,7 @@ codex plugin marketplace add markeljan/web3gpt
 codex plugin add w3gpt@w3gpt-tools
 ```
 
-Open `/mcp` in your client, sign in to W3GPT in the browser and choose what the assistant may do. Then ask “Use W3GPT to compile a Counter on Polygon Amoy and test incrementing it. Stop before deployment.”
+Then sign in. In Claude Code, open `/mcp` and choose W3GPT. In Codex, type `/mcp login w3gpt`. The browser opens, and you choose there what the assistant may do. Now ask “Use W3GPT to compile a Counter on Polygon Amoy and test incrementing it. Stop before deployment.”
 
 To deploy, ask “Use W3GPT to write a token named Demo with a fixed supply of one million that goes to my address. Ask me for that address first. Test it and deploy it to Sepolia.” W3GPT itself asks for no approval after you connect. Whether Claude Code or Codex asks you before it deploys or publishes depends on its settings.
 

@@ -94,7 +94,10 @@ For the plugin with its workflow skill, use the following alternative.
 ```sh
 codex plugin marketplace add markeljan/web3gpt
 codex plugin add w3gpt@w3gpt-tools
+codex mcp login w3gpt
 ```
+
+If Codex doesn’t find W3GPT for the last command, run `codex plugin marketplace upgrade` and try again.
 
 The **Add to Codex** button on W3GPT starts the desktop install flow **after** the client knows `w3gpt-tools`. The CLI also accepts `codex plugin marketplace add "$PWD"` from a local checkout, followed by the same plugin add command. See [building plugins](https://developers.openai.com/plugins/build/plugins), [MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) and [desktop link requirements](https://learn.chatgpt.com/docs/reference/commands).
 
