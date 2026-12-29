@@ -45,8 +45,9 @@ export function Consent({
         ))}
       </fieldset>
       <p className="text-muted-foreground text-sm leading-relaxed">
-        W3GPT asks for no other approval after this. Your assistant may still ask you in the chat before it deploys or
-        publishes. {request.offline ? "The connection lasts up to 90 days. " : ""}
+        W3GPT asks for no other approval after this. Whether your assistant asks you in the chat before it deploys or
+        publishes depends on its settings. If you leave a permission out, it can&apos;t do that at all.{" "}
+        {request.offline ? "The connection lasts up to 90 days. " : ""}
         You can revoke it on the Connect page at any time.
       </p>
       <div className="flex flex-wrap gap-3">

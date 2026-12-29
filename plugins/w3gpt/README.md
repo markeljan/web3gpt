@@ -19,7 +19,7 @@ codex plugin add w3gpt@w3gpt-tools
 
 Open `/mcp` in your client, sign in to W3GPT in the browser and choose what the assistant may do. Then ask “Use W3GPT to compile a Counter on Polygon Amoy and test incrementing it. Stop before deployment.”
 
-To deploy, ask “Use W3GPT to write a token named Demo with a fixed supply of one million that goes to my address. Ask me for that address first. Test it and deploy it to Sepolia.” Claude Code and Codex may ask you before they deploy or publish. W3GPT itself asks for no approval after you connect.
+To deploy, ask “Use W3GPT to write a token named Demo with a fixed supply of one million that goes to my address. Ask me for that address first. Test it and deploy it to Sepolia.” W3GPT itself asks for no approval after you connect. Whether Claude Code or Codex asks you before it deploys or publishes depends on its settings.
 
 W3GPT’s wallet calls the constructor, so pass owners and recipients as arguments. If you want to deploy from your own wallet, say so. Your assistant then makes a link with the contract and its parameters filled in, and publishes the source on IPFS for it.
 

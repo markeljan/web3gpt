@@ -162,7 +162,8 @@ test("consent offers every requested permission with what it allows, and the own
   }
   expect(form).toContain("the transaction is sent right away")
   expect(form).toContain("It stays public")
-  expect(form).toContain("W3GPT asks for no other approval after this")
+  // An assistant can deploy without asking first, so the page must not promise that it will.
+  expect(form).toContain("W3GPT asks for no other approval after this. Whether your assistant asks you")
   const grants = renderToStaticMarkup(
     <Grants items={[{ id: "owner-grant", label: "Claude", expiresAt: 1000, scope: ["contracts.read"] }]} />
   )

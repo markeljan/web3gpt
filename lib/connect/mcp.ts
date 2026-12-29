@@ -93,8 +93,8 @@ async function run(operation: () => Promise<Record<string, unknown>>) {
   }
 }
 
-// These send a transaction or make source public, and nobody can take that back. The
-// hint makes an assistant ask the person first, unless they switched that off.
+// These send a transaction or make source public, and nobody can take that back. The hint
+// says so to the assistant, but its own settings decide whether it asks the person first.
 const irreversible: Hints = { readOnly: false, openWorld: true, destructive: true }
 
 function server(grant: Grant) {

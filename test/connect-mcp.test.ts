@@ -111,7 +111,7 @@ test.each(["legacy", "auto"] as const)(
             "read_deployment",
           ].includes(tool.name)
         )
-        // This hint makes an assistant ask the person before it uses the tool.
+        // An assistant's settings decide by this hint whether it asks the person first.
         expect(tool.annotations?.destructiveHint).toBe(irreversible.has(tool.name))
         if (tool.name === "read_deployment") {
           expect(tool.annotations?.openWorldHint).toBe(true)
