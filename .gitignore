@@ -39,8 +39,8 @@ yarn-error.log*
 .vscode
 .cursor
 
-# tsc
-tsconfig.tsbuildinfo
+# type checks
+*.tsbuildinfo
 
 # claude code local dev config
 .claude/

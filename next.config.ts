@@ -105,6 +105,8 @@ const config: NextConfig = {
   },
   // Optional dependencies of the wallet libraries that only exist in other environments.
   serverExternalPackages: ["pino-pretty", "lokijs", "encoding"],
+  // `bun run typecheck` checks the types. The build would check them again, for longer.
+  typescript: { ignoreBuildErrors: true },
 }
 
 export default config

@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Node for the network-restricted compiler worker
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 26
 
@@ -35,16 +35,32 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # Before the group below: the build writes types that the type check reads.
       - name: Typecheck
         run: bun run typecheck
-
-      - name: Test
-        run: bun run test
 
       - name: Lint
         run: bun run lint
 
-      - name: Build
-        run: bun run build
-        env:
-          NEXT_TELEMETRY_DISABLED: 1
+      # Once, because `bun run test` and `bun run build` would both write this file.
+      - name: Build the Connect worker
+        run: bun run build:worker
+
+      # build-cache.yml keeps it. Without it the build only takes longer.
+      - name: Get the build cache of main
+        uses: actions/cache/restore@v6
+        with:
+          path: .next/cache/turbopack
+          key: next-${{ github.sha }}
+          restore-keys: next-
+
+      # The same commands as in package.json, without the worker. Both always run to
+      # their end, so one failure does not hide another.
+      - parallel:
+          - name: Test
+            run: bun test --isolate=modules --parallel --timeout 30000
+
+          - name: Build
+            run: bunx next build
+            env:
+              NEXT_TELEMETRY_DISABLED: 1

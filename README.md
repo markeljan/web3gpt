@@ -276,8 +276,9 @@ bun run typecheck
 bun run test
 ```
 
-Pull requests should pass all three checks, as CI does. `bun run test` uses
-`bun test --isolate` to prevent test mocks from leaking between files.
+Pull requests should pass all three checks, as CI does. `bun run typecheck` is the only type check:
+the build has none. `bun run test` runs the test files in parallel and keeps their modules apart, so
+that mocks don't leak from one file to another.
 
 ```bash
 bun dev              # dev server on :3000
@@ -323,7 +324,7 @@ public issues.
 
 ### Known advisories in indirect packages (2026-12-29)
 
-`bun audit` reports 11 advisories. Each fixed version is outside the range that another package
+`bun audit` reports 8 advisories. Each fixed version is outside the range that another package
 asks for, so an ordinary update does not reach it. Whether the affected code is in the built app
 was checked by searching the build output. `bun audit` does not list Next.js's own advisories, so
 read those on [nextjs.org/blog](https://nextjs.org/blog).
@@ -336,21 +337,15 @@ read those on [nextjs.org/blog](https://nextjs.org/blog).
   Not in the built app.
 - **elliptic 6.6.1**, low: [GHSA-848j-6mx2-7j84](https://github.com/advisories/GHSA-848j-6mx2-7j84). `@unstoppabledomains/resolution` brings
   it, and no fixed version exists. On the server, where it looks up names and signs nothing.
-- **es-toolkit 1.33.0**, high: [GHSA-mc5p-3gj7-h877](https://github.com/advisories/GHSA-mc5p-3gj7-h877). WalletConnect pins it.
-  Not in the built app.
-- **katex 0.16.47**, low: [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7). `remark-math` brings it.
-  Not in the built app.
 - **uuid 8.3.2 and 9.0.1**, moderate: [GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq). MetaMask's packages bring it.
   The affected functions are not in the built app.
-- **ws 8.21.0**, high: [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr). MetaMask's SDK brings it through
-  `engine.io-client`. On the server, which opens no such connection.
-- **zod 3.22.4 and 3.25.76**, high: [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). WalletConnect, Coinbase and
-  Farcaster packages bring them. Not in the built app.
+- **zod 3.22.4**, high: [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). WalletConnect's
+  `@reown/appkit-wallet` pins it. Not in the built app.
 
-`overrides` in `package.json` raises axios, postcss-selector-parser, tmp and viem's ws past
-advisories that their parents' ranges would keep. The ws override is limited to viem, because
-WalletConnect installs an old viem that pins ws 8.18.0. Remove an override once the parent
-package asks for a fixed version by itself.
+`overrides` in `package.json` raises axios, es-toolkit, postcss-selector-parser, tmp, viem's ws
+and Farcaster's quick-auth past advisories that their parents' ranges would keep. The ws override
+is limited to viem, because WalletConnect installs an old viem that pins ws 8.18.0. Remove an
+override once the parent package asks for a fixed version by itself.
 
 ## License
 

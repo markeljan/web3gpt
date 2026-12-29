@@ -1,0 +1,55 @@
+name: Build cache
+
+# Keeps Next's build cache of the newest main, so that a check or a deployment builds
+# only what has changed since. No other job saves it. This build gets no settings,
+# because everyone who can open a pull request can read what is saved here.
+on:
+  push:
+    branches: [ main ]
+    # The same paths as in deploy.yml: nothing in them changes the build.
+    paths-ignore:
+      - "*.md"
+      - "docs/**"
+      - "test/**"
+
+permissions:
+  contents: read
+
+# Only the newest main matters.
+concurrency:
+  group: build-cache
+  cancel-in-progress: true
+
+jobs:
+  save:
+    name: Save the build cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # From scratch every time, so that nothing old piles up in the cache.
+      - name: Build
+        run: bun run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+      # Only this folder. Next.js keeps keys beside it (.next/cache/.previewinfo and
+      # .rscinfo) that a later build, such as the live site's, would use again.
+      - name: Save the build cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .next/cache/turbopack
+          key: next-${{ github.sha }}

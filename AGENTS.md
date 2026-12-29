@@ -34,8 +34,8 @@ and metis-fun carries copies of its ABI, creation bytecode and addresses.
 ```bash
 bun install
 bun dev              # :3000
-bun run typecheck
-bun run test         # builds the worker, then bun test --isolate (Node 26 required)
+bun run typecheck    # Next's route types, then bun check
+bun run test         # builds the worker, then runs the test files in parallel (Node 26 required)
 bun run connect:demo # loopback MCP, real solc and EVM, mocked network and explorer
 bun run lint         # must report 0 errors and 0 warnings
 bun run format       # ultracite fix
@@ -45,8 +45,8 @@ bun scripts/build-agent-hub.ts            # rebuild the hub's artifacts and ABI 
 bun scripts/deploy-agent-hub.ts --chain 59902   # dry run; --send deploys, --verify verifies
 ```
 
-CI (`.github/workflows/ci.yml`) runs `bun install --frozen-lockfile`, typecheck, test, lint and
-`next build` on every PR. The build needs no environment
+CI (`.github/workflows/ci.yml`) runs `bun install --frozen-lockfile`, typecheck and lint on every
+PR, then the tests and `next build` side by side. The build needs no environment
 variables; the runtime app still requires configuration (see `.env.example`).
 A push to `main` is built and deployed by `.github/workflows/deploy.yml` (see
 [Builds and releases](#builds-and-releases)).
@@ -78,6 +78,10 @@ Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before eac
 - `components/`
   - `chat/`: chat shell, message rendering (text, reasoning, tool parts), composer
   - `header/`, `sidebar/`: app chrome
+  - `miniapp-initializer.ts`: loads the Farcaster SDK, only in a frame or a web view, and tells
+    the Farcaster client that the app is ready. Before that it asks wallets to announce
+    themselves again: wagmi asks once at the start, when the SDK is not there yet to pass the
+    question on to the Farcaster wallet
   - `publish-agent-form.tsx`: the one form here that sends a hub transaction
   - `connect/`, `deploy-link/`: the Connect page, and the form at `/deploy/<cid>`
   - `providers/web3-provider.tsx`: wagmi, RainbowKit, React Query
@@ -316,6 +320,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 - GitHub Actions does every build and Vercel only hosts. `git.deploymentEnabled` in
   `vercel.json` keeps Vercel's own Git builds off. `deploy.yml` builds `main` and uploads the
   output with the Vercel CLI, then runs the W3GPT Connect smoke check against production.
+- `next build` does not check types (`typescript.ignoreBuildErrors`). `bun run typecheck` does, and
+  its `next typegen` is what makes it catch a wrongly typed route or layout. The `typescript` package
+  has to stay all the same: without it Next.js stops a build in CI.
 - `main` is not tested again before it deploys, because the "Require CI on main" ruleset admits
   only what passed CI on top of the newest `main`. If that ruleset goes, add the checks to
   `deploy.yml`.
@@ -331,8 +338,14 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 - Vercel sets `VERCEL_*` only on its own build machines, so the build step sets the ones the app
   reads. Without them robots.txt, the sitemap and copied links point to localhost, as they do on
   a preview, which has no address until it is uploaded.
-- This repository is public, and so are its logs and artifacts. Never upload `.vercel`: the
+- This repository is public, and so are its logs, artifacts and caches. Never upload `.vercel`: the
   server bundle contains inlined API keys that browsers do not get.
+- `build-cache.yml` builds every new `main` from scratch and without settings, and saves Turbopack's
+  cache. CI and `deploy.yml` only read it, so they build just what changed since. Never save the cache
+  of `deploy.yml`, which holds those keys; its `cache-mode: read` prevents it.
+- Share only `.next/cache/turbopack`. Beside it Next.js keeps keys (`.previewinfo` and `.rscinfo`)
+  that the next build uses again, so with the whole folder the live site's keys would be public.
+- If a cached build ever looks wrong, delete the entries under **Actions > Caches** and deploy again.
 
 ### Verification queue
 
@@ -388,9 +401,14 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 ## Testing
 
 - Tests use `bun:test` in `test/*.test.ts` and colocated `*.test.ts` files. Run them with
-  `bun run test`, which passes `--isolate`. `mock.module` is process-wide in Bun, so without
-  isolation one file's mock leaks into others depending on file discovery order. That happened
-  in CI, and it differs between machines.
+  `bun run test`, which runs the files in parallel and gives each its own modules
+  (`--isolate=modules`). `mock.module` is process-wide in Bun, so without isolation one file's mock
+  leaks into others depending on file discovery order. That happened in CI, and it differs between
+  machines.
+- What parallel files still share: the exports of Node's own modules (never replace one, as in
+  `fs.readFileSync = ...`), ports and paths (let the system pick a port, use a temporary folder). With
+  every core busy a test takes several times as long as alone, so the limit is 30 s instead of
+  Bun's 5 s.
 - Pure logic (selection, limits, ownership, compiler choice, import parsing) gets direct unit
   tests. Route handlers are tested with in-memory fakes: mock `@/lib/redis` (export `{ redis }`)
   and use `MockLanguageModelV4` from `ai/test`, as `test/chat-persistence.test.ts` does.
