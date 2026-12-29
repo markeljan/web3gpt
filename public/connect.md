@@ -18,7 +18,7 @@ A successful result includes `broadcast: false`, the compiler version, build and
 
 ## Run a local demo first
 
-In a checkout with Bun 1.4.5 and Node.js 26 on your PATH, run
+In a checkout with Bun 1.5 and Node.js 26 on your PATH, run
 
 ```sh
 bun install --frozen-lockfile
