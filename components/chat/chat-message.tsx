@@ -161,6 +161,54 @@ function getMessageParts(message: UIMessage | LegacyMessage): MessageParts {
   return []
 }
 
+// How the parts of a reply's markdown render. These must not be made while rendering: a component that is new
+// on every update makes React rebuild every code block with each piece of text that arrives.
+const markdownComponents = (isStreaming: boolean): Components => ({
+  a({ href, children }) {
+    return (
+      <a href={href} rel="noopener noreferrer" target="_blank">
+        {children}
+      </a>
+    )
+  },
+  code({ className, children, node: _node, ...props }) {
+    const childArray = Array.isArray(children) ? children : [children]
+    const code = childArray.map((child) => (typeof child === "string" ? child : "")).join("")
+    const inlineFromProps = "inline" in props && Boolean((props as { inline?: boolean }).inline)
+    const hasLanguageClass = Boolean(LANGUAGE_REGEX.exec(className || "") || className?.includes("language-"))
+    const hasBlockShape = code.includes("\n")
+    const isInline = inlineFromProps || !(hasLanguageClass || hasBlockShape)
+
+    if (code === "▍") {
+      return <span className="mt-1 animate-pulse cursor-default">▍</span>
+    }
+
+    const match = LANGUAGE_REGEX.exec(className || "")
+    const normalizedLanguage = normalizeCodeLanguage(match?.[1], code, {
+      inferFromContent: !isInline,
+    })
+
+    if (isInline) {
+      return (
+        <code className={className} {...props}>
+          {children}
+        </code>
+      )
+    }
+
+    return <CodeBlock isStreaming={isStreaming} language={normalizedLanguage} value={code.replace(NEWLINE_REGEX, "")} />
+  },
+  p({ children }) {
+    return <p className="mb-2 last:mb-0">{children}</p>
+  },
+  pre({ children }) {
+    return children
+  },
+})
+
+const COMPONENTS = markdownComponents(false)
+const STREAMING_COMPONENTS = markdownComponents(true)
+
 function ChatMessageComponent({
   message,
   avatarUrl,
@@ -173,55 +221,7 @@ function ChatMessageComponent({
   const messageParts = getMessageParts(message)
   const isUser = message.role === "user"
 
-  const components: Components = {
-    a({ href, children }) {
-      return (
-        <a href={href} rel="noopener noreferrer" target="_blank">
-          {children}
-        </a>
-      )
-    },
-    code({ className, children, node: _node, ...props }) {
-      const childArray = Array.isArray(children) ? children : [children]
-      const code = childArray.map((child) => (typeof child === "string" ? child : "")).join("")
-      const inlineFromProps = "inline" in props && Boolean((props as { inline?: boolean }).inline)
-      const hasLanguageClass = Boolean(LANGUAGE_REGEX.exec(className || "") || className?.includes("language-"))
-      const hasBlockShape = code.includes("\n")
-      const isInline = inlineFromProps || !(hasLanguageClass || hasBlockShape)
-
-      if (code === "▍") {
-        return <span className="mt-1 animate-pulse cursor-default">▍</span>
-      }
-
-      const match = LANGUAGE_REGEX.exec(className || "")
-      const normalizedLanguage = normalizeCodeLanguage(match?.[1], code, {
-        inferFromContent: !isInline,
-      })
-
-      if (isInline) {
-        return (
-          <code className={className} {...props}>
-            {children}
-          </code>
-        )
-      }
-
-      return (
-        <CodeBlock
-          isStreaming={isStreaming === true && isLastMessage}
-          key={message.id}
-          language={normalizedLanguage}
-          value={code.replace(NEWLINE_REGEX, "")}
-        />
-      )
-    },
-    p({ children }) {
-      return <p className="mb-2 last:mb-0">{children}</p>
-    },
-    pre({ children }) {
-      return children
-    },
-  }
+  const components = isStreaming && isLastMessage ? STREAMING_COMPONENTS : COMPONENTS
 
   const getIsPartStreaming = (part: MessagePart, index: number) => {
     const isLastPart = index === messageParts.length - 1
