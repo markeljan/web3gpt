@@ -2,7 +2,7 @@
 
 import { generateId } from "ai"
 import { useTheme } from "next-themes"
-import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter"
 import { coldarkCold, coldarkDark } from "react-syntax-highlighter/dist/cjs/styles/prism"
 import { DeployContractButton } from "@/components/deploy-contract-button"
@@ -67,9 +67,7 @@ export const CodeBlock = memo(({ language, isStreaming = false, value }: CodeBlo
     const commitHighlight = () => {
       pendingHighlightRef.current = null
       lastHighlightAtRef.current = Date.now()
-      startTransition(() => {
-        setHighlightedValue(latestValueRef.current)
-      })
+      setHighlightedValue(latestValueRef.current)
     }
 
     if (!isStreaming) {
