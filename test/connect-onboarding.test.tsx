@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import codex from "@/.agents/plugins/marketplace.json"
 import claude from "@/.claude-plugin/marketplace.json"
 import { Capabilities } from "@/components/connect/capabilities"
-import { ClaudeCodeSetup, Install } from "@/components/connect/install"
+import { ClaudeCodeSetup, DesktopSetup, Install } from "@/components/connect/install"
 import { Consent, Grants } from "@/components/connect/permissions"
 import { scopes, tools } from "@/lib/connect/schema"
 import { buildPostHogPageviewUrl } from "@/lib/posthog"
@@ -85,6 +85,16 @@ test("Claude opens its own dialog with the name and address filled in, and a loc
   expect(links(local)).toEqual(["https://claude.ai/customize/connectors"])
   expect(local).not.toContain("add-custom-connector")
   expect(local).toContain("Add custom connector")
+})
+
+test("ChatGPT’s steps say which plans they are for, and Claude’s don’t", async () => {
+  const page = renderToStaticMarkup(<DesktopSetup client="chatgpt" url={canonical} />)
+  const guide = await readFile("public/connect.md", "utf8")
+  for (const text of [page, guide]) {
+    expect(text).toContain("ChatGPT Business, Enterprise and Edu on the web")
+    expect(text).toContain("https://help.openai.com/en/articles/12584461")
+  }
+  expect(renderToStaticMarkup(<DesktopSetup client="claude" url={canonical} />)).not.toContain("ChatGPT")
 })
 
 test("availability and copy prompts show what the host actually enables", () => {

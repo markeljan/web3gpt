@@ -67,9 +67,13 @@ Open Claude Code, run `/mcp`, select W3GPT and authenticate. To review the packa
 
 ### ChatGPT
 
+These steps are for ChatGPT Business, Enterprise and Edu on the web. That’s where OpenAI [lists support](https://help.openai.com/en/articles/12584461) for custom servers with tools that write, like W3GPT. On other plans, **Add custom MCP server** may be missing, or ChatGPT may use only tools that read. That isn’t enough to compile, test or deploy. Use the desktop app or [Codex](#codex) instead.
+
 1. Open [ChatGPT Plugins](https://chatgpt.com/plugins). Choose **+** → **Add custom MCP server** where available. Workspace owners may need to enable custom plugins or developer access.
 2. Name the server W3GPT, paste `https://w3gpt.ai/mcp` and choose OAuth with dynamic registration.
 3. Review the tools, create the plugin, install it and authorize in W3GPT. Select it with `@` in a new chat.
+
+In the ChatGPT desktop app, open **Settings** → **MCP servers** and select **Add server**. Choose **Streamable HTTP**, paste `https://w3gpt.ai/mcp`, save and restart. Then select **Authenticate**. The app shares this setup with the Codex CLI and the IDE extension, so you add W3GPT only once. [OpenAI’s guide](https://learn.chatgpt.com/docs/extend/mcp) describes this without naming any plan.
 
 This is a custom installation. A public listing requires a separate submission and review. See [Connect to ChatGPT](https://developers.openai.com/plugins/deploy/connect-chatgpt) and [OpenAI authentication](https://developers.openai.com/plugins/build/auth).
 
@@ -318,7 +322,13 @@ The link puts every source file on IPFS, where it stays public. A deployment fro
 
 `check_deployed_code` and `read_deployment` need both `contracts.read` and `contracts.build`. `create_deploy_link` needs `contracts.build` and `contracts.verify`, because it publishes the source too. All requested permissions are selected when you connect, and you can leave some out. Connections made before version 2 agreed to an approval on w3gpt.ai for each deployment. They keep reading and building, and need to connect again before they can deploy or publish.
 
-**Decide whether you are asked first.** After you connect, W3GPT asks for no other approval. Whether you are asked in the chat before something is deployed or published depends on your assistant. ChatGPT and Codex ask by default. Claude usually doesn’t in Auto mode, where most of its plans start. To be asked there each time, open **Customize > Connectors**, select W3GPT, and in the **Permissions** tab set the tools that deploy or publish to **Always ask**. To rule something out, leave its permission out when you connect.
+**Decide whether you are asked first.** After you connect, W3GPT asks for no other approval. Whether you are asked in the chat before something is deployed or published depends on your assistant and its settings.
+
+- **ChatGPT on the web** asks by default.
+- **Codex** asks by default in the CLI. In the ChatGPT desktop app it starts with **Approve for me**, where an automatic reviewer decides instead of you. To be asked, choose **Ask for approval** below the message box, or set `approval_policy = "on-request"` and `approvals_reviewer = "user"` in Codex’s `config.toml`.
+- **Claude** usually doesn’t ask in Auto mode, where most of its plans start. To be asked each time, open **Customize > Connectors**, select W3GPT, and in the **Permissions** tab set the tools that deploy or publish to **Always ask**.
+
+To rule something out, leave its permission out when you connect.
 
 If you need another permission, reconnect and allow it. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to end a connection, including its refresh tokens. Remove the local server or plugin in your client separately.
 
