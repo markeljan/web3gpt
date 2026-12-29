@@ -35,7 +35,8 @@ test("both marketplace paths resolve to the same version, skill and remote OAuth
     authorizationUrl: "https://w3gpt.ai/oauth/authorize",
     tokenUrl: "https://w3gpt.ai/oauth/token",
     registrationUrl: "https://w3gpt.ai/oauth/register",
-    baseScopes: [...scopes],
+    // Without offline access a connection ends after 15 minutes.
+    baseScopes: [...scopes, "offline_access"],
   })
   const { onboardingSkill } = manifest.extensions["com.openai"]
   const skill = await readFile(`plugins/w3gpt/${onboardingSkill}`, "utf8")
