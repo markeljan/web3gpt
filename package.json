@@ -11,8 +11,8 @@
     "format": "ultracite fix",
     "lint": "ultracite check",
     "start": "next start",
-    "test": "bun run build:worker && bun test --isolate",
-    "typecheck": "tsc --incremental false"
+    "test": "bun run build:worker && bun test --isolate=modules --parallel --timeout 30000",
+    "typecheck": "next typegen && bun check"
   },
   "overrides": {
     "@farcaster/quick-auth": "0.1.0",
