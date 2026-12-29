@@ -142,10 +142,25 @@ function Disclosure({ icon: Icon, title, children }: { icon: LucideIcon; title: 
   )
 }
 
-function DesktopSetup({ client, url }: { client: "claude" | "chatgpt"; url: string }) {
+export function DesktopSetup({ client, url }: { client: "claude" | "chatgpt"; url: string }) {
   const claude = client === "claude"
   return (
     <div className="space-y-5">
+      {claude ? null : (
+        <p className="text-muted-foreground text-sm leading-relaxed">
+          For ChatGPT Business, Enterprise and Edu on the web. That’s where{" "}
+          <a
+            className="text-foreground underline underline-offset-4"
+            href="https://help.openai.com/en/articles/12584461"
+            rel="noreferrer"
+            target="_blank"
+          >
+            OpenAI lists support
+          </a>{" "}
+          for servers with tools that write, like W3GPT. On other plans, the option may be missing or only let ChatGPT
+          read. Then choose Codex above. The ChatGPT desktop app shares its setup.
+        </p>
+      )}
       <Snippet label="Copy MCP URL" text={url} />
       <Steps
         steps={[
