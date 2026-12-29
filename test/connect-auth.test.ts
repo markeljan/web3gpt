@@ -122,6 +122,46 @@ test("a repeated OAuth resource gets safe Codex guidance and no redirect or cons
   expect(JSON.stringify(result)).not.toContain("opaque-user-state")
 })
 
+// Other servers' maintainers saw the portal send this in December 2026.
+test("OpenAI's plugin portal names no resource and no scope, and gets a connection that lasts", async () => {
+  const callback = "https://chatgpt.com/connector_platform_oauth_redirect"
+  const { params, client, verifier } = await loginStart(undefined, callback)
+  const state = `openai_platform_oauth_relay__${"a".repeat(4000)}`
+  params.delete("resource")
+  params.delete("scope")
+  params.set("state", state)
+  params.set("ui_locales", "en-US")
+  const started = await handlers.authorize(new Request(`${site}/oauth/authorize?${params}`))
+  expect(started.status).toBe(303)
+  const consent = new URL(started.headers.get("location") ?? "").searchParams.get("consent") ?? ""
+  const cookie = started.headers.get("set-cookie")?.split(";")[0] ?? ""
+  const allowed = await handlers.consent(
+    post(
+      "/oauth/authorize",
+      { consent, decision: "allow", ...Object.fromEntries(scopes.map((scope) => [scope, "yes"])) },
+      { cookie, origin: site }
+    )
+  )
+  const target = new URL(allowed.headers.get("location") ?? "")
+  expect(target.searchParams.get("state")).toBe(state)
+  const token = (fields: Record<string, string>) =>
+    handlers.token(post("/oauth/token", { client_id: client.client_id, ...fields }))
+  const code = {
+    code: target.searchParams.get("code") ?? "",
+    code_verifier: verifier,
+    grant_type: "authorization_code",
+    redirect_uri: callback,
+  }
+  // Naming another resource is still refused, here and when the sign-in starts.
+  expect((await token({ ...code, resource: "https://other.example/mcp" })).status).toBe(400)
+  const tokens = await (await token(code)).json()
+  expect(tokens.scope).toBe(allScopes)
+  const renewed = await token({ grant_type: "refresh_token", refresh_token: tokens.refresh_token })
+  expect(renewed.status).toBe(200)
+  params.set("resource", "https://other.example/mcp")
+  expect((await handlers.authorize(new Request(`${site}/oauth/authorize?${params}`))).status).toBe(400)
+})
+
 test("consent is cookie, session and origin bound, deniable and single-use", async () => {
   const { choose, cookie } = await loginStart()
   expect((await choose("allow", { cookie: "", origin: site })).status).toBe(403)

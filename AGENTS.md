@@ -163,6 +163,10 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 
 - `/connect` and `/oauth/*` use the signed-in account. `/mcp` requires a scoped, audience-bound
   bearer grant. Never equate the public skill API's chat ID with an account.
+- The one account without GitHub is the test account for directory reviewers
+  (`lib/connect/reviewer.ts`). It exists only on the consent page, and only while
+  `W3GPT_CONNECT_REVIEWER_PASSWORD` is set. Never give it a session: everything else on the site takes
+  an account's id for a GitHub id.
 - See `lib/connect/`, `scripts/connect-worker.ts`, `public/connect.md` and `docs/connect-operations.md`.
   Keep compiler and EVM jobs in the restricted worker. Do not resolve remote imports, run
   host scripts or echo private source in diagnostics or logs.
