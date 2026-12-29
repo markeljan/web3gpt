@@ -18,7 +18,8 @@
               "contracts.read",
               "contracts.build",
               "contracts.deploy",
-              "contracts.verify"
+              "contracts.verify",
+              "offline_access"
             ]
           }
         }

@@ -23,6 +23,7 @@
         "capabilities": ["Read", "Write"],
         "websiteURL": "https://w3gpt.ai/connect",
         "privacyPolicyURL": "https://w3gpt.ai/privacy",
+        "termsOfServiceURL": "https://w3gpt.ai/terms",
         "defaultPrompt": [
           "Compile a Counter and check its increment function in a private EVM.",
           "Write a token with a fixed supply for my address, test it and deploy it to Sepolia."

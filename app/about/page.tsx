@@ -98,7 +98,11 @@ export default function AboutPage() {
           <a className={linkClass} href="/privacy">
             privacy policy
           </a>{" "}
-          for what data Web3GPT keeps.
+          for what data Web3GPT keeps, and the{" "}
+          <a className={linkClass} href="/terms">
+            terms of service
+          </a>{" "}
+          for what you are responsible for.
         </p>
       </InfoSection>
     </InfoPage>

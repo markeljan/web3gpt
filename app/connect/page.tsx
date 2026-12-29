@@ -175,6 +175,9 @@ function Setup({ disconnected }: { disconnected: boolean }) {
           <Link className="underline underline-offset-4" href="/privacy">
             Privacy policy
           </Link>
+          <Link className="underline underline-offset-4" href="/terms">
+            Terms of service
+          </Link>
           <a
             className="inline-flex items-center gap-1 underline underline-offset-4"
             href="/connect.md"

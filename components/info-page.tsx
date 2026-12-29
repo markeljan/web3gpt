@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 
-/** Layout for plain text pages (about, privacy): one readable column. */
+/** Layout for plain text pages (about, privacy, terms): one readable column. */
 export function InfoPage({ children, title, updated }: { children: ReactNode; title: string; updated?: string }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
