@@ -12,7 +12,7 @@
     "lint": "ultracite check",
     "prepare": "git config core.hooksPath .githooks || true",
     "start": "next start",
-    "test": "bun run build:worker && bun test --isolate=modules --parallel --timeout 30000",
+    "test": "bun run build:worker && bun test --isolate=modules --parallel --timeout 30000 --timings=test/timings.json",
     "typecheck": "next typegen && bun check"
   },
   "overrides": {

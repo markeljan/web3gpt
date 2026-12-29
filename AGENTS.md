@@ -424,6 +424,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   `fs.readFileSync = ...`), ports and paths (let the system pick a port, use a temporary folder). With
   every core busy a test takes several times as long as alone, so the limit is 30 s instead of
   Bun's 5 s.
+- `test/timings.json` holds how long each file takes, so that the slowest ones start first. Files that
+  it doesn't list start before the others, so it only needs an update when a slow file is added or
+  changes a lot: `bun run test --update-timings`.
 - Pure logic (selection, limits, ownership, compiler choice, import parsing) gets direct unit
   tests. Route handlers are tested with in-memory fakes: mock `@/lib/redis` (export `{ redis }`)
   and use `MockLanguageModelV4` from `ai/test`, as `test/chat-persistence.test.ts` does.
