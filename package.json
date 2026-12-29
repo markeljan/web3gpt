@@ -92,5 +92,8 @@
     "typescript": "^7.1.2",
     "ultracite": "8.4.2"
   },
-  "packageManager": "bun@1.5.0"
+  "packageManager": "bun@1.5.0",
+  "patchedDependencies": {
+    "@wagmi/connectors@6.2.0": "patches/@wagmi%2Fconnectors@6.2.0.patch"
+  }
 }

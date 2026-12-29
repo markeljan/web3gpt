@@ -1,0 +1,17 @@
+diff --git a/dist/esm/baseAccount.js b/dist/esm/baseAccount.js
+index 44df80927845e605ed8c3591a156cf6407d8f871..bf95b534746acc94f67049268f05fbc38c95ae6c 100644
+--- a/dist/esm/baseAccount.js
++++ b/dist/esm/baseAccount.js
+@@ -16,7 +16,11 @@ export function baseAccount(parameters = {}) {
+                 const targetChainId = chainId ?? config.chains[0]?.id;
+                 if (!targetChainId)
+                     throw new ChainNotConfiguredError();
+-                const response = (await provider.request({
++                // As in wagmi 3: who is connected can be asked without opening Base's window.
++                const response = rest.isReconnecting ? {
++                    accounts: (await this.getAccounts()).map((address) => ({ address })),
++                    chainIds: [await this.getChainId()],
++                } : (await provider.request({
+                     method: 'wallet_connect',
+                     params: [
+                         {
