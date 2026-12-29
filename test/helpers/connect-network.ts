@@ -59,6 +59,10 @@ type Simulation = {
   ambiguous: boolean
   /** The transaction never reaches the network, and neither does an answer come back. */
   lost: boolean
+  /** The node that answers dropped the transaction, but others still have it waiting. */
+  forgotten: boolean
+  /** What comes from a node that is a block behind the one with the receipt. */
+  behind?: "code" | "transaction"
   creationReverts: boolean
   alteredRuntime: boolean
   alteredInput: boolean
@@ -78,6 +82,8 @@ const initial: Simulation = {
   receiptVisible: false,
   ambiguous: false,
   lost: false,
+  forgotten: false,
+  behind: undefined,
   creationReverts: false,
   alteredRuntime: false,
   alteredInput: false,
@@ -224,6 +230,18 @@ const minedCount = () =>
     ? simulation.nonce
     : Math.min(simulation.nonce, ...Array.from(sent.values(), (s) => s.nonce))
 
+function lookup(hash: Hex) {
+  const found = sent.get(hash)?.transaction
+  if (!found || simulation.forgotten) {
+    return null
+  }
+  return {
+    ...found,
+    ...(simulation.behind === "transaction" ? { blockHash: null, blockNumber: null, transactionIndex: null } : {}),
+    ...(simulation.alteredInput ? { input: "0xdead" } : {}),
+  }
+}
+
 class RpcRefusal extends Error {}
 
 function rpc(method: string, params: Hex[]) {
@@ -255,16 +273,14 @@ function rpc(method: string, params: Hex[]) {
           : {}),
       }
     case "eth_getCode":
-      if (params[0]?.toLowerCase() !== address) {
+      if (params[0]?.toLowerCase() !== address || simulation.behind === "code") {
         return "0x"
       }
       return simulation.alteredRuntime ? "0xabcd" : runtime
     case "eth_sendRawTransaction":
       return accept(params[0] as `0x02${string}`)
-    case "eth_getTransactionByHash": {
-      const found = sent.get(params[0])?.transaction ?? null
-      return found && simulation.alteredInput ? { ...found, input: "0xdead" } : found
-    }
+    case "eth_getTransactionByHash":
+      return lookup(params[0])
     case "eth_getTransactionReceipt": {
       const receipt = simulation.receiptVisible && sent.get(params[0])?.receipt
       return receipt ? { ...receipt, status: simulation.revert ? "0x0" : "0x1" } : null
@@ -305,9 +321,12 @@ export const httpSpy = spyOn(globalThis, "fetch").mockImplementation(
 )
 
 export const repo = {
-  mode: "pending" as "pending" | "error" | "altered" | "match" | "similar" | "busy" | "wrongTx",
+  /** "absent" has no public record yet. With "silent" the answer to a submission gets lost as well. */
+  mode: "pending" as "pending" | "error" | "altered" | "match" | "similar" | "busy" | "wrongTx" | "absent" | "silent",
   submissions: 0,
   reads: 0,
+  /** Holds the answer to a submission back until it is done. */
+  onSubmit: undefined as (() => Promise<void>) | undefined,
 }
 const verificationId = crypto.randomUUID()
 let submitted:
@@ -320,7 +339,7 @@ let submitted:
 
 // Synthetic Sourcify V2 boundary. Fail on an unexpected destination before any
 // transport. Never print the submitted Standard JSON, signed bytes or ticket.
-function publication(url: URL, type: string, body?: string) {
+async function publication(url: URL, type: string, body?: string) {
   if (url.origin !== "https://sourcify.dev" || type !== "sourcify") {
     throw new Error("Wrong verification service")
   }
@@ -338,6 +357,10 @@ function publication(url: URL, type: string, body?: string) {
       throw new Error("Wrong artifact")
     }
     submitted = input
+    await repo.onSubmit?.()
+    if (repo.mode === "silent") {
+      throw new Error("PRIVATE_TRANSPORT_ERROR")
+    }
     return { status: 202, text: JSON.stringify({ verificationId }) }
   }
   repo.reads += 1
@@ -356,6 +379,9 @@ function publication(url: URL, type: string, body?: string) {
   }
   if (!submitted || url.pathname.toLowerCase() !== path || !url.searchParams.get("fields")?.includes("stdJsonInput")) {
     throw new Error("Wrong readback")
+  }
+  if (repo.mode === "absent" || repo.mode === "silent") {
+    return { status: 404, text: "PRIVATE_PROVIDER" }
   }
   const stdJsonInput = structuredClone(submitted.stdJsonInput)
   if (repo.mode === "altered") {

@@ -27,14 +27,21 @@ const trailingSlash = /\/$/u
 const gwei = 1_000_000_000n
 
 // What W3GPT's wallet pays for, on each testnet. `cost` is the most for one
-// deployment and `daily` for all of them in a day, in gwei. Creating a contract on
-// Sepolia takes six to seven times more gas since the Glamsterdam upgrade
-// (EIP-8037), so its limits cover about the same contracts as the ones on Amoy,
-// where fees of over 100 gwei are normal.
+// deployment. In gwei, `daily` is the most for all of them in a day, and `share` the
+// part of it that one account can use. Creating a contract on Sepolia takes six to
+// seven times more gas since the Glamsterdam upgrade (EIP-8037), so its limits cover
+// about the same contracts as the ones on Amoy, where fees of over 100 gwei are normal.
+type Budget = { gas: bigint; fee: bigint; cost: bigint; daily: number; share: number }
 const budgets = {
-  80002: { gas: 3_000_000n, fee: 500n * gwei, cost: 500_000_000n * gwei, daily: 2_500_000_000 },
-  11155111: { gas: 20_000_000n, fee: 150n * gwei, cost: 5_000_000n * gwei, daily: 250_000_000 },
-} satisfies Record<(typeof networks)[number], { gas: bigint; fee: bigint; cost: bigint; daily: number }>
+  80002: {
+    gas: 3_000_000n,
+    fee: 500n * gwei,
+    cost: 500_000_000n * gwei,
+    daily: 2_500_000_000,
+    share: 1_000_000_000,
+  },
+  11155111: { gas: 20_000_000n, fee: 150n * gwei, cost: 5_000_000n * gwei, daily: 250_000_000, share: 100_000_000 },
+} satisfies Record<(typeof networks)[number], Budget>
 
 function supported(id: number) {
   const known = networks.find((candidate) => candidate === id)
@@ -59,11 +66,11 @@ export function network(id: number) {
     name,
     symbol: nativeCurrency.symbol,
     explorer: ETHERSCAN_V2_URLS[id].explorerUrl.replace(trailingSlash, ""),
-    maxCostWei: String(budgets[supported(id)].cost),
+    maxCostWei: String(budgetOf(id).cost),
   }
 }
 
-export const dailyBudget = (id: number) => budgets[supported(id)].daily
+export const budgetOf = (id: number): Budget => budgets[supported(id)]
 export const costInGwei = (wei: string) => Number((BigInt(wei) + gwei - 1n) / gwei)
 
 // Use one transport per operation. Never retry a broadcast or switch providers
@@ -137,7 +144,7 @@ const smaller = (a: bigint, b: bigint) => (a < b ? a : b)
  * transaction. Nothing is signed here, and nothing after it can change a field.
  */
 export async function prepareCreation(chainId: number, data: Hex) {
-  const budget = budgets[supported(chainId)]
+  const budget = budgetOf(chainId)
   const account = connectDeployer()
   if (!account) {
     throw new ConnectError("DEPLOY_DISABLED")
@@ -201,15 +208,14 @@ const receiptOf = (client: Client, hash: Hash) =>
     throw error
   })
 
-// A transaction without a receipt can still be mined, unless the network used its nonce
-// for another one or no longer knows it. Neither is judged while the nonce is reserved.
-// Read the receipt again afterwards, because the answers can come from different nodes.
-async function isGone(client: Client, quote: Quote, hash: Hash, createdAt: number) {
+// A transaction without a receipt can still be mined, unless another one used its nonce or
+// the network lost it. Neither is judged while the nonce is reserved. The answers can come
+// from different nodes, so a single one that doesn't know the transaction proves nothing.
+async function isGone(client: Client, { account: address, nonce }: Quote, hash: Hash, createdAt: number) {
   if (Date.now() - createdAt < NONCE_RESERVATION_SECONDS * 1000) {
     return false
   }
-  const [next, known] = await Promise.all([
-    client.getTransactionCount({ address: quote.account, blockTag: "latest" }),
+  const [known, mined, waiting] = await Promise.all([
     client.getTransaction({ hash }).then(
       () => true,
       (error) => {
@@ -219,8 +225,12 @@ async function isGone(client: Client, quote: Quote, hash: Hash, createdAt: numbe
         throw error
       }
     ),
+    client.getTransactionCount({ address, blockTag: "latest" }),
+    client.getTransactionCount({ address, blockTag: "pending" }),
   ])
-  if (next <= quote.nonce && known) {
+  // What still waits with this nonce can be this transaction. When nothing does, the next
+  // deployment gets the same nonce, and the chain accepts each one only once.
+  if (known || (mined <= nonce && waiting > nonce)) {
     return false
   }
   return !(await receiptOf(client, hash))
@@ -231,13 +241,15 @@ export async function evidence({ quote, metadata, immutableReferences, createdAt
   const client = await rpc(quote.chainId)
   const receipt = await receiptOf(client, txHash)
   if (!receipt) {
-    return { status: (await isGone(client, quote, txHash, createdAt)) ? "dropped" : "pending" } as const
+    const gone = await isGone(client, quote, txHash, createdAt)
+    return gone ? ({ status: "dropped", costWei: "0" } as const) : ({ status: "pending" } as const)
   }
   if (receipt.transactionHash !== txHash || receipt.to !== null || !isAddressEqual(receipt.from, quote.account)) {
     return { status: "mismatch" } as const
   }
+  const costWei = String(receipt.gasUsed * receipt.effectiveGasPrice)
   if (receipt.status === "reverted") {
-    return { status: "reverted" } as const
+    return { status: "reverted", costWei } as const
   }
   const address = receipt.contractAddress
   if (receipt.status !== "success" || !address || !isAddressEqual(address, quote.expectedAddress)) {
@@ -250,12 +262,13 @@ export async function evidence({ quote, metadata, immutableReferences, createdAt
     client.getBlock({ blockNumber: receipt.blockNumber }),
   ])
   const confirmations = height - receipt.blockNumber + 1n
-  if (confirmations < 2n || block.hash !== receipt.blockHash) {
+  // A node that is behind has no code yet and names no block for the transaction, or an
+  // orphaned one. That says nothing about the contract, so ask again.
+  if (confirmations < 2n || [block.hash, tx.blockHash].some((hash) => hash !== receipt.blockHash) || !code) {
     return { status: "pending" } as const
   }
   if (
     tx.hash !== txHash ||
-    tx.blockHash !== receipt.blockHash ||
     tx.to !== null ||
     tx.chainId !== quote.chainId ||
     !isAddressEqual(tx.from, quote.account) ||
@@ -265,7 +278,7 @@ export async function evidence({ quote, metadata, immutableReferences, createdAt
     tx.maxFeePerGas !== BigInt(quote.maxFeePerGas) ||
     tx.maxPriorityFeePerGas !== BigInt(quote.maxPriorityFeePerGas) ||
     keccak256(tx.input) !== metadata.initCodeHash ||
-    !(code && matchesRuntime(code, metadata.runtimeBytecodeHash, immutableReferences))
+    !matchesRuntime(code, metadata.runtimeBytecodeHash, immutableReferences)
   ) {
     return { status: "mismatch" } as const
   }
@@ -275,6 +288,6 @@ export async function evidence({ quote, metadata, immutableReferences, createdAt
     blockNumber: String(receipt.blockNumber),
     blockHash: receipt.blockHash,
     confirmations: String(confirmations),
-    costWei: String(receipt.gasUsed * receipt.effectiveGasPrice),
+    costWei,
   } as const
 }

@@ -57,12 +57,15 @@ Test IDs bind to a runner revision. A new revision invalidates earlier pass reco
 | Highest estimated fee per gas   | 150 gwei   | 500 gwei     |
 | Highest cost of one deployment  | 0.005 ETH  | 0.5 POL      |
 | Shared budget for one day (UTC) | 0.25 ETH   | 2.5 POL      |
+| One user’s share of that budget | 0.1 ETH    | 1 POL        |
 
-The daily budget counts the highest cost of each deployment and gets it back when nothing was signed. On top of that each user has the web chat’s limit of 10 testnet deployments per hour, counted together with the chat (`TESTNET_DEPLOY_HOURLY_LIMIT_PER_CALLER`). Watch the balances: `WALLET_EMPTY` means that the account can’t pay for a deployment, and the web chat uses the same funds.
+Both daily limits count the highest cost of a deployment until the network says what it took, and then only that. When nothing was sent, all of it comes back. On top of that each user has the web chat’s limit of 10 testnet deployments per hour, counted together with the chat (`TESTNET_DEPLOY_HOURLY_LIMIT_PER_CALLER`). Watch the balances: `WALLET_EMPTY` means that the account can’t pay for a deployment, and the web chat uses the same funds.
 
 The web chat and the connector reserve each nonce with an atomic SET NX for five minutes before signing. That is long enough for a sent transaction to reach the pending pool, where the next nonce counts it. When the nonce is taken, both wait for the next one, and nothing has been signed at that point. Never delete a reservation to force a deployment. Protect this shared store.
 
-A transaction without a receipt stays `pending` for these five minutes. Afterwards it is `dropped` when the network used its nonce for another transaction or no longer knows it. A new `requestId` is safe then, because the chain accepts each nonce only once.
+A transaction without a receipt stays `pending` for these five minutes. Afterwards it is `dropped` when another transaction used its nonce, or when the network neither knows it nor counts anything as waiting with its nonce. A new `requestId` is safe then: it gets the same nonce or a later one, and the chain accepts each nonce only once.
+
+A public RPC address stands for many nodes, and some are a few blocks behind. What such a node doesn’t have yet leaves a deployment `pending`. Only data that is there and differs from the build is a `mismatch`.
 
 A constructor that uses `msg.sender` as owner leaves the contract with W3GPT’s account. `compile_contract` returns a `deployerNote` in that case, and the tool descriptions tell the assistant to pass owners as arguments. Run `bun run connect:demo` for the disposable ownership comparison, and `bun test --isolate test/connect-deploy.test.ts test/connect-agent-nonce.test.ts` after it for the signer and nonce checks. Neither makes a live request.
 
@@ -76,7 +79,7 @@ Anyone can write such a file, but the page only opens folder CIDs, and the gatew
 
 ## Source publication
 
-`verify_contract` publishes the source of a confirmed deployment when the person asks for it. A submission stays with the provider it went to, also when the setting changes later. Keep publication disabled unless the operator accepts the data release policy.
+`verify_contract` publishes the source of a confirmed deployment when the person asks for it. A submission stays with the provider it went to, also when the setting changes later. It is recorded as `unknown` before it is sent, so that a lost answer never makes a source look private that may be public. Keep publication disabled unless the operator accepts the data release policy.
 
 The [Sourcify V2 API](https://docs.sourcify.dev/docs/api/) accepts Standard JSON and a creation hash for [supported testnets](https://docs.sourcify.dev/docs/chains/). A 202 ticket does not establish success. `verify_contract` waits about 25 seconds for the result, and each submission is read at most once every three seconds. After `failed` the person can submit again, at most 10 times per hour. Respect provider backoff and keep any ambiguous outcome read-only. Require [contract readback](https://docs.sourcify.dev/blog/apiv2-lookup-endpoints/) to match both bytecodes exactly, the current transaction, runtime hash, compiler, fully qualified name and complete set of source hashes. Cache terminal readback results for five minutes and still recheck live chain evidence. A verification says nothing about security.
 

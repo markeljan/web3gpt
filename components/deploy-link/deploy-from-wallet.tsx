@@ -1,13 +1,13 @@
 "use client"
 
-import { ArrowUpRight, CheckCircle2, ChevronRight, Loader2 } from "lucide-react"
+import { ChevronRight, Loader2 } from "lucide-react"
 import type { ReactNode } from "react"
 import { useState } from "react"
 import { toast } from "sonner"
 import type { AbiParameter } from "viem"
-import { getAddress } from "viem"
 import { useAccount, useSwitchChain } from "wagmi"
 import { ConnectButton } from "@/components/connect-button"
+import { chainName, DeployResult } from "@/components/deploy-link/deploy-result"
 import { SoliditySource } from "@/components/deploy-link/solidity-source"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,11 +15,8 @@ import { Label } from "@/components/ui/label"
 import { SUPPORTED_CHAINS } from "@/lib/constants"
 import { parseConstructorArgs } from "@/lib/constructor-args"
 import type { DeployLink } from "@/lib/data/deploy-link"
+import type { SentDeployment } from "@/lib/hooks/use-wallet-deploy"
 import { useWalletDeploy } from "@/lib/hooks/use-wallet-deploy"
-
-type Deployed = NonNullable<Awaited<ReturnType<ReturnType<typeof useWalletDeploy>["deploy"]>>>
-
-const chainName = (chainId: number) => SUPPORTED_CHAINS.find((chain) => chain.id === chainId)?.name
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -27,36 +24,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="text-lg font-semibold">{title}</h2>
       {children}
     </section>
-  )
-}
-
-function ResultLink({ href, children }: { href: string; children: string }) {
-  return (
-    <a
-      className="inline-flex items-center gap-1 underline underline-offset-4"
-      href={href}
-      rel="noopener noreferrer"
-      target="_blank"
-    >
-      {children}
-      <ArrowUpRight aria-hidden className="size-3.5" />
-    </a>
-  )
-}
-
-function Result({ deployed, name }: { deployed: Deployed; name: string }) {
-  return (
-    <div className="space-y-3 rounded-xl border p-5" role="status">
-      <p className="flex items-center gap-2 font-medium text-green-800 dark:text-green-300">
-        <CheckCircle2 aria-hidden className="size-5" /> {name} is deployed on {chainName(deployed.chainId)}
-      </p>
-      <code className="block text-sm break-all select-all">{getAddress(deployed.contractAddress)}</code>
-      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        <ResultLink href={deployed.explorerUrl}>Contract</ResultLink>
-        <ResultLink href={deployed.transactionExplorerUrl}>Transaction</ResultLink>
-        <ResultLink href={deployed.ipfsUrl}>Source on IPFS</ResultLink>
-      </div>
-    </div>
   )
 }
 
@@ -80,7 +47,7 @@ export function DeployFromWallet({ link }: { link: DeployLink }) {
     chainName(link.chainId) ? link.chainId : SUPPORTED_CHAINS[0].id
   )
   const [busy, setBusy] = useState(false)
-  const [deployed, setDeployed] = useState<Deployed>()
+  const [deployed, setDeployed] = useState<SentDeployment>()
   const chain = SUPPORTED_CHAINS.find(({ id }) => id === chainId)
   const onChain = walletChainId === chainId
 
@@ -208,7 +175,7 @@ export function DeployFromWallet({ link }: { link: DeployLink }) {
         <p className="text-muted-foreground text-sm leading-relaxed">
           W3GPT then lists the deployment publicly and submits the source to the block explorer for verification.
         </p>
-        {deployed ? <Result deployed={deployed} name={contractName} /> : null}
+        {deployed ? <DeployResult deployed={deployed} name={contractName} /> : null}
       </div>
     </div>
   )

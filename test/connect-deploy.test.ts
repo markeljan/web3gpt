@@ -1,13 +1,14 @@
 import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bun:test"
 import { getContractAddress } from "viem"
 import type { DeployInput } from "@/lib/connect/schema"
-import { fakeStore, login } from "@/test/helpers/connect"
+import { fakeStore, identity, login } from "@/test/helpers/connect"
 import { deployer, httpSpy, resetNetwork, simulation, waiting } from "@/test/helpers/connect-network"
 
 const { authenticate, revokeGrant, activeGrant } = await import("@/lib/connect/oauth")
 const { compile, runTests, findBuild } = await import("@/lib/connect/artifacts")
 const { deployContract, deploymentStatus } = await import("@/lib/connect/deployments")
-const { failure, limit, spend } = await import("@/lib/connect/storage")
+const { failure, keyFor, limit, spend } = await import("@/lib/connect/storage")
+const { budgetOf } = await import("@/lib/connect/chain")
 const { reserveAgentNonce } = await import("@/lib/solidity/agent-deployer")
 
 const sepolia = 11_155_111
@@ -19,6 +20,7 @@ contract Answer { function value() public pure returns (uint256) { return 42; } 
 
 beforeEach(() => {
   fakeStore.clear()
+  identity.user = "123"
   resetNetwork(sepolia)
 })
 afterEach(() => {
@@ -39,6 +41,15 @@ async function ready(chainId: DeployInput["chainId"] = sepolia) {
     deployContract(grant, { ...input, requestId, ...changes }).catch(failure)
   const status = (id: string): Promise<Record<string, unknown>> => deploymentStatus(grant, id).catch(failure)
   return { grant, input, deploy, status }
+}
+
+/** How much of Sepolia's budget is left today, in gwei, for everyone and for one account. */
+async function leftToday(owner: string) {
+  const [everyone, account] = [`spend:${sepolia}:`, `spend:${sepolia}:${owner}:`].map((name) =>
+    fakeStore.get<number>(keyFor(name + Math.floor(Date.now() / 86_400_000)))
+  )
+  const { daily, share } = budgetOf(sepolia)
+  return { everyone: daily - ((await everyone) ?? 0), account: share - ((await account) ?? 0) }
 }
 
 test.each([
@@ -106,8 +117,7 @@ test("a nonce that the web chat holds is never signed twice, and the same reques
   expect(simulation.sends).toBe(0)
   expect(await status(id)).toMatchObject({ code: "NOT_FOUND" })
   // It didn't use up the day's budget either.
-  const refund = await spend(sepolia, 250_000_000, 250_000_000)
-  await refund()
+  expect(await leftToday("123")).toEqual({ everyone: 250_000_000, account: 100_000_000 })
   // The web deployment never arrived, so its nonce is free again after five minutes.
   fakeStore.advance(301_000)
   expect(await deploy(id)).toMatchObject({ status: "confirmed", quote: { nonce: 0 } })
@@ -190,6 +200,61 @@ test("a transaction that the network never got is called off after five minutes"
   expect(simulation.sends).toBe(2)
 })
 
+test("one node that forgot a transaction doesn't call it off", async () => {
+  const { deploy, status } = await ready()
+  const id = crypto.randomUUID()
+  expect(await deploy(id)).toMatchObject({ status: "pending" })
+  setSystemTime(Date.now() + 301_000)
+  // Another node still counts it as waiting, so a new deployment would be a second one.
+  simulation.forgotten = true
+  expect(await status(id)).toMatchObject({ status: "pending" })
+  simulation.receiptVisible = true
+  simulation.forgotten = false
+  expect(await status(id)).toMatchObject({ status: "confirmed" })
+})
+
+test("a transaction whose nonce went to another one is called off", async () => {
+  const { deploy, status } = await ready()
+  const id = crypto.randomUUID()
+  simulation.lost = true
+  expect(await deploy(id)).toMatchObject({ status: "unknown" })
+  setSystemTime(Date.now() + 301_000)
+  simulation.nonce = 1
+  expect(await status(id)).toMatchObject({ status: "dropped" })
+})
+
+test.each(["code", "transaction"] as const)(
+  "a node that is a block behind with the %s doesn't make a good contract look wrong",
+  async (behind) => {
+    const { deploy } = await ready()
+    Object.assign(simulation, { behind, receiptVisible: true })
+    waiting.onPause = (count) => {
+      simulation.behind = count < 3 ? behind : undefined
+    }
+    expect(await deploy(crypto.randomUUID())).toMatchObject({ status: "confirmed" })
+    expect(waiting.count).toBe(3)
+  }
+)
+
+test("revoking the connection stops a deployment that still waits for its turn", async () => {
+  const { grant, deploy } = await ready()
+  simulation.receiptVisible = true
+  await reserveAgentNonce(sepolia, deployer, 0)
+  waiting.onPause = (count) => {
+    if (count === 2) {
+      revoked = revokeGrant(grant.owner, grant.id)
+      simulation.nonce = 1
+    }
+  }
+  let revoked: Promise<unknown> | undefined
+  expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "UNAUTHORIZED" })
+  await revoked
+  expect(simulation.sends).toBe(0)
+  // The nonce is still free for others, and nothing was counted.
+  expect(await reserveAgentNonce(sepolia, deployer, 1)).toBe(true)
+  expect(await leftToday(grant.owner)).toEqual({ everyone: 250_000_000, account: 100_000_000 })
+})
+
 test("a slow or failed creation is reported as it is", async () => {
   const { deploy, status } = await ready()
   const id = crypto.randomUUID()
@@ -208,11 +273,45 @@ test("a slow or failed creation is reported as it is", async () => {
   expect(simulation.sends).toBe(1)
 })
 
+test("one account can't use up the day for everyone, and only the real cost counts", async () => {
+  const mine = await ready()
+  identity.user = "456"
+  const theirs = await ready()
+  simulation.receiptVisible = true
+  // 0.0006375 ETH at most for this contract, and 0.00009 for the gas it took in the end.
+  expect(await mine.deploy(crypto.randomUUID())).toMatchObject({ status: "confirmed", costWei: "90112000000000" })
+  const left = { everyone: 250_000_000 - 90_112, account: 100_000_000 - 90_112 }
+  expect(await leftToday("123")).toEqual(left)
+  // Looking at it again changes nothing.
+  const id = crypto.randomUUID()
+  await theirs.deploy(id)
+  await theirs.status(id)
+  expect(await leftToday("456")).toEqual({ ...left, everyone: 250_000_000 - 2 * 90_112 })
+
+  await spend(sepolia, "123", 99_500_000, budgetOf(sepolia))
+  expect(await mine.deploy(crypto.randomUUID())).toMatchObject({ code: "DAILY_LIMIT" })
+  expect(await theirs.deploy(crypto.randomUUID())).toMatchObject({ status: "confirmed" })
+  expect(simulation.sends).toBe(3)
+  // A failed creation costs its gas too. One that never arrived costs nothing.
+  const before = await leftToday("456")
+  simulation.revert = true
+  expect(await theirs.deploy(crypto.randomUUID())).toMatchObject({ status: "reverted" })
+  Object.assign(simulation, { lost: true, revert: false })
+  const lost = crypto.randomUUID()
+  expect(await theirs.deploy(lost)).toMatchObject({ status: "unknown" })
+  expect((await leftToday("456")).account).toBeLessThan(before.account - 2 * 90_112)
+  const later = Date.now() + 301_000
+  setSystemTime(later)
+  expect(await theirs.status(lost)).toMatchObject({ status: "dropped" })
+  expect((await leftToday("456")).account).toBe(before.account - 90_112)
+})
+
 test("each account has an hourly limit, and each network a daily budget for everyone", async () => {
   const { deploy } = await ready()
   simulation.receiptVisible = true
-  // 0.0006375 ETH at most for this contract. Only 0.0005 are left for today.
-  await spend(sepolia, 249_500_000, 250_000_000)
+  // Only 0.0005 ETH are left for today, less than this contract can cost.
+  await Promise.all(["1", "2"].map((owner) => spend(sepolia, owner, 99_750_000, budgetOf(sepolia))))
+  await spend(sepolia, "3", 50_000_000, budgetOf(sepolia))
   expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "DAILY_LIMIT" })
   expect(simulation.sends).toBe(0)
   simulation.gas = 60_000

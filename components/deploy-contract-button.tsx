@@ -105,25 +105,11 @@ export const DeployContractButton = ({ sourceCode, disabled = false }: { disable
         contractName,
         sourceCode,
       })
-      if (!deploymentData) {
-        setIsErrorDeploying(true)
-        setIsDeploying(false)
-        return
-      }
-
-      const { explorerUrl: newExplorerUrl, ipfsUrl: newIpfsUrl } = deploymentData
-      if (!(newExplorerUrl && newIpfsUrl)) {
-        setIsErrorDeploying(true)
-        setIsDeploying(false)
-        return
-      }
-      if (newExplorerUrl) {
-        setExplorerUrl(newExplorerUrl)
-      }
-      if (newIpfsUrl) {
-        setIpfsUrl(newIpfsUrl)
-      }
-
+      // The contract can exist although W3GPT could not record it. Link to what there is.
+      const { explorerUrl: newExplorerUrl = "", ipfsUrl: newIpfsUrl = "" } = deploymentData ?? {}
+      setExplorerUrl(newExplorerUrl)
+      setIpfsUrl(newIpfsUrl)
+      setIsErrorDeploying(!(newExplorerUrl && newIpfsUrl))
       setIsDeploying(false)
     } catch {
       setIsErrorDeploying(true)
@@ -205,7 +191,11 @@ export const DeployContractButton = ({ sourceCode, disabled = false }: { disable
             ) : null}
           </div>
           <div className="flex flex-col items-center gap-4">
-            {isErrorDeploying ? <p className="text-destructive text-sm">Error deploying contract.</p> : null}
+            {isErrorDeploying ? (
+              <p className="text-destructive text-sm">
+                {explorerUrl ? "Contract deployed, but W3GPT could not record it." : "Error deploying contract."}
+              </p>
+            ) : null}
             {isDeploying ? <IconSpinner className="size-8 animate-spin text-gray-500" /> : null}
             {explorerUrl ? (
               <Link className="text-sm text-green-500" href={explorerUrl} rel="noopener noreferrer" target="_blank">

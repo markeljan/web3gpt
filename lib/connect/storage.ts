@@ -43,7 +43,7 @@ export const messages = {
   DEPLOY_LIMIT:
     "This account reached its hourly limit for deployments by W3GPT’s wallet. Nothing was sent. Try again later.",
   DAILY_LIMIT:
-    "W3GPT’s wallet reached its daily budget for this testnet. Nothing was sent. Use the other testnet or try tomorrow. The person can also choose their own wallet with create_deploy_link.",
+    "W3GPT’s wallet reached its daily budget for this testnet, or this account its share of it. Nothing was sent. Use the other testnet or try tomorrow. The person can also choose their own wallet with create_deploy_link.",
   BUSY: "Other deployments are using W3GPT’s wallet. Nothing was signed. Try again in a minute with the same requestId.",
   CREATION_REVERTED:
     "The network says that this creation would revert, although it passed in the local EVM. Nothing was sent. Check values that depend on the network or the caller and calls to other contracts.",
@@ -139,27 +139,49 @@ export async function put(name: string, value: unknown, ttl: number) {
   const key = keyFor(name)
   return (await redis.set(key, seal(key, value), { nx: true, ex: ttl })) === "OK"
 }
+// Overwrites. Only for a record that a claim keeps everyone else away from.
+export async function replace(name: string, value: unknown, ttl: number) {
+  const key = keyFor(name)
+  await redis.set(key, seal(key, value), { ex: ttl })
+}
 export async function remove(name: string) {
   await redis.del(keyFor(name))
 }
 
+/** What a deployment counts for, in gwei, on the day it was made. */
+export type Spending = { chainId: number; owner: string; day: number; amount: number }
+const today = () => Math.floor(Date.now() / (1000 * DAY))
+const counters = ({ chainId, owner, day }: Spending) =>
+  [`spend:${chainId}:${day}`, `spend:${chainId}:${owner}:${day}`].map(keyFor)
+
+/** Gives back what a deployment did not cost. A day that is over needs no correction. */
+export async function refund(spending: Spending, unused = spending.amount) {
+  if (spending.day === today()) {
+    await Promise.all(counters(spending).map((key) => redis.decrby(key, unused)))
+  }
+}
+
 /**
  * W3GPT's wallet pays, so all deployments on a network share one budget for each day.
- * Returns what gives the amount back, for a deployment that was never signed.
+ * One account gets only a part of it, so that it can't use up the day for everyone.
  */
-export async function spend(chainId: number, amount: number, budget: number) {
-  const key = keyFor(`spend:${chainId}:${Math.floor(Date.now() / (1000 * DAY))}`)
-  const refund = () => redis.decrby(key, amount)
-  const total = await redis.incrby(key, amount)
-  if (total === amount) {
-    await redis.expire(key, DAY + 60)
-  }
-  if (!(total > 0 && total <= budget)) {
+export async function spend(chainId: number, owner: string, amount: number, budget: { daily: number; share: number }) {
+  const spending: Spending = { chainId, owner, amount, day: today() }
+  const [everyone, account] = await Promise.all(
+    counters(spending).map(async (key) => {
+      const total = await redis.incrby(key, amount)
+      if (total === amount) {
+        await redis.expire(key, DAY + 60)
+      }
+      return total
+    })
+  )
+  if (!(everyone > 0 && everyone <= budget.daily && account > 0 && account <= budget.share)) {
     // A smaller deployment may still fit.
-    await refund()
+    await refund(spending)
     throw new ConnectError("DAILY_LIMIT")
   }
-  return refund
+  return spending
 }
 
 export async function limit(bucket: string, subject: string, max: number, seconds = 600) {

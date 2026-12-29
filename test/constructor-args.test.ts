@@ -41,6 +41,14 @@ test.each([
   ["bytes", "hello", "bytes as hex"],
   ["uint256[]", "1", "enter a list"],
   ["address[]", "{}", "enter a list"],
+  // Each of these used to deploy with the quotes in the names, or with a list of the wrong length.
+  ["string[]", '["Alice", Bob Smith]', "enter a list"],
+  ["string[]", '["a, b", c d]', "enter a list"],
+  ["string[]", '["Alice, Bob]', "enter a list"],
+  ["string[]", "['Alice','Bob']", "enter a list"],
+  ["string[]", "['Alice Smith', 'Bob']", "enter a list"],
+  ["string[]", "[First name, Second name,]", "enter a list"],
+  ["string[]", "[[First name, Second name]]", "enter a list"],
 ])("refuses %s from %p and names the field", (type, text, reason) => {
   expect(() => one(type, text)).toThrow("value")
   expect(() => one(type, text)).toThrow(reason)
@@ -59,6 +67,8 @@ test("lists and structs keep every digit, with or without quotes", () => {
   expect(one("uint256[]", `[1, ${MAX_UINT}]`)).toEqual([1n, MAX_UINT])
   expect(one("address[]", `[${ADDRESS}, "${ADDRESS}"]`)).toEqual([ADDRESS, ADDRESS])
   expect(one("string[2]", "[First name, Second name]")).toEqual(["First name", "Second name"])
+  expect(one("string[]", '["Alice", Bob]')).toEqual(["Alice", "Bob"])
+  expect(one("string[]", `["it's \\"in\\", quotes", O'Neill]`)).toEqual(['it\'s "in", quotes', "O'Neill"])
   expect(one("uint8[2][]", "[[1, 2], [3, 4]]")).toEqual([
     [1n, 2n],
     [3n, 4n],

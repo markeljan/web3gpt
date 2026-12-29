@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, test } from "bun:test"
 import { fakeStore } from "@/test/helpers/connect"
 import { httpSpy, resetNetwork, simulation } from "@/test/helpers/connect-network"
 
-const { costInGwei, dailyBudget, network, prepareCreation } = await import("@/lib/connect/chain")
+const { budgetOf, costInGwei, network, prepareCreation } = await import("@/lib/connect/chain")
 const { failure } = await import("@/lib/connect/storage")
 
 // Sepolia's own estimate for creating an OpenZeppelin ERC-20 after the Glamsterdam
@@ -61,8 +61,12 @@ test("an almost empty wallet offers what it has, and less than the estimate is r
   expect(await prepareCreation(sepolia, "0x00").catch(failure)).toMatchObject({ code: "WALLET_EMPTY" })
 })
 
-test("the daily budgets hold 50 of the most expensive deployments on Sepolia and five on Amoy", () => {
+test("a day holds 50 of the most expensive deployments on Sepolia and five on Amoy, for one account 20 and two", () => {
   const largest = (chainId: number) => costInGwei(network(chainId).maxCostWei)
-  expect(dailyBudget(sepolia) / largest(sepolia)).toBe(50)
-  expect(dailyBudget(amoy) / largest(amoy)).toBe(5)
+  const inOneDay = (chainId: number) => {
+    const { daily, share } = budgetOf(chainId)
+    return [daily / largest(chainId), share / largest(chainId)]
+  }
+  expect(inOneDay(sepolia)).toEqual([50, 20])
+  expect(inOneDay(amoy)).toEqual([5, 2])
 })

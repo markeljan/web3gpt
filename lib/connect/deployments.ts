@@ -3,15 +3,17 @@ import type { Address, Hash, Hex } from "viem"
 import type { Expected, Principal } from "@/lib/connect/artifacts"
 import { findBuild, initCode, requirePassed } from "@/lib/connect/artifacts"
 import type { Quote } from "@/lib/connect/chain"
-import { costInGwei, dailyBudget, evidence, network, prepareCreation } from "@/lib/connect/chain"
+import { budgetOf, costInGwei, evidence, network, prepareCreation } from "@/lib/connect/chain"
 import { deployLinksEnabled } from "@/lib/connect/deploy-link"
 import type { Submission, Verification } from "@/lib/connect/explorer"
 import { submit, verificationStatus } from "@/lib/connect/explorer"
 import type { Grant } from "@/lib/connect/oauth"
+import { activeGrant } from "@/lib/connect/oauth"
 import { prepareRead } from "@/lib/connect/read-deployment"
 import type { DeployInput, ReadDeploymentInput } from "@/lib/connect/schema"
 import { sourcifyStatus, submitSourcify } from "@/lib/connect/sourcify"
-import { ConnectError, DAY, limit, put, read, remove, spend } from "@/lib/connect/storage"
+import type { Spending } from "@/lib/connect/storage"
+import { ConnectError, DAY, limit, put, read, refund, remove, replace, spend } from "@/lib/connect/storage"
 import { checkDeployAllowance, getCallerId } from "@/lib/deploy-limits"
 import { pause } from "@/lib/pause"
 import { connectDeployer, reserveAgentNonce } from "@/lib/solidity/agent-deployer"
@@ -23,6 +25,7 @@ type Plan = Principal &
     testId: string
     testsPassed: number
     quote: Quote
+    spending?: Spending
     createdAt?: number
   }
 type Publisher = "etherscan" | "sourcify"
@@ -38,6 +41,9 @@ const TURN_WITHIN = 20_000
 const TURN_INTERVAL = 2000
 const PUBLICATION_INTERVAL = 4000
 const PUBLICATION_POLLS = 6
+// Another call can be submitting the source at this moment, and after a lost answer only
+// the publisher's own record says whether it arrived.
+const undecided: Verification[] = ["pending", "unrequested", "unknown"]
 
 const job = (owner: string, id: string) => `job:${owner}:${id}`
 const claimOf = (owner: string, id: string) => `${job(owner, id)}:claim`
@@ -112,12 +118,16 @@ async function earlier(owner: string, id: string, request: Request) {
 type Creation = Awaited<ReturnType<typeof prepareCreation>>
 
 // The web chat and everyone else's assistant deploy from the same account. Take the next
-// nonce that nobody holds. Nothing is signed while waiting, so estimating again is safe.
-async function takeTurn(first: Creation, data: Hex, startedAt: number): Promise<Creation> {
+// nonce that nobody holds. Nothing is signed while waiting, so estimating again is safe,
+// and a person who revokes the connection in the meantime still stops the deployment.
+async function takeTurn({ id }: Grant, first: Creation, data: Hex, startedAt: number): Promise<Creation> {
   let creation = first
   for (let attempts = TURN_WITHIN / TURN_INTERVAL; attempts > 0; attempts -= 1) {
     const { account, chainId, nonce } = creation.quote
     // biome-ignore lint/performance/noAwaitInLoops: each attempt needs the nonce that is next by then.
+    if (!(await activeGrant(id))) {
+      throw new ConnectError("UNAUTHORIZED")
+    }
     if (await reserveAgentNonce(chainId, account, nonce)) {
       return creation
     }
@@ -142,12 +152,12 @@ async function prepare(grant: Grant, { artifactId, chainId, testId }: DeployInpu
   }
   const data = initCode(build)
   const creation = await prepareCreation(chainId, data)
-  const refund = await spend(chainId, costInGwei(creation.quote.maxCostWei), dailyBudget(chainId))
-  const { quote, sign } = await takeTurn(creation, data, startedAt).catch(async (error: unknown) => {
-    await refund()
+  const spending = await spend(chainId, grant.owner, costInGwei(creation.quote.maxCostWei), budgetOf(chainId))
+  const { quote, sign } = await takeTurn(grant, creation, data, startedAt).catch(async (error: unknown) => {
+    await refund(spending)
     throw error
   })
-  return { metadata, immutableReferences: build.immutableReferences, testsPassed, quote, sign }
+  return { metadata, immutableReferences: build.immutableReferences, testsPassed, quote, spending, sign }
 }
 
 /**
@@ -176,7 +186,7 @@ export async function deployContract(grant: Grant, input: DeployInput) {
     await remove(claim)
     throw error
   })
-  const { metadata, immutableReferences, testsPassed, quote, sign } = prepared
+  const { metadata, immutableReferences, testsPassed, quote, spending, sign } = prepared
   const plan: Plan = {
     owner,
     clientId,
@@ -186,6 +196,7 @@ export async function deployContract(grant: Grant, input: DeployInput) {
     testId,
     testsPassed,
     quote,
+    spending,
     createdAt: Date.now(),
   }
   if (!(await put(job(owner, requestId), plan, DAY))) {
@@ -247,6 +258,15 @@ function sentAs(plan: Plan, hash: Hash) {
   return { ...info, transactionHash: hash, transactionUrl: `${info.network.explorer}/tx/${hash}` }
 }
 
+// The budget counts the most a deployment can cost until the network says what it took.
+async function countRealCost(plan: Plan, costWei: string) {
+  const { spending } = plan
+  const unused = spending ? spending.amount - costInGwei(costWei) : 0
+  if (spending && unused > 0 && (await put(event(plan, "counted"), true, DAY))) {
+    await refund(spending, unused)
+  }
+}
+
 async function statusOf(plan: Plan) {
   const hash = await read<Hash>(event(plan, "hash"))
   if (!hash) {
@@ -258,6 +278,10 @@ async function statusOf(plan: Plan) {
   }
   const transaction = sentAs(plan, hash)
   const receipt = await evidence(plan, hash).catch(() => null)
+  if (receipt?.costWei) {
+    // Bookkeeping must never hide the outcome.
+    await countRealCost(plan, receipt.costWei).catch(() => undefined)
+  }
   if (receipt?.status === "confirmed") {
     return { ...transaction, ...receipt, ...(await published(plan, receipt.address, hash)) }
   }
@@ -354,9 +378,10 @@ async function publish(grant: Grant, plan: Plan, provider: Publisher, address: A
   }
   try {
     await limit("publish", grant.owner, 10, 3600)
+    // From here on the source can be public, even if the answer gets lost. Say so before.
+    await replace(key, { state: "unknown", provider } satisfies Publication, DAY)
     const result = await (provider === "sourcify" ? submitSourcify(artifact, address, hash) : submit(artifact, address))
-    await remove(key)
-    await put(key, { ...result, provider } satisfies Publication, DAY)
+    await replace(key, { ...result, provider } satisfies Publication, DAY)
   } finally {
     await remove(`${key}:lock`)
   }
@@ -367,6 +392,7 @@ export async function verifyContract(grant: Grant, id: string) {
   if (!grant.scope.includes("contracts.verify")) {
     throw new ConnectError("FORBIDDEN")
   }
+  const startedAt = Date.now()
   const plan = await loadPlan(grant, id)
   const provider = publisher()
   if (!provider) {
@@ -376,8 +402,7 @@ export async function verifyContract(grant: Grant, id: string) {
   await publish(grant, plan, provider, receipt.address, hash)
   let result = await published(plan, receipt.address, hash)
   for (let polls = PUBLICATION_POLLS; polls > 0; polls -= 1) {
-    // "unrequested" is still possible here while a call at the same moment submits it.
-    if (result.verification !== "pending" && result.verification !== "unrequested") {
+    if (!undecided.includes(result.verification) || Date.now() - startedAt > ANSWER_WITHIN) {
       break
     }
     // biome-ignore lint/performance/noAwaitInLoops: the publisher needs some seconds to compile the source.

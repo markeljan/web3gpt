@@ -19,6 +19,7 @@ const INTEGER = /^(?:-?\d+|0x[\da-f]+)$/iu
 const POWER = /^(?<digits>\d+)e(?<zeros>\d{1,2})$/iu
 const HEX = /^0x(?:[\da-f]{2})*$/iu
 const JSON_TOKEN = /"(?:[^"\\]|\\.)*"|[^\s[\]{},:"]+/gu
+const PLAIN_LIST = /^\[(?<items>[^"[\]{}]+)\]$/u
 
 const readInteger = (text: string) => {
   const power = POWER.exec(text)?.groups
@@ -28,19 +29,23 @@ const readInteger = (text: string) => {
   return INTEGER.test(text) ? BigInt(text) : undefined
 }
 
+const isSingleQuoted = (text: string) => text.startsWith("'") || text.endsWith("'")
+
 // Quoting every bare word first keeps all digits of a number, and lets people leave out
-// the quotes around addresses and names.
+// the quotes around addresses and names. What stays unclear is refused, because a stray
+// quote or an empty item would end up in the contract for good.
 const readJson = (text: string): unknown => {
+  if (text.match(JSON_TOKEN)?.some(isSingleQuoted)) {
+    return
+  }
   try {
     return JSON.parse(text.replace(JSON_TOKEN, (token) => (token.startsWith('"') ? token : JSON.stringify(token))))
   } catch {
     // Not JSON even then, for example [First name, Second name].
-    return text.startsWith("[") && text.endsWith("]")
-      ? text
-          .slice(1, -1)
-          .split(",")
-          .map((item) => item.trim())
-      : undefined
+    const items = PLAIN_LIST.exec(text)
+      ?.groups?.items.split(",")
+      .map((item) => item.trim())
+    return items?.every(Boolean) ? items : undefined
   }
 }
 
@@ -58,7 +63,7 @@ const unquote = (text: string) => {
 const readList = (value: unknown, itemOf: (item: unknown, index: number) => unknown, label: string) => {
   const list = typeof value === "string" ? readJson(value.trim()) : value
   if (!Array.isArray(list)) {
-    throw new Error(`${label}: enter a list, for example [1, 2, 3]`)
+    throw new Error(`${label}: enter a list, for example [1, 2, 3] or ["First name", "Second name"]`)
   }
   return list.map(itemOf)
 }
