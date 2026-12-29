@@ -64,6 +64,8 @@ The commit hook in `.githooks` fixes and formats the staged files. `bun install`
     it from their own wallet
   - `publish-agent/`: a signed-in creator puts an agent they already have here on-chain. (A new
     agent is published on metis.fun, from any wallet)
+  - `sign-in/`: goes straight on to GitHub. Another site's frame, such as Farcaster on the web, opens
+    it in a new tab
   - `api/chat`: streaming chat for the browser (AI SDK UI message stream)
   - `api/skill`: public JSON chat API for other agents (`GET`/`POST`, `chatId` is the secret)
   - `api/wallet-deploy/{prepare,finalize}`: compile for, then record, a user-signed deployment
@@ -401,6 +403,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   - **Locally, with any other OAuth app:** the local origin, so forks sign in directly against
     `http://localhost:3000/api/auth/callback/github`.
 - `PROJECT_GITHUB_CLIENT_ID` is public; only the secret is sensitive.
+- Start every sign-in with `signInWithGithub` (`lib/github-sign-in.ts`). GitHub refuses to be shown in
+  a frame, so a frame that goes there loses the app. The app stays signed out inside another site's
+  frame, because the session cookie is `SameSite=Lax`.
 - `app/layout.tsx` is `force-dynamic` because it reads the session from request headers.
 
 ## Testing

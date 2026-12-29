@@ -14,8 +14,8 @@ export default async function ChatPage({ params, searchParams }: NextPageProps) 
   const searchParamsResolved = await searchParams
 
   if (!session?.user.id) {
-    // There is no /sign-in route; sign-in happens from the header. Sending an
-    // unauthenticated reader to one produced a 404.
+    // Not to /sign-in: it goes straight to GitHub, and this reader hasn't asked
+    // to sign in.
     redirect("/")
   }
 
