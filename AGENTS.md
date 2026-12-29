@@ -19,7 +19,7 @@ and metis-fun carries copies of its ABI, creation bytecode and addresses.
 
 | Concern                   | Choice                                                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Runtime / package manager | Bun (`bun.lock` is committed)                                                                                 |
+| Runtime / package manager | Bun, at the version `packageManager` in `package.json` names (`bun.lock` is committed)                        |
 | Framework                 | Next.js 16 App Router, React 19, TypeScript (strict)                                                          |
 | UI                        | Tailwind CSS 4 (configured in `app/globals.css`), Radix UI, shadcn-style primitives in `components/ui/`       |
 | AI                        | Vercel AI SDK 7 (`ai`, `@ai-sdk/react`, `@ai-sdk/openai`), OpenAI Responses API, model from `lib/ai-model.ts` |
