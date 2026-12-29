@@ -123,6 +123,7 @@ The people who review plugins for OpenAI need a user name and a password that wo
 - After setting the password, deploy. Enter it in the directory’s review details and nowhere else, above all not in the plugin package.
 - Each connection has builds, deployments and limits of its own, and at most 60 can be made in a day. So reviewers don’t see each other’s work. Someone who gets hold of the password reaches no one’s data, but can use up the day’s shared budget for testnet deployments.
 - A new password ends all connections of the old one, and removing it ends the account. Keep it for as long as W3GPT is listed, because updates are reviewed too.
+- The review details link to a recording of the review cases, `https://w3gpt.ai/connect-demo.mp4` (`public/connect-demo.mp4`). Record the cases again when their answers no longer match what W3GPT does.
 - OpenAI reads the tools of a published plugin again every day, and `/mcp` answers only to a connection. The one that the portal uses ends after 90 days, so connect there again before that.
 
 OpenAI’s portal returns to the same address as ChatGPT, but asks for less. Other servers’ maintainers saw in December 2026 that it names no `resource` and no `scope`, and that its `state` is longer than 512 characters. W3GPT therefore takes a missing resource as its only one, a missing scope as every permission with `offline_access`, and a state of up to 4,096 characters. The person still chooses the permissions on the consent page.
