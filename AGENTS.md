@@ -75,6 +75,10 @@ Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before eac
 - `components/`
   - `chat/`: chat shell, message rendering (text, reasoning, tool parts), composer
   - `header/`, `sidebar/`: app chrome
+  - `miniapp-initializer.ts`: loads the Farcaster SDK, only in a frame or a web view, and tells
+    the Farcaster client that the app is ready. Before that it asks wallets to announce
+    themselves again: wagmi asks once at the start, when the SDK is not there yet to pass the
+    question on to the Farcaster wallet
   - `publish-agent-form.tsx`: the one form here that sends a hub transaction
   - `providers/web3-provider.tsx`: wagmi, RainbowKit, React Query
   - `ui/`: shared primitives; change only when the primitive itself must change
