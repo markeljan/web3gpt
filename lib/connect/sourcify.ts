@@ -30,8 +30,8 @@ const fields =
 const name = (metadata: Metadata) => `${metadata.contractName}.sol:${metadata.contractName}`
 const compiler = (version: string) => version.replace(versionPrefix, "")
 
-// Only after the separate publication decision, bound to this provider, hash
-// and original block. No secrets, RPC details or personal identifiers.
+// Only called by verify_contract, which people ask for separately, and only for a
+// confirmed deployment. No secrets, RPC details or personal identifiers.
 export async function submitSourcify({ build, metadata }: Artifact, address: Address, hash: Hash): Promise<Submission> {
   const result = await sourcifyRequest(
     `verify/${metadata.chainId}/${address}`,
@@ -94,12 +94,15 @@ export async function sourcifyStatus(
   if (submission.state === "failed") {
     return "failed"
   }
-  const cache = `${key}:sourcify:${hash}:${metadata.artifactId}`
+  // A new submission must not inherit the cached failure of the one before.
+  const attempt = submission.state === "submitted" ? submission.guid : submission.state
+  const cache = `${key}:sourcify:${hash}:${metadata.artifactId}:${attempt}`
   const prior = await read<Verification>(cache)
   if (prior) {
     return prior
   }
-  if (!(await put(`${cache}:poll`, true, 12))) {
+  // verify_contract asks again after four seconds. Anything faster waits for its turn.
+  if (!(await put(`${cache}:poll`, true, 3))) {
     return "pending"
   }
   if (submission.state === "submitted") {

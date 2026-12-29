@@ -20,6 +20,15 @@ const config: NextConfig = {
         ],
       })),
       {
+        // This page asks a wallet to sign, so no other site may show it in a frame.
+        source: "/deploy/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
+      {
         headers: [
           {
             key: "Content-Security-Policy",

@@ -9,15 +9,12 @@ Endpoint: `https://w3gpt.ai/api/skill` (`GET` or `POST`; CORS is open). Pin
 
 ## Connecting Claude, ChatGPT or Codex
 
-For OAuth and private compile, test and testnet review tools, use [W3GPT Connect](https://w3gpt.ai/connect)
-and the [MCP client guide](https://w3gpt.ai/connect.md). The separate `https://w3gpt.ai/mcp` endpoint
-uses the signed-in account. A skill chat ID cannot grant connector access. Give all review links
-to the human and never submit them yourself. The chat API below keeps its existing behavior.
-
-For an exact, reviewed API deployment using the app’s gas payer, use the
-[scoped MCP API example](https://w3gpt.ai/connect.md). Check `get_networks.agentSponsor`,
-then pass `"sponsor":"w3gpt"` and Sepolia chain ID `11155111` to `prepare_deployment`.
-Omit `walletAddress`. Sending and releasing source require separate decisions by the signed-in owner.
+People who use Claude, ChatGPT or Codex can connect Web3GPT there as an MCP server: see
+[W3GPT Connect](https://w3gpt.ai/connect) and the [MCP client guide](https://w3gpt.ai/connect.md).
+Its tools compile and test private source, and deploy and verify contracts on Ethereum Sepolia and
+Polygon Amoy straight from the chat, with the gas paid by Web3GPT. `https://w3gpt.ai/mcp` uses the
+person's signed-in account, so a skill chat ID cannot grant access to it. The chat API below is
+separate and works without an account.
 
 ## Quick start
 

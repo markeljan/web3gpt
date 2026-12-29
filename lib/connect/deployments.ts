@@ -1,53 +1,48 @@
 import "server-only"
-import type { Address, Hash } from "viem"
-import { getAddress, isAddress, zeroAddress } from "viem"
+import type { Address, Hash, Hex } from "viem"
 import type { Expected, Principal } from "@/lib/connect/artifacts"
-import { findBuild, initCode, requirePassed, sha256 } from "@/lib/connect/artifacts"
+import { findBuild, initCode, requirePassed } from "@/lib/connect/artifacts"
 import type { Quote } from "@/lib/connect/chain"
-import {
-  agentCostCap,
-  checkWalletRequest,
-  estimate,
-  estimationEnabled,
-  evidence,
-  network,
-  prepareSend,
-  prepareWalletSend,
-  QuoteChanged,
-  signingEnabled,
-  walletEnabled,
-} from "@/lib/connect/chain"
+import { costInGwei, dailyBudget, evidence, network, prepareCreation } from "@/lib/connect/chain"
+import { deployLinksEnabled } from "@/lib/connect/deploy-link"
 import type { Submission, Verification } from "@/lib/connect/explorer"
 import { submit, verificationStatus } from "@/lib/connect/explorer"
 import type { Grant } from "@/lib/connect/oauth"
-import { activeGrant } from "@/lib/connect/oauth"
 import { prepareRead } from "@/lib/connect/read-deployment"
-import type { PreviewInput, ReadDeploymentInput } from "@/lib/connect/schema"
+import type { DeployInput, ReadDeploymentInput } from "@/lib/connect/schema"
 import { sourcifyStatus, submitSourcify } from "@/lib/connect/sourcify"
-import { ConnectError, DAY, limit, origin, put, random, read } from "@/lib/connect/storage"
+import { ConnectError, DAY, limit, put, read, remove, spend } from "@/lib/connect/storage"
 import { checkDeployAllowance, getCallerId } from "@/lib/deploy-limits"
-import { agentSepolia, agentSponsorAddress, reserveAgentNonce } from "@/lib/solidity/agent-deployer"
+import { pause } from "@/lib/pause"
+import { connectDeployer, reserveAgentNonce } from "@/lib/solidity/agent-deployer"
 
+type Request = { clientId: string; artifactId: string; testId: string; chainId: number }
 type Plan = Principal &
   Expected & {
-    ownWallet?: true
-    sponsor?: "w3gpt"
-    grantId: string
     deploymentId: string
     testId: string
     testsPassed: number
     quote: Quote
-    expiresAt: number
+    createdAt?: number
   }
-export type Action = "deploy" | "verify"
-type Challenge = { action: Action; digest: string; expiresAt: number }
-const reviewWindow = 5 * 60 * 1000
-const job = (owner: string, id: string) => `job:${owner}:${id}`
-const event = (plan: Plan, name: string) => `${job(plan.owner, plan.deploymentId)}:${name}`
-const digestOf = (plan: Plan) => sha256(JSON.stringify(plan))
-const reviewURL = (plan: Plan, action: Action) => `${origin()}/connect?${action}=${plan.deploymentId}`
 type Publisher = "etherscan" | "sourcify"
-type Publication = { grantId: string; hash: Hash; blockHash: Hash; provider?: Publisher }
+type Publication = Submission & { provider?: Publisher }
+
+// A claim must outlive the function that holds it (maxDuration in app/mcp/route.ts), so
+// that no other call can take over a request ID that is still being worked on.
+const CLAIM_SECONDS = 120
+// Assistants often give up on a tool call after a minute. Answer before that.
+const ANSWER_WITHIN = 45_000
+const RECEIPT_INTERVAL = 3000
+const TURN_WITHIN = 20_000
+const TURN_INTERVAL = 2000
+const PUBLICATION_INTERVAL = 4000
+const PUBLICATION_POLLS = 6
+
+const job = (owner: string, id: string) => `job:${owner}:${id}`
+const claimOf = (owner: string, id: string) => `${job(owner, id)}:claim`
+const event = (plan: Plan, name: string) => `${job(plan.owner, plan.deploymentId)}:${name}`
+
 function publisher(): Publisher | null {
   if (process.env.VERCEL_ENV === "preview") {
     return null
@@ -57,120 +52,224 @@ function publisher(): Publisher | null {
   }
   return process.env.W3GPT_CONNECT_VERIFY === "etherscan" && process.env.ETHERSCAN_API_KEY ? "etherscan" : null
 }
-// Records created before provider selection were reviewed for Etherscan.
-const providerFor = (request: Publication) => request.provider ?? "etherscan"
 
 export function features() {
-  const agent = agentSponsorAddress()
+  const deployer = connectDeployer()
+  const provider = publisher()
   return {
-    ...(agent ? { agentSponsor: { account: agent, chainId: agentSepolia, maxCostWei: String(agentCostCap) } } : {}),
-    walletDeploymentEnabled: walletEnabled(),
+    deploymentEnabled: Boolean(deployer),
+    ...(deployer ? { deployer } : {}),
+    verificationEnabled: Boolean(provider),
+    verificationProvider: provider,
+    deployLinkEnabled: deployLinksEnabled(),
     codeCheckEnabled: process.env.VERCEL_ENV !== "preview",
     deploymentReadEnabled: process.env.VERCEL_ENV !== "preview",
-    estimationEnabled: estimationEnabled(),
-    deploymentEnabled: signingEnabled(),
-    verificationEnabled: Boolean(publisher()),
-    verificationProvider: publisher(),
   }
 }
 
-async function loadPlan(owner: string, id: string, clientId?: string) {
+const messages = {
+  preparing: "W3GPT is preparing this deployment. Check deployment_status with the same ID in a few seconds.",
+  not_sent: "Nothing was sent for this request. To deploy, call deploy_contract with a new requestId.",
+  pending: "The transaction was sent. Check deployment_status with the same ID and do not deploy again.",
+  unknown:
+    "The network did not say whether it has this transaction. Check deployment_status with the same ID and do not deploy again.",
+  dropped:
+    "The network does not have this transaction, so nothing was deployed. To try again, call deploy_contract with a new requestId.",
+  reverted: "The creation failed on the network, so there is no contract.",
+  mismatch: "The network’s record does not match this build. Do not use this contract.",
+} as const
+
+const preparing = (deploymentId: string) => ({ deploymentId, status: "preparing", message: messages.preparing })
+
+async function loadPlan({ owner, clientId }: Principal, id: string) {
   const plan = await read<Plan>(job(owner, id))
-  if (!plan || plan.owner !== owner || plan.deploymentId !== id || (clientId && plan.clientId !== clientId)) {
+  if (!plan || plan.owner !== owner || plan.deploymentId !== id || plan.clientId !== clientId) {
     throw new ConnectError("NOT_FOUND")
   }
   return plan
 }
 
-function publicPlan(plan: Plan) {
-  return {
-    deploymentId: plan.deploymentId,
-    statusUrl: `${origin()}/connect?status=${plan.deploymentId}`,
-    signer: plan.ownWallet ? "wallet" : "sponsored",
-    ...(plan.sponsor ? { sponsor: plan.sponsor } : {}),
-    artifact: plan.metadata,
-    quote: plan.quote,
-    expiresAt: plan.expiresAt,
-    testsPassed: plan.testsPassed,
-    testId: plan.testId,
-    digest: digestOf(plan),
-    network: network(plan.metadata.chainId),
-  }
-}
-async function preview(plan: Plan, grant: Grant, input: PreviewInput) {
-  if (
-    plan.grantId !== grant.id ||
-    plan.sponsor !== input.sponsor ||
-    Boolean(plan.ownWallet) !== Boolean(input.walletAddress) ||
-    (input.walletAddress && input.walletAddress.toLowerCase() !== plan.quote.account.toLowerCase()) ||
-    input.artifactId !== plan.metadata.artifactId ||
-    input.testId !== plan.testId ||
-    input.chainId !== plan.metadata.chainId
-  ) {
+const sameRequest = (a: Request, b: Request) =>
+  a.clientId === b.clientId && a.artifactId === b.artifactId && a.testId === b.testId && a.chainId === b.chainId
+
+/** The request an ID is already used for, with its plan once there is one, or null for a new ID. */
+async function earlier(owner: string, id: string, request: Request) {
+  const plan = await read<Plan>(job(owner, id))
+  const known = plan
+    ? {
+        clientId: plan.clientId,
+        artifactId: plan.metadata.artifactId,
+        testId: plan.testId,
+        chainId: plan.metadata.chainId,
+      }
+    : await read<Request>(claimOf(owner, id))
+  if (known && !sameRequest(known, request)) {
     throw new ConnectError("REQUEST_CONFLICT")
   }
-  const decision = await read<string>(event(plan, "deploy"))
-  if (decision || plan.expiresAt <= Date.now()) {
-    return deploymentStatus(grant, plan.deploymentId)
-  }
-  return { ...publicPlan(plan), status: "awaiting_approval", approvalUrl: reviewURL(plan, "deploy") }
+  return known && { plan }
 }
 
-export async function prepareDeployment(grant: Grant, input: PreviewInput) {
+type Creation = Awaited<ReturnType<typeof prepareCreation>>
+
+// The web chat and everyone else's assistant deploy from the same account. Take the next
+// nonce that nobody holds. Nothing is signed while waiting, so estimating again is safe.
+async function takeTurn(first: Creation, data: Hex, startedAt: number): Promise<Creation> {
+  let creation = first
+  for (let attempts = TURN_WITHIN / TURN_INTERVAL; attempts > 0; attempts -= 1) {
+    const { account, chainId, nonce } = creation.quote
+    // biome-ignore lint/performance/noAwaitInLoops: each attempt needs the nonce that is next by then.
+    if (await reserveAgentNonce(chainId, account, nonce)) {
+      return creation
+    }
+    if (Date.now() - startedAt > TURN_WITHIN) {
+      break
+    }
+    await pause(TURN_INTERVAL)
+    creation = await prepareCreation(chainId, data)
+  }
+  throw new ConnectError("BUSY")
+}
+
+async function prepare(grant: Grant, { artifactId, chainId, testId }: DeployInput, startedAt: number) {
+  const { metadata, build } = await findBuild(grant, artifactId)
+  if (metadata.chainId !== chainId) {
+    throw new ConnectError("WRONG_CHAIN")
+  }
+  const testsPassed = await requirePassed(grant, artifactId, testId)
+  const allowance = await checkDeployAllowance({ chainId, callerId: getCallerId({ userId: grant.owner }) })
+  if (!allowance.ok) {
+    throw new ConnectError("DEPLOY_LIMIT")
+  }
+  const data = initCode(build)
+  const creation = await prepareCreation(chainId, data)
+  const refund = await spend(chainId, costInGwei(creation.quote.maxCostWei), dailyBudget(chainId))
+  const { quote, sign } = await takeTurn(creation, data, startedAt).catch(async (error: unknown) => {
+    await refund()
+    throw error
+  })
+  return { metadata, immutableReferences: build.immutableReferences, testsPassed, quote, sign }
+}
+
+/**
+ * Deploys with W3GPT's wallet and waits for the network to confirm it. The request ID
+ * makes it happen at most once: it is claimed before anything is prepared, the hash is
+ * stored before the transaction is sent, and the transaction is sent exactly once. From
+ * then on every answer is read from the chain.
+ */
+export async function deployContract(grant: Grant, input: DeployInput) {
   if (!grant.scope.includes("contracts.deploy")) {
     throw new ConnectError("FORBIDDEN")
   }
-  if (input.sponsor && input.walletAddress) {
-    throw new ConnectError("INVALID_REQUEST")
+  const startedAt = Date.now()
+  const { owner, clientId } = grant
+  const { requestId, artifactId, testId, chainId } = input
+  const request: Request = { clientId, artifactId, testId, chainId }
+  const claim = claimOf(owner, requestId)
+  const prior = await earlier(owner, requestId, request)
+  if (prior || !(await put(claim, request, CLAIM_SECONDS))) {
+    // Either this ID was used before, or the same call arrived twice at once.
+    const plan = (prior ?? (await earlier(owner, requestId, request)))?.plan
+    return plan ? settle(plan, startedAt) : preparing(requestId)
   }
-  if (input.sponsor && input.chainId !== agentSepolia) {
-    throw new ConnectError("WRONG_CHAIN")
-  }
-  if (input.walletAddress && (!isAddress(input.walletAddress) || input.walletAddress === zeroAddress)) {
-    throw new ConnectError("INVALID_REQUEST")
-  }
-  const key = job(grant.owner, input.requestId)
-  const prior = await read<Plan>(key)
-  if (prior) {
-    return preview(prior, grant, input)
-  }
-  const artifact = await findBuild(grant, input.artifactId)
-  const { metadata } = artifact
-  if (metadata.chainId !== input.chainId) {
-    throw new ConnectError("WRONG_CHAIN")
-  }
-  const testsPassed = await requirePassed(grant, input.artifactId, input.testId)
-  await limit("estimate", grant.owner, 10)
-  const wallet = input.walletAddress ? getAddress(input.walletAddress) : undefined
-  const quote = await estimate(input.chainId, initCode(artifact.build), wallet, input.sponsor)
-  if (quote.chainId !== metadata.chainId || quote.dataHash !== metadata.initCodeHash) {
-    throw new ConnectError("STALE_PLAN")
-  }
+  const prepared = await prepare(grant, input, startedAt).catch(async (error: unknown) => {
+    // No nonce is reserved and nothing is signed yet, so the ID can be used again.
+    await remove(claim)
+    throw error
+  })
+  const { metadata, immutableReferences, testsPassed, quote, sign } = prepared
   const plan: Plan = {
-    ...(wallet ? { ownWallet: true as const } : {}),
-    ...(input.sponsor ? { sponsor: input.sponsor } : {}),
-    owner: grant.owner,
-    grantId: grant.id,
-    clientId: grant.clientId,
-    deploymentId: input.requestId,
+    owner,
+    clientId,
+    deploymentId: requestId,
     metadata,
-    ...(metadata.hasImmutables ? { immutableReferences: artifact.build.immutableReferences } : {}),
+    ...(metadata.hasImmutables ? { immutableReferences } : {}),
+    testId,
     testsPassed,
-    testId: input.testId,
     quote,
-    expiresAt: Math.min(Date.now() + reviewWindow, artifact.expiresAt, grant.expiresAt),
+    createdAt: Date.now(),
   }
-  const saved = await put(key, plan, DAY)
-  return preview(saved ? plan : await loadPlan(grant.owner, input.requestId), grant, input)
+  if (!(await put(job(owner, requestId), plan, DAY))) {
+    throw new ConnectError("AMBIGUOUS")
+  }
+  const { txHash, broadcast } = await sign()
+  if (!(await put(event(plan, "hash"), txHash, DAY))) {
+    throw new ConnectError("AMBIGUOUS")
+  }
+  // Never send again, whatever the answer is. A failed answer can hide a sent transaction.
+  await broadcast().then(
+    () => put(event(plan, "sent"), true, DAY),
+    () => undefined
+  )
+  return settle(plan, startedAt)
+}
+
+/** Reads the outcome until it is final, or until the assistant should get an answer. */
+async function settle(plan: Plan, startedAt: number) {
+  let result = await statusOf(plan)
+  for (let polls = ANSWER_WITHIN / RECEIPT_INTERVAL; polls > 0; polls -= 1) {
+    const open = result.status === "pending" || result.status === "unknown"
+    if (!open || Date.now() - startedAt > ANSWER_WITHIN) {
+      break
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: wait for the next block before reading again.
+    await pause(RECEIPT_INTERVAL)
+    result = await statusOf(plan)
+  }
+  return result
+}
+
+export async function deploymentStatus(principal: Principal, id: string) {
+  const { owner, clientId } = principal
+  if (!(await read(job(owner, id)))) {
+    const claim = await read<Request>(claimOf(owner, id))
+    if (claim?.clientId === clientId) {
+      return preparing(id)
+    }
+  }
+  return statusOf(await loadPlan(principal, id))
+}
+
+function summary({ deploymentId, metadata, quote, testId, testsPassed }: Plan) {
+  return {
+    deploymentId,
+    artifactId: metadata.artifactId,
+    contractName: metadata.contractName,
+    network: network(metadata.chainId),
+    deployer: quote.account,
+    quote,
+    testId,
+    testsPassed,
+  }
+}
+
+function sentAs(plan: Plan, hash: Hash) {
+  const info = summary(plan)
+  return { ...info, transactionHash: hash, transactionUrl: `${info.network.explorer}/tx/${hash}` }
+}
+
+async function statusOf(plan: Plan) {
+  const hash = await read<Hash>(event(plan, "hash"))
+  if (!hash) {
+    // The hash is stored before anything is sent. Without one, and with nobody
+    // working on the request, this transaction can never reach the network.
+    const claimed = await read(claimOf(plan.owner, plan.deploymentId))
+    const status = claimed ? "preparing" : "not_sent"
+    return { ...summary(plan), status, message: messages[status] }
+  }
+  const transaction = sentAs(plan, hash)
+  const receipt = await evidence(plan, hash).catch(() => null)
+  if (receipt?.status === "confirmed") {
+    return { ...transaction, ...receipt, ...(await published(plan, receipt.address, hash)) }
+  }
+  const sent = receipt?.status !== "pending" || (await read(event(plan, "sent")))
+  const status = receipt && sent ? receipt.status : "unknown"
+  return { ...transaction, status, message: messages[status] }
 }
 
 async function confirmed(plan: Plan) {
   const hash = await read<Hash>(event(plan, "hash"))
-  if (!hash) {
-    throw new ConnectError("NOT_CONFIRMED")
-  }
-  const receipt = await evidence(plan, hash)
-  if (receipt.status !== "confirmed") {
+  const receipt = hash && (await evidence(plan, hash))
+  if (receipt?.status !== "confirmed" || !hash) {
     throw new ConnectError("NOT_CONFIRMED")
   }
   return { receipt, hash }
@@ -183,7 +282,7 @@ export async function readDeployment(grant: Grant, input: ReadDeploymentInput) {
   if (process.env.VERCEL_ENV === "preview") {
     throw new ConnectError("CODE_CHECK_DISABLED")
   }
-  const plan = await loadPlan(grant.owner, input.deploymentId, grant.clientId)
+  const plan = await loadPlan(grant, input.deploymentId)
   if (input.chainId !== plan.metadata.chainId) {
     throw new ConnectError("WRONG_CHAIN")
   }
@@ -197,411 +296,93 @@ export async function readDeployment(grant: Grant, input: ReadDeploymentInput) {
   return query(receipt, hash, plan.metadata.runtimeBytecodeHash)
 }
 
-export async function requestVerification(grant: Grant, id: string) {
-  if (!grant.scope.includes("contracts.verify")) {
-    throw new ConnectError("FORBIDDEN")
-  }
-  const plan = await loadPlan(grant.owner, id, grant.clientId)
-  const provider = publisher()
-  if (!provider) {
-    throw new ConnectError("VERIFY_DISABLED")
-  }
-  if (await read(event(plan, "verify"))) {
-    return deploymentStatus(grant, id)
-  }
-  const { receipt, hash } = await confirmed(plan)
-  await findBuild(grant, plan.metadata.artifactId)
-  // Bind the separate publication consent to a confirmed chain observation.
-  const key = event(plan, "publication")
-  const request: Publication = { grantId: grant.id, hash, blockHash: receipt.blockHash, provider }
-  const created = await put(key, request, DAY)
-  if (!created) {
-    const prior = await read<typeof request>(key)
-    if (
-      prior?.hash !== hash ||
-      prior.grantId !== grant.id ||
-      prior.blockHash !== receipt.blockHash ||
-      providerFor(prior) !== provider
-    ) {
-      throw new ConnectError("STALE_PLAN")
-    }
-  }
-  return {
-    deploymentId: id,
-    statusUrl: `${origin()}/connect?status=${id}`,
-    status: "confirmed",
-    transactionHash: hash,
-    address: receipt.address,
-    verification: "awaiting_approval",
-    verificationProvider: provider,
-    approvalUrl: reviewURL(plan, "verify"),
-  }
-}
+const submissionOf = (plan: Plan) => event(plan, "submission")
 
-async function verification(
+async function publicationState(
   plan: Plan,
+  publication: Publication,
   address: Address,
-  publication: Publication | null,
-  hash: Hash,
-  blockHash: Hash
+  hash: Hash
 ): Promise<Verification> {
-  const decision = await read<string>(event(plan, "verify"))
-  if (!decision) {
-    return publication ? "awaiting_approval" : "unrequested"
-  }
-  if (decision === "declined") {
-    return "declined"
-  }
-  if (!publication || publication.hash !== hash || publication.blockHash !== blockHash) {
-    return "unknown"
-  }
-  const result = await read<Submission>(event(plan, "submission"))
+  const { provider = publisher() } = publication
   try {
-    if (providerFor(publication) === "sourcify") {
-      return await sourcifyStatus(result ?? { state: "unknown" }, address, plan, hash, event(plan, "published"))
-    }
-    return await verificationStatus(result ?? { state: "unknown" }, address, plan.metadata)
+    return provider === "sourcify"
+      ? await sourcifyStatus(publication, address, plan, hash, event(plan, "published"))
+      : await verificationStatus(publication, address, plan.metadata)
   } catch {
     return "unknown"
   }
 }
 
-export async function deploymentStatus(principal: Principal, id: string) {
-  return statusForPlan(await loadPlan(principal.owner, id, principal.clientId))
-}
-
-// An authenticated human can recover a receipt after the client is closed or
-// revoked. No approval challenge is issued, and this path can only read status.
-export async function statusForOwner(owner: string, id: string) {
-  await limit("receipt", owner, 60)
-  return statusForPlan(await loadPlan(owner, id))
-}
-
-const quoteChanges = {
-  nonce_changed: "The sponsor’s transaction nonce changed.",
-  gas_limit_exceeded: "The new gas estimate exceeds the reviewed gas limit.",
-  fee_cap_exceeded: "The new network fee estimate exceeds the reviewed fee cap.",
-} satisfies Record<QuoteChanged["reason"], string>
-
-function isQuoteChange(decision: string | null): decision is QuoteChanged["reason"] {
-  return decision !== null && Object.hasOwn(quoteChanges, decision)
-}
-
-async function statusForPlan(plan: Plan) {
-  const info = publicPlan(plan)
-  const txHash = await read<Hash>(event(plan, "hash"))
-  if (!txHash) {
-    const decision = await read<string>(event(plan, "deploy"))
-    if (decision === "declined") {
-      return { ...info, status: "declined" }
-    }
-    if (plan.sponsor && isQuoteChange(decision)) {
-      return {
-        ...info,
-        status: "expired",
-        expiryReason: decision,
-        retryable: false,
-        message: `${quoteChanges[decision]} Nothing was signed or sent for this request. Ask your assistant for a fresh estimate with a new request ID and review it separately.`,
-      }
-    }
-    if (plan.ownWallet && decision?.startsWith("wallet:") && !(await read(event(plan, "broadcast")))) {
-      const expired = plan.expiresAt <= Date.now() || !(await activeGrant(plan.grantId))
-      return { ...info, status: expired ? "expired" : "awaiting_signature", retryable: false }
-    }
-    if (decision) {
-      return { ...info, status: "unknown", retryable: false }
-    }
-    if (plan.expiresAt <= Date.now() || !(await activeGrant(plan.grantId))) {
-      return { ...info, status: "expired" }
-    }
-    return { ...info, status: "awaiting_approval", approvalUrl: reviewURL(plan, "deploy") }
+/** Whether the source of a confirmed deployment is public and matches. Always asks the publisher. */
+async function published(plan: Plan, address: Address, hash: Hash) {
+  const { chainId } = plan.metadata
+  const explorerUrl = `${network(chainId).explorer}/address/${address}`
+  const publication = await read<Publication>(submissionOf(plan))
+  const verification = publication ? await publicationState(plan, publication, address, hash) : "unrequested"
+  if (!publication) {
+    return { explorerUrl, verification }
   }
-  const tx = { ...info, transactionHash: txHash, transactionUrl: `${info.network.explorer}/tx/${txHash}` }
-  const receipt = await evidence(plan, txHash).catch(() => null)
-  if (!receipt) {
-    return { ...tx, status: "unknown", retryable: false }
-  }
-  if (receipt.status !== "confirmed") {
-    if (receipt.status === "pending" && !(await read(event(plan, "sent")))) {
-      return { ...tx, status: "unknown", retryable: false }
-    }
-    return { ...tx, status: receipt.status }
-  }
-  const publication = await read<Publication>(event(plan, "publication"))
-  const provider = publication ? providerFor(publication) : null
-  const check = await verification(plan, receipt.address, publication, txHash, receipt.blockHash)
-  const explorerUrl = `${info.network.explorer}/address/${receipt.address}`
+  const { provider = publisher() } = publication
+  const sourceUrl = provider === "sourcify" ? `https://repo.sourcify.dev/${chainId}/${address}` : `${explorerUrl}#code`
   return {
-    ...tx,
-    ...receipt,
     explorerUrl,
-    verification: check,
+    verification,
     verificationProvider: provider,
-    ...(check === "awaiting_approval" ? { approvalUrl: reviewURL(plan, "verify") } : {}),
-    ...(check === "verified"
+    ...(verification === "verified"
       ? {
-          sourceUrl:
-            provider === "sourcify"
-              ? `https://repo.sourcify.dev/${plan.metadata.chainId}/${receipt.address}`
-              : `${explorerUrl}#code`,
+          sourceUrl,
           verificationMeaning: "Published source and deployed bytecode matched. Security was not audited.",
         }
       : {}),
   }
 }
 
-async function requireGrant(plan: Plan, action: Action) {
-  const publication = action === "verify" ? await read<Publication>(event(plan, "publication")) : null
-  if (action === "verify" && !publication) {
-    throw new ConnectError("NOT_CONFIRMED")
-  }
-  const grant = await activeGrant(publication?.grantId ?? plan.grantId)
-  const scope = action === "verify" ? "contracts.verify" : "contracts.deploy"
-  if (!grant || grant.owner !== plan.owner || grant.clientId !== plan.clientId || !grant.scope.includes(scope)) {
-    throw new ConnectError("FORBIDDEN")
-  }
-  if (action === "deploy" && Date.now() >= plan.expiresAt) {
-    throw new ConnectError("STALE_PLAN")
-  }
-  return publication
-}
-
-export async function review(owner: string, id: string, action: Action) {
-  await limit("review", owner, 30)
-  const plan = await loadPlan(owner, id)
-  if (await read(event(plan, action))) {
-    throw new ConnectError("ALREADY_USED")
-  }
-  const publication = await requireGrant(plan, action)
-  if (action === "deploy") {
-    await requirePassed(plan, plan.metadata.artifactId, plan.testId)
-  }
-  const artifact = await findBuild(plan, plan.metadata.artifactId)
-  const expiresAt = Math.min(artifact.expiresAt, action === "deploy" ? plan.expiresAt : Date.now() + reviewWindow)
-  const challenge = random()
-  const ticket: Challenge = { action, digest: digestOf(plan), expiresAt }
-  await put(event(plan, `review:${challenge}`), ticket, 300)
-  return {
-    ...publicPlan(plan),
-    ...ticket,
-    challenge,
-    transactionHash: publication?.hash,
-    verificationProvider: publication ? providerFor(publication) : null,
-    enabled: action === "deploy" ? canSend(plan) : Boolean(publication && providerFor(publication) === publisher()),
-  }
-}
-
-async function claim(plan: Plan, action: Action, choice: "approved" | "declined" | QuoteChanged["reason"]) {
-  if (!(await put(event(plan, action), choice, DAY))) {
-    throw new ConnectError("ALREADY_USED")
-  }
-}
-
-function assertFresh(ticket: Challenge) {
-  if (ticket.expiresAt <= Date.now()) {
-    throw new ConnectError("STALE_PLAN")
-  }
-}
-
-// Keep signing out of the MCP surface. The caller is the authenticated,
-// same-origin browser handler. Persist a one-use decision AND reserve the
-// account's nonce before signing. Persist the computed tx hash before sending.
-// Nothing after a claim can release it or trigger an automatic re-send.
-async function send(plan: Plan, ticket: Challenge) {
-  if (plan.ownWallet) {
-    throw new ConnectError("STALE_PLAN")
-  }
-  const { quote, metadata } = plan
-  const { build } = await findBuild(plan, metadata.artifactId)
-  await requirePassed(plan, metadata.artifactId, plan.testId)
-  const sign = await prepareSend(quote, initCode(build), plan.sponsor).catch(async (error: unknown) => {
-    if (!(plan.sponsor && error instanceof QuoteChanged)) {
-      throw error
+/** Submits the source, unless a submission is still open or has succeeded. */
+async function publish(grant: Grant, plan: Plan, provider: Publisher, address: Address, hash: Hash) {
+  const key = submissionOf(plan)
+  const before = await read<Publication>(key)
+  if (before) {
+    const state = await publicationState(plan, before, address, hash)
+    if (state !== "failed" && (state !== "unknown" || before.state === "submitted")) {
+      return
     }
-    // Compete for the exact same one-use decision as approval and decline.
-    // Only the winner can report a closed quote. A concurrent send wins or
-    // loses this claim before it can reserve a nonce or produce a signature.
-    await claim(plan, "deploy", error.reason)
-    return null
-  })
-  if (!sign) {
+  }
+  const artifact = await findBuild(grant, plan.metadata.artifactId)
+  if (!(await put(`${key}:lock`, true, 60))) {
     return
   }
-  await limit("deploy", plan.owner, 3, 3600)
-  await limit("deploy", "shared", 25, DAY)
-  if (plan.sponsor) {
-    const allowance = await checkDeployAllowance({
-      chainId: quote.chainId,
-      callerId: getCallerId({ userId: plan.owner }),
-    })
-    if (!allowance.ok) {
-      throw new ConnectError("RATE_LIMITED")
-    }
+  try {
+    await limit("publish", grant.owner, 10, 3600)
+    const result = await (provider === "sourcify" ? submitSourcify(artifact, address, hash) : submit(artifact, address))
+    await remove(key)
+    await put(key, { ...result, provider } satisfies Publication, DAY)
+  } finally {
+    await remove(`${key}:lock`)
   }
-  await claim(plan, "deploy", "approved")
-  const locked = await put(`nonce:${quote.chainId}:${quote.account}:${quote.nonce}`, digestOf(plan), DAY)
-  if (!locked || (plan.sponsor && !(await reserveAgentNonce(quote.account, quote.nonce)))) {
-    throw new ConnectError("ALREADY_USED")
-  }
-  await requireGrant(plan, "deploy")
-  assertFresh(ticket)
-  const { txHash, broadcast } = await sign()
-  if (!(await put(event(plan, "hash"), txHash, DAY))) {
-    throw new ConnectError("AMBIGUOUS")
-  }
-  await requireGrant(plan, "deploy")
-  assertFresh(ticket)
-  await broadcast().catch(ambiguous)
-  await put(event(plan, "sent"), true, DAY)
 }
 
-function ambiguous(): never {
-  throw new ConnectError("AMBIGUOUS")
-}
-
-async function publish(plan: Plan, ticket: Challenge) {
+/** Makes the source of a confirmed deployment public, then waits a little for the match. */
+export async function verifyContract(grant: Grant, id: string) {
+  if (!grant.scope.includes("contracts.verify")) {
+    throw new ConnectError("FORBIDDEN")
+  }
+  const plan = await loadPlan(grant, id)
   const provider = publisher()
   if (!provider) {
     throw new ConnectError("VERIFY_DISABLED")
   }
-  const artifact = await findBuild(plan, plan.metadata.artifactId)
   const { receipt, hash } = await confirmed(plan)
-  await limit("publish", plan.owner, 6, 3600)
-  const publication = await requireGrant(plan, "verify")
-  if (publication?.hash !== hash || publication.blockHash !== receipt.blockHash) {
-    throw new ConnectError("NOT_CONFIRMED")
-  }
-  if (providerFor(publication) !== provider) {
-    throw new ConnectError("STALE_PLAN")
-  }
-  assertFresh(ticket)
-  await claim(plan, "verify", "approved")
-  await requireGrant(plan, "verify")
-  assertFresh(ticket)
-  if (publisher() !== provider) {
-    throw new ConnectError("VERIFY_DISABLED")
-  }
-  const submission =
-    provider === "sourcify" ? submitSourcify(artifact, receipt.address, hash) : submit(artifact, receipt.address)
-  const result = await submission.catch(ambiguous)
-  await put(event(plan, "submission"), result, DAY)
-}
-
-function canSend(plan: Plan) {
-  if (plan.sponsor) {
-    return plan.metadata.chainId === agentSepolia && plan.quote.account === agentSponsorAddress()
-  }
-  return plan.ownWallet ? walletEnabled() : signingEnabled()
-}
-
-// Only the owner browser can receive the exact init code. Consume the review
-// before handing off to a signer. Neither status nor an OAuth client can read it.
-async function beginWallet(plan: Plan, ticket: Challenge, challenge: string) {
-  if (!plan.ownWallet) {
-    throw new ConnectError("FORBIDDEN")
-  }
-  const { build } = await findBuild(plan, plan.metadata.artifactId)
-  await requirePassed(plan, plan.metadata.artifactId, plan.testId)
-  const data = initCode(build)
-  await checkWalletRequest(plan.quote, data)
-  await requireGrant(plan, "deploy")
-  assertFresh(ticket)
-  if (!(await put(event(plan, "deploy"), `wallet:${sha256(challenge)}`, DAY))) {
-    throw new ConnectError("ALREADY_USED")
-  }
-  return { status: "awaiting_signature" as const, data }
-}
-
-export type SignedDecision = { deploymentId: string; challenge: string; digest: string; signedTransaction: string }
-
-export async function broadcastWallet(owner: string, decision: SignedDecision) {
-  const { deploymentId, challenge, digest, signedTransaction } = decision
-  const plan = await loadPlan(owner, deploymentId)
-  if (!(plan.ownWallet && walletEnabled())) {
-    throw new ConnectError("DEPLOY_DISABLED")
-  }
-  if (await read(event(plan, "broadcast"))) {
-    throw new ConnectError("ALREADY_USED")
-  }
-  const ticket = await read<Challenge>(event(plan, `review:${challenge}`))
-  if (
-    ticket?.action !== "deploy" ||
-    ticket.digest !== digest ||
-    digestOf(plan) !== digest ||
-    (await read(event(plan, "deploy"))) !== `wallet:${sha256(challenge)}`
-  ) {
-    throw new ConnectError("STALE_PLAN")
-  }
-  await requireGrant(plan, "deploy")
-  assertFresh(ticket)
-  const { build } = await findBuild(plan, plan.metadata.artifactId)
-  await requirePassed(plan, plan.metadata.artifactId, plan.testId)
-  const { quote } = plan
-  const { txHash, broadcast } = await prepareWalletSend(quote, initCode(build), signedTransaction)
-  await limit("wallet-deploy", plan.owner, 3, 3600)
-  await limit("wallet-deploy", "shared", 25, DAY)
-  // Never lock an unrelated public account based on an unsigned preview.
-  // Only a matching signature may reserve the account and nonce.
-  if (!(await put(event(plan, "broadcast"), true, DAY))) {
-    throw new ConnectError("ALREADY_USED")
-  }
-  if (!(await put(`nonce:${quote.chainId}:${quote.account}:${quote.nonce}`, digest, DAY))) {
-    throw new ConnectError("ALREADY_USED")
-  }
-  if (!(await put(event(plan, "hash"), txHash, DAY))) {
-    throw new ConnectError("AMBIGUOUS")
-  }
-  await requireGrant(plan, "deploy")
-  assertFresh(ticket)
-  if (!walletEnabled()) {
-    throw new ConnectError("DEPLOY_DISABLED")
-  }
-  await broadcast().catch(ambiguous)
-  await put(event(plan, "sent"), true, DAY)
-  return deploymentStatus(plan, deploymentId)
-}
-
-export type Decision = {
-  deploymentId: string
-  action: Action
-  challenge: string
-  digest: string
-  decision: "approve" | "decline"
-  sourceSha256?: string
-  constructorArgsSha256?: string
-  dependencyHashes?: string[]
-}
-export async function decide(owner: string, decision: Decision) {
-  const { deploymentId, action, challenge, digest } = decision
-  const plan = await loadPlan(owner, deploymentId)
-  const ticket = await read<Challenge>(event(plan, `review:${challenge}`))
-  if (!ticket || ticket.action !== action || ticket.digest !== digest || digest !== digestOf(plan)) {
-    throw new ConnectError("STALE_PLAN")
-  }
-  assertFresh(ticket)
-  await requireGrant(plan, action)
-  if (await read(event(plan, action))) {
-    throw new ConnectError("ALREADY_USED")
-  }
-  if (decision.decision === "decline") {
-    await claim(plan, action, "declined")
-  } else {
-    if (
-      decision.sourceSha256 !== plan.metadata.sourceSha256 ||
-      (decision.dependencyHashes?.length ?? 0) !== (plan.metadata.dependencies?.length ?? 0) ||
-      plan.metadata.dependencies?.some((file, index) => decision.dependencyHashes?.[index] !== file.sha256) ||
-      decision.constructorArgsSha256 !== plan.metadata.constructorArgsSha256
-    ) {
-      throw new ConnectError("STALE_PLAN")
+  await publish(grant, plan, provider, receipt.address, hash)
+  let result = await published(plan, receipt.address, hash)
+  for (let polls = PUBLICATION_POLLS; polls > 0; polls -= 1) {
+    // "unrequested" is still possible here while a call at the same moment submits it.
+    if (result.verification !== "pending" && result.verification !== "unrequested") {
+      break
     }
-    if (action === "deploy") {
-      if (plan.ownWallet) {
-        return beginWallet(plan, ticket, challenge)
-      }
-      await send(plan, ticket)
-    } else {
-      await publish(plan, ticket)
-    }
+    // biome-ignore lint/performance/noAwaitInLoops: the publisher needs some seconds to compile the source.
+    await pause(PUBLICATION_INTERVAL)
+    result = await published(plan, receipt.address, hash)
   }
-  return deploymentStatus(plan, deploymentId)
+  return { ...sentAs(plan, hash), ...receipt, ...result }
 }

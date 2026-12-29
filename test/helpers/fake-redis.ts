@@ -88,11 +88,15 @@ export class FakeRedis {
 
   del = (...keys: string[]): Promise<number> => Promise.resolve(keys.filter((key) => this.store.delete(key)).length)
 
-  incr = (key: string): Promise<number> => {
-    const next = Number(this.read(key) ?? 0) + 1
+  incrby = (key: string, amount: number): Promise<number> => {
+    const next = Number(this.read(key) ?? 0) + amount
     this.store.set(key, { expiresAt: this.store.get(key)?.expiresAt, value: next })
     return Promise.resolve(next)
   }
+
+  incr = (key: string): Promise<number> => this.incrby(key, 1)
+
+  decrby = (key: string, amount: number): Promise<number> => this.incrby(key, -amount)
 
   expire = (key: string, seconds: number): Promise<number> => {
     const entry = this.store.get(key)

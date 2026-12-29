@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { generatePrivateKey } from "viem/accounts"
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
 import { authCode, fakeStore, login, loginStart, site } from "@/test/helpers/connect"
 
 const { features } = await import("@/lib/connect/deployments")
@@ -11,13 +11,12 @@ const { compile } = await import("@/lib/connect/artifacts")
 const changed = [
   "W3GPT_CONNECT_ORIGIN",
   "W3GPT_CONNECT_SECRET",
-  "W3GPT_CONNECT_TESTNET_KEY",
-  "W3GPT_CONNECT_WALLET",
-  "W3GPT_CONNECT_SEND",
+  "W3GPT_CONNECT_AGENT",
+  "W3GPT_CONNECT_AGENT_SEPOLIA",
   "W3GPT_CONNECT_VERIFY",
   "ETHERSCAN_API_KEY",
   "DEPLOYER_PRIVATE_KEY",
-  "HUB_DEPLOYER_PRIVATE_KEY",
+  "PINATA_JWT",
   "VERCEL_ENV",
   "VERCEL_URL",
 ]
@@ -34,22 +33,22 @@ afterEach(() => {
 })
 
 test("previews cannot use production credentials or enable external actions", () => {
-  process.env.W3GPT_CONNECT_TESTNET_KEY = generatePrivateKey()
-  process.env.W3GPT_CONNECT_SEND = "testnet"
+  const key = generatePrivateKey()
+  process.env.DEPLOYER_PRIVATE_KEY = key.slice(2)
+  process.env.W3GPT_CONNECT_AGENT = privateKeyToAccount(key).address
   process.env.W3GPT_CONNECT_VERIFY = "etherscan"
   process.env.ETHERSCAN_API_KEY = "mock-only"
+  process.env.PINATA_JWT = "mock-only"
   process.env.VERCEL_ENV = "preview"
-  process.env.W3GPT_CONNECT_WALLET = "testnet"
   process.env.VERCEL_URL = "preview.example"
   expect(connectOrigin()).toBeNull()
   process.env.W3GPT_CONNECT_ORIGIN = "https://preview.example"
   expect(connectOrigin()).toBe("https://preview.example")
   expect(features()).toEqual({
-    walletDeploymentEnabled: false,
     codeCheckEnabled: false,
-    deploymentReadEnabled: false,
-    estimationEnabled: false,
+    deployLinkEnabled: false,
     deploymentEnabled: false,
+    deploymentReadEnabled: false,
     verificationEnabled: false,
     verificationProvider: null,
   })
@@ -63,52 +62,47 @@ test("previews cannot use production credentials or enable external actions", ()
   expect(connectOrigin()).toBeNull()
 })
 
-test("capabilities require independent configuration and a unique disposable account", () => {
+test("each capability needs its own configuration, and deployments need production's named account", () => {
+  const off = {
+    codeCheckEnabled: true,
+    deployLinkEnabled: false,
+    deploymentEnabled: false,
+    deploymentReadEnabled: true,
+    verificationEnabled: false,
+    verificationProvider: null,
+  }
+  for (const name of changed.slice(2)) {
+    delete process.env[name]
+  }
+  expect(features()).toEqual(off)
+  const key = generatePrivateKey()
+  const { address } = privateKeyToAccount(key)
+  process.env.VERCEL_ENV = "production"
+  // The key alone is not enough: it also signs for the web chat.
+  process.env.DEPLOYER_PRIVATE_KEY = key.slice(2)
+  expect(features()).toEqual(off)
+  process.env.W3GPT_CONNECT_AGENT = privateKeyToAccount(generatePrivateKey()).address
+  expect(features()).toEqual(off)
+  process.env.W3GPT_CONNECT_AGENT = address
+  expect(features()).toEqual({ ...off, deployer: address, deploymentEnabled: true })
   delete process.env.VERCEL_ENV
-  delete process.env.W3GPT_CONNECT_TESTNET_KEY
-  delete process.env.W3GPT_CONNECT_WALLET
-  delete process.env.W3GPT_CONNECT_VERIFY
+  expect(features()).toEqual(off)
+  process.env.VERCEL_ENV = "production"
+  process.env.DEPLOYER_PRIVATE_KEY = "0".repeat(64)
+  expect(features()).toEqual(off)
   process.env.ETHERSCAN_API_KEY = "mock-only"
-  process.env.W3GPT_CONNECT_SEND = "testnet"
-  expect(features()).toEqual({
-    walletDeploymentEnabled: false,
-    codeCheckEnabled: true,
-    deploymentReadEnabled: true,
-    estimationEnabled: false,
-    deploymentEnabled: false,
-    verificationEnabled: false,
-    verificationProvider: null,
-  })
-  process.env.W3GPT_CONNECT_TESTNET_KEY = `0x${"0".repeat(64)}`
-  expect(features().deploymentEnabled).toBe(false)
-  const testnet = generatePrivateKey()
-  process.env.W3GPT_CONNECT_TESTNET_KEY = testnet
-  process.env.DEPLOYER_PRIVATE_KEY = testnet.slice(2).toUpperCase()
-  expect(features().estimationEnabled).toBe(false)
-  delete process.env.DEPLOYER_PRIVATE_KEY
-  process.env.HUB_DEPLOYER_PRIVATE_KEY = testnet
-  expect(features().deploymentEnabled).toBe(false)
-  delete process.env.HUB_DEPLOYER_PRIVATE_KEY
-  process.env.W3GPT_CONNECT_SEND = "off"
-  expect(features()).toEqual({
-    walletDeploymentEnabled: false,
-    codeCheckEnabled: true,
-    deploymentReadEnabled: true,
-    estimationEnabled: true,
-    deploymentEnabled: false,
-    verificationEnabled: false,
-    verificationProvider: null,
-  })
-  process.env.W3GPT_CONNECT_SEND = "testnet"
+  expect(features()).toEqual(off)
   process.env.W3GPT_CONNECT_VERIFY = "etherscan"
+  expect(features()).toEqual({ ...off, verificationEnabled: true, verificationProvider: "etherscan" })
+  delete process.env.ETHERSCAN_API_KEY
+  expect(features()).toEqual(off)
+  process.env.W3GPT_CONNECT_VERIFY = "sourcify"
+  process.env.PINATA_JWT = "mock-only"
   expect(features()).toEqual({
-    walletDeploymentEnabled: false,
-    codeCheckEnabled: true,
-    deploymentReadEnabled: true,
-    estimationEnabled: true,
-    deploymentEnabled: true,
+    ...off,
+    deployLinkEnabled: true,
     verificationEnabled: true,
-    verificationProvider: "etherscan",
+    verificationProvider: "sourcify",
   })
 })
 

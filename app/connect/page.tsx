@@ -2,43 +2,40 @@ import { Blocks, ExternalLink, ShieldCheck } from "lucide-react"
 import type { Metadata } from "next"
 import { cookies } from "next/headers"
 import Link from "next/link"
+import type { ReactNode } from "react"
 import { z } from "zod"
 import { Capabilities } from "@/components/connect/capabilities"
 import { Install } from "@/components/connect/install"
 import { Consent, Grants } from "@/components/connect/permissions"
-import { Review } from "@/components/connect/review"
-import { RequestStatus } from "@/components/connect/status"
 import { LoginButton } from "@/components/header/login-button"
 import { getSession } from "@/lib/auth"
-import { features, review, statusForOwner } from "@/lib/connect/deployments"
+import { features } from "@/lib/connect/deployments"
 import { connections, consentCookie, consentView } from "@/lib/connect/oauth"
 import { connectOrigin, failure, messages } from "@/lib/connect/storage"
 
 type Params = Record<string, string | string[] | undefined>
 type Props = { searchParams: Promise<Params> }
 const consentId = z.string().regex(/^[A-Za-z0-9_-]{43}$/u)
-const actions = ["consent", "deploy", "verify", "status"] as const
+// Links from before version 2, when each deployment and publication was approved here.
+const retired = ["deploy", "verify", "status"]
+const isAction = (params: Params) => ["consent", ...retired].some((key) => key in params)
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const params = await searchParams
   return {
     title: "Connect your AI assistant",
     description:
-      "Use W3GPT in Claude, ChatGPT or Codex. Compile Solidity, run EVM tests and review every testnet deployment.",
+      "Use W3GPT in Claude, ChatGPT or Codex. Write, test, deploy and verify Solidity contracts on testnets from the chat.",
     alternates: { canonical: "/connect" },
-    ...(actions.some((action) => action in params) ? { robots: { index: false, follow: false } } : {}),
+    ...(isAction(params) ? { robots: { index: false, follow: false } } : {}),
   }
 }
 
-function Unavailable({ message }: { message: string }) {
+function Note({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Review unavailable</h1>
-      <p>{message}</p>
-      <p className="text-muted-foreground text-sm leading-relaxed">
-        For a connection, restart authorization from your assistant. For a deployment, check the existing request ID
-        with <code>deployment_status</code> before doing anything else.
-      </p>
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      {children}
       <Link className="inline-block text-sm underline underline-offset-4" href="/connect">
         Back to connections
       </Link>
@@ -46,22 +43,36 @@ function Unavailable({ message }: { message: string }) {
   )
 }
 
-async function Receipt({ owner, id }: { owner: string; id: string }) {
-  try {
-    const result = await statusForOwner(owner, id)
-    return <RequestStatus id={id} outcome={result} />
-  } catch (error) {
-    return <Unavailable message={failure(error).message} />
-  }
+function Unavailable({ message }: { message: string }) {
+  return (
+    <Note title="Couldn’t open this connection request">
+      <p>{message}</p>
+      <p className="text-muted-foreground text-sm leading-relaxed">Start the connection again from your assistant.</p>
+    </Note>
+  )
+}
+
+function Retired() {
+  return (
+    <Note title="You no longer approve anything here">
+      <p>
+        W3GPT now deploys and publishes straight from the chat with your assistant, so there is nothing left to approve
+        on this page.
+      </p>
+      <p className="text-muted-foreground text-sm leading-relaxed">
+        Go back to the chat and ask your assistant to deploy the contract. For one that you approved here before, ask it
+        to check the deployment’s status.
+      </p>
+    </Note>
+  )
 }
 
 async function Action({ params }: { params: Params }) {
-  const action = actions.find((key) => key in params)
-  if (!action || Object.keys(params).length !== 1) {
-    return <Unavailable message={messages.INVALID_REQUEST} />
+  if (!("consent" in params)) {
+    return <Retired />
   }
-  const parsed = (action === "consent" ? consentId : z.uuid()).safeParse(params[action])
-  if (!parsed.success) {
+  const parsed = consentId.safeParse(params.consent)
+  if (!parsed.success || Object.keys(params).length !== 1) {
     return <Unavailable message={messages.INVALID_REQUEST} />
   }
   if (!connectOrigin()) {
@@ -73,37 +84,21 @@ async function Action({ params }: { params: Params }) {
     return (
       <div className="mx-auto max-w-md space-y-5 rounded-2xl border p-6 shadow-sm">
         <ShieldCheck className="text-primary size-8" />
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {action === "status" ? "Sign in to check this request" : "Sign in to review this request"}
-        </h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Sign in to connect your assistant</h1>
         <p className="text-muted-foreground text-sm leading-relaxed">
-          Use your W3GPT account. You’ll see the details before you decide. Signing in grants no access and sends no
-          transactions.
+          Use your W3GPT account. You choose what the assistant may do on the next page. Signing in alone grants it no
+          access.
         </p>
-        <LoginButton callbackURL={`/connect?${action}=${id}`} className="h-11 w-full" text="Continue with GitHub" />
+        <LoginButton callbackURL={`/connect?consent=${id}`} className="h-11 w-full" text="Continue with GitHub" />
       </div>
     )
   }
   try {
-    if (action === "consent") {
-      const browser = (await cookies()).get(consentCookie())?.value
-      const request = await consentView(id, browser)
-      return <Consent id={id} request={request} user={user.name || user.id} />
-    }
-    if (action === "status") {
-      return <Receipt id={id} owner={user.id} />
-    }
-    const item = await review(user.id, id, action)
-    return <Review item={item} key={item.challenge} />
+    const browser = (await cookies()).get(consentCookie())?.value
+    const request = await consentView(id, browser)
+    return <Consent id={id} request={request} user={user.name || user.id} />
   } catch (error) {
-    const { code, message } = failure(error)
-    if (
-      (code === "ALREADY_USED" && action === "verify") ||
-      (action === "deploy" && (code === "ALREADY_USED" || code === "STALE_PLAN"))
-    ) {
-      return <Receipt id={id} owner={user.id} />
-    }
-    return <Unavailable message={message} />
+    return <Unavailable message={failure(error).message} />
   }
 }
 
@@ -134,8 +129,8 @@ function Setup({ disconnected }: { disconnected: boolean }) {
         </div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Connect your AI assistant</h1>
         <p className="text-muted-foreground max-w-xl text-base leading-relaxed">
-          Compile Solidity, run private EVM tests and compare builds from Claude, ChatGPT or Codex. Check the bytecode
-          of a deployed contract without sharing your project with a network provider.
+          Write, test, deploy and verify Solidity contracts on testnets, all in your chat with Claude, ChatGPT or Codex.
+          W3GPT’s wallet signs and pays, so you need no wallet and no test tokens.
         </p>
       </div>
       <Install enabled={Boolean(origin)} url={`${origin ?? "https://w3gpt.ai"}/mcp`} />
@@ -145,10 +140,11 @@ function Setup({ disconnected }: { disconnected: boolean }) {
           <ShieldCheck aria-hidden className="text-primary size-5" /> Your permissions
         </h2>
         <p className="text-muted-foreground text-sm leading-relaxed">
-          Start with read and build access. W3GPT keeps builds encrypted for up to 24 hours. A gas estimate shares
-          creation bytecode and arguments with a network provider. Contract reads share the function selector and public
-          arguments with that provider. Sending a transaction and publishing source each require your separate approval.
-          Check the publication provider before releasing any source. Never paste a wallet key or seed phrase.
+          You connect an assistant once and choose what it may do. After that, it deploys and publishes when you ask for
+          it in the chat, without another approval here. Your assistant may ask you first, depending on its own
+          settings. Deployments go to testnets only. W3GPT keeps builds encrypted for up to 24 hours, and your source
+          stays private until you ask to publish it. Bytecode, constructor values and the arguments of contract reads go
+          to a network provider. Never paste a wallet key or seed phrase.
         </p>
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <Link className="underline underline-offset-4" href="/privacy">
@@ -184,11 +180,7 @@ export default async function ConnectPage({ searchParams }: Props) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-3xl px-4 pt-8 pb-20 sm:px-8 sm:pt-12">
-        {actions.some((action) => action in params) ? (
-          <Action params={params} />
-        ) : (
-          <Setup disconnected={params.disconnected === "1"} />
-        )}
+        {isAction(params) ? <Action params={params} /> : <Setup disconnected={params.disconnected === "1"} />}
       </div>
     </div>
   )

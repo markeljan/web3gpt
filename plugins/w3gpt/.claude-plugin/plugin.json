@@ -1,7 +1,7 @@
 {
   "name": "w3gpt",
-  "version": "1.8.0",
-  "description": "Compile Solidity, run private EVM checks and request reviewed testnet deployments and explorer verification with W3GPT.",
+  "version": "2.0.0",
+  "description": "Compile and test Solidity, deploy it to testnets from W3GPT’s wallet and verify the source, all from the chat.",
   "author": {
     "name": "W3GPT",
     "url": "https://w3gpt.ai"

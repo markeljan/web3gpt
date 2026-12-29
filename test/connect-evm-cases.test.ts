@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { previewInput, testInput } from "@/lib/connect/schema"
+import { deployInput, testInput } from "@/lib/connect/schema"
 import { login } from "@/test/helpers/connect"
 
 const { compile, runTests, requirePassed, sha256 } = await import("@/lib/connect/artifacts")
@@ -16,10 +16,11 @@ test("only local EVM cases accept simulated wei, bounded per call", () => {
   for (const bad of ["1000000000000000001", "-1", "1e2", "1.2", "0x10", "08", "", 7]) {
     expect(parse(bad)).toBe(false)
   }
-  const preview = { artifactId, testId: sha256("suite"), requestId: crypto.randomUUID(), chainId: 80_002 }
-  expect(previewInput.safeParse(preview).success).toBe(true)
-  expect(previewInput.safeParse({ ...preview, simulatedValueWei: "1" }).success).toBe(false)
-  expect(previewInput.safeParse({ ...preview, valueWei: "1" }).success).toBe(false)
+  // A real deployment never sends value.
+  const deployment = { artifactId, testId: sha256("suite"), requestId: crypto.randomUUID(), chainId: 80_002 }
+  expect(deployInput.safeParse(deployment).success).toBe(true)
+  expect(deployInput.safeParse({ ...deployment, simulatedValueWei: "1" }).success).toBe(false)
+  expect(deployInput.safeParse({ ...deployment, valueWei: "1" }).success).toBe(false)
 })
 
 test("storage persists, transaction warmth and transient state reset, and simulated payments revert atomically", async () => {

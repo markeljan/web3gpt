@@ -178,8 +178,9 @@ type ImportResolution = {
 
 const PORTABLE_PATH_SEGMENT = /^(?!\.{1,2}$)[\w.@$+-]+$/u
 const TRAILING_SLASHES = /\/+$/u
-// ipfsUploadDir adds these files alongside the source bundle.
-const ARTIFACT_FILES = ["abi.json", "bytecode.txt", "standardJsonInput.json"]
+// ipfsUploadDir adds the first three alongside the source bundle. The last one is what the
+// page at /deploy/<cid> loads, so no source may take its place.
+const ARTIFACT_FILES = ["abi.json", "bytecode.txt", "standardJsonInput.json", "deployment.json"]
 
 function isPortableLocalPath(path: string, localPaths: Set<string>) {
   const segments = path.split("/")
@@ -401,6 +402,26 @@ const CONTRACT_NAME_REGEX = /[/\\:*?"<>|.\s]+$/gu
 
 export const getContractFileName = (contractName: string): string =>
   `${contractName.replace(CONTRACT_NAME_REGEX, "_")}.sol`
+
+/**
+ * The files exactly as given, for a project that was already built from them. Nothing is
+ * fetched or renamed, so the bytecode comes out the same, the metadata hash included.
+ */
+export function exactContractSources(
+  contractName: string,
+  sourceCode: string,
+  localSources: Record<string, string> = {}
+): Record<string, { content: string }> {
+  const fileName = getContractFileName(contractName)
+  const paths = new Set([fileName, ...Object.keys(localSources)])
+  const others = Object.entries(localSources).map(([path, content]) => {
+    if (path === fileName || !isPortableLocalPath(path, paths)) {
+      throw new Error(`Unsupported source file name: ${path}`)
+    }
+    return [path, { content }]
+  })
+  return { [fileName]: { content: sourceCode }, ...Object.fromEntries(others) }
+}
 
 export async function prepareContractSources(
   contractName: string,

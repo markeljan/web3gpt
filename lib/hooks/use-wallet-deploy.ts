@@ -1,6 +1,6 @@
 import { useCallback } from "react"
 import { toast } from "sonner"
-import type { Abi, Address, Hash, Hex } from "viem"
+import type { Abi, AbiParameter, Address, Hash, Hex } from "viem"
 import { publicActions } from "viem"
 import { useAccount, usePublicClient, useWalletClient } from "wagmi"
 import { useGlobalStore } from "@/app/state/global-store"
@@ -27,20 +27,15 @@ type FinalizeResult = {
   verifyContractConfig?: VerifyContractParams
 }
 
-const LIST_ARGUMENT_REGEX = /(?<=\[)(?=[^"'])(?:.*)(?<=[^"'])(?=\])/u
-
-const parseConstructorArg = (arg: string): unknown => {
-  if (arg.startsWith("[") && arg.endsWith("]") && LIST_ARGUMENT_REGEX.test(arg)) {
-    return arg
-      .slice(1, -1)
-      .split(",")
-      .map((item) => item.trim())
-  }
-  try {
-    return JSON.parse(arg)
-  } catch {
-    return arg
-  }
+type WalletDeployment = {
+  contractName: string
+  sourceCode: string
+  /** Other source files, by the name the contract imports them with. */
+  imports?: Record<string, string>
+  /** Compile exactly these files: fetch no imports and rename nothing. */
+  exact?: boolean
+  /** The constructor's values, once the server has compiled the source and its real parameters are known. */
+  args: (inputs: readonly AbiParameter[]) => unknown[]
 }
 
 const postJson = async <T>(url: string, body: unknown): Promise<{ ok: boolean; result: T }> => {
@@ -115,18 +110,9 @@ export function useWalletDeploy() {
   const publicClient = usePublicClient({ chainId })
 
   const deploy = useCallback(
-    async ({
-      contractName,
-      sourceCode,
-      constructorArgs,
-      imports,
-    }: {
-      contractName: string
-      sourceCode: string
-      constructorArgs: string[]
-      imports?: Record<string, string>
-    }) => {
+    async ({ contractName, sourceCode, imports, exact, args }: WalletDeployment) => {
       if (!(viemChain && walletClient && address && chainId)) {
+        toast.error("Connect your wallet to a supported network first")
         return
       }
       const deployLoadingToast = toast.loading("Deploying contract...")
@@ -138,13 +124,14 @@ export function useWalletDeploy() {
           contractName,
           sourceCode,
           ...(imports ? { sources: imports } : {}),
+          ...(exact ? { exact } : {}),
         })
 
         const estimator = publicClient ?? walletClient
         const { deployHash, expectedAddress } = await sendDeployment(walletClient, {
           abi,
           account: address,
-          args: constructorArgs.map(parseConstructorArg),
+          args: args(abi.find((item) => item.type === "constructor")?.inputs ?? []),
           bytecode,
           estimator,
           plan,

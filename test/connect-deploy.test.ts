@@ -1,0 +1,251 @@
+import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bun:test"
+import { getContractAddress } from "viem"
+import type { DeployInput } from "@/lib/connect/schema"
+import { fakeStore, login } from "@/test/helpers/connect"
+import { deployer, httpSpy, resetNetwork, simulation, waiting } from "@/test/helpers/connect-network"
+
+const { authenticate, revokeGrant, activeGrant } = await import("@/lib/connect/oauth")
+const { compile, runTests, findBuild } = await import("@/lib/connect/artifacts")
+const { deployContract, deploymentStatus } = await import("@/lib/connect/deployments")
+const { failure, limit, spend } = await import("@/lib/connect/storage")
+const { reserveAgentNonce } = await import("@/lib/solidity/agent-deployer")
+
+const sepolia = 11_155_111
+const amoy = 80_002
+const source = `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.30;
+// PRIVATE_SOURCE
+contract Answer { function value() public pure returns (uint256) { return 42; } }`
+
+beforeEach(() => {
+  fakeStore.clear()
+  resetNetwork(sepolia)
+})
+afterEach(() => {
+  setSystemTime()
+})
+afterAll(() => httpSpy.mockRestore())
+
+/** A signed-in person with a tested build. `deploy` answers with an error's code instead of throwing. */
+async function ready(chainId: DeployInput["chainId"] = sepolia) {
+  const grant = await authenticate((await login()).request)
+  const { artifactId } = await compile(grant, { chainId, contractName: "Answer", source })
+  const { testId = "" } = await runTests(grant, {
+    artifactId,
+    cases: [{ call: "value()", expect: "return", returns: ["42"] }],
+  })
+  const input = { artifactId, chainId, testId }
+  const deploy = (requestId: string, changes: Partial<DeployInput> = {}): Promise<Record<string, unknown>> =>
+    deployContract(grant, { ...input, requestId, ...changes }).catch(failure)
+  const status = (id: string): Promise<Record<string, unknown>> => deploymentStatus(grant, id).catch(failure)
+  return { grant, input, deploy, status }
+}
+
+test.each([
+  ["Sepolia", sepolia],
+  ["Polygon Amoy", amoy],
+] as const)("one call on %s sends the transaction and answers with the contract's address", async (_name, chainId) => {
+  resetNetwork(chainId)
+  const { deploy, status } = await ready(chainId)
+  const id = crypto.randomUUID()
+  waiting.onPause = (count) => {
+    simulation.receiptVisible = count === 3
+  }
+  const deployed = await deploy(id)
+  expect(deployed).toMatchObject({
+    status: "confirmed",
+    deploymentId: id,
+    deployer,
+    address: getContractAddress({ from: deployer, nonce: 0n }),
+    network: { chainId },
+    contractName: "Answer",
+    verification: "unrequested",
+  })
+  expect(deployed.transactionUrl).toContain(`/tx/${deployed.transactionHash}`)
+  expect(deployed.explorerUrl).toContain(`/address/${deployed.address}`)
+  // Three rounds were enough, and nobody approved anything on the way.
+  expect(waiting.count).toBe(3)
+  expect(deployed).not.toHaveProperty("approvalUrl")
+  const text = JSON.stringify(deployed)
+  expect(text).not.toContain("PRIVATE_SOURCE")
+  expect(text).not.toContain(process.env.DEPLOYER_PRIVATE_KEY ?? "missing")
+  // Asking again with the same ID reads the same deployment.
+  expect(await deploy(id)).toEqual(deployed)
+  expect(await status(id)).toEqual(deployed)
+  expect(simulation.sends).toBe(1)
+  expect(simulation.publications).toBe(0)
+})
+
+test("the same call twice at once sends one transaction", async () => {
+  const { deploy, status } = await ready()
+  const id = crypto.randomUUID()
+  simulation.receiptVisible = true
+  const answers = await Promise.all([deploy(id), deploy(id)])
+  expect(answers.map((answer) => answer.deploymentId)).toEqual([id, id])
+  expect(answers.map((answer) => answer.status)).toContain("confirmed")
+  expect(await status(id)).toMatchObject({ status: "confirmed" })
+  expect(simulation.sends).toBe(1)
+})
+
+test("deployments at the same moment take turns with one wallet", async () => {
+  const { deploy } = await ready()
+  simulation.receiptVisible = true
+  const answers = await Promise.all([deploy(crypto.randomUUID()), deploy(crypto.randomUUID())])
+  expect(answers.map((answer) => answer.status)).toEqual(["confirmed", "confirmed"])
+  expect(new Set(answers.map((answer) => answer.address)).size).toBe(2)
+  expect(simulation.sends).toBe(2)
+})
+
+test("a nonce that the web chat holds is never signed twice, and the same request works afterwards", async () => {
+  const { deploy, status } = await ready()
+  const id = crypto.randomUUID()
+  simulation.receiptVisible = true
+  expect(await reserveAgentNonce(sepolia, deployer, 0)).toBe(true)
+  expect(await deploy(id)).toMatchObject({ code: "BUSY" })
+  expect(waiting.count).toBeGreaterThan(3)
+  expect(simulation.sends).toBe(0)
+  expect(await status(id)).toMatchObject({ code: "NOT_FOUND" })
+  // It didn't use up the day's budget either.
+  const refund = await spend(sepolia, 250_000_000, 250_000_000)
+  await refund()
+  // The web deployment never arrived, so its nonce is free again after five minutes.
+  fakeStore.advance(301_000)
+  expect(await deploy(id)).toMatchObject({ status: "confirmed", quote: { nonce: 0 } })
+  expect(simulation.sends).toBe(1)
+})
+
+test("nothing is signed for a request that must not or cannot be deployed", async () => {
+  const { grant, input, deploy, status } = await ready()
+  const id = crypto.randomUUID()
+  const cases: [string, () => Promise<Record<string, unknown>>][] = [
+    ["FORBIDDEN", () => deployContract({ ...grant, scope: ["contracts.read"] }, { ...input, requestId: id })],
+    ["NOT_FOUND", () => deployContract({ ...grant, clientId: "other" }, { ...input, requestId: crypto.randomUUID() })],
+    ["WRONG_CHAIN", () => deploy(id, { chainId: amoy })],
+    ["TEST_FAILED", () => deploy(id, { testId: `0x${"0".repeat(64)}` })],
+  ]
+  for (const [code, attempt] of cases) {
+    // biome-ignore lint/performance/noAwaitInLoops: one attempt at a time, all with the same ID.
+    expect(await attempt().catch(failure)).toMatchObject({ code })
+  }
+  const conditions: [string, () => void][] = [
+    ["COST_LIMIT", () => Object.assign(simulation, { gas: 16_000_001 })],
+    ["COST_LIMIT", () => Object.assign(simulation, { baseFeePerGas: 200_000_000_000n })],
+    ["WALLET_EMPTY", () => Object.assign(simulation, { balance: 1000n })],
+    ["CREATION_REVERTED", () => Object.assign(simulation, { creationReverts: true })],
+    ["WRONG_CHAIN", () => Object.assign(simulation, { chainId: 1 })],
+  ]
+  for (const [code, change] of conditions) {
+    resetNetwork(sepolia)
+    change()
+    // biome-ignore lint/performance/noAwaitInLoops: one attempt at a time, all with the same ID.
+    const refused = await deploy(id)
+    expect(refused).toMatchObject({ code })
+    expect(JSON.stringify(refused)).not.toContain("PRIVATE_REASON")
+  }
+  resetNetwork(sepolia)
+  const pinned = process.env.W3GPT_CONNECT_AGENT
+  delete process.env.W3GPT_CONNECT_AGENT
+  expect(await deploy(id)).toMatchObject({ code: "DEPLOY_DISABLED" })
+  process.env.W3GPT_CONNECT_AGENT = pinned
+  expect(simulation.sends).toBe(0)
+  expect(await status(id)).toMatchObject({ code: "NOT_FOUND" })
+  // None of them used the ID up.
+  simulation.receiptVisible = true
+  expect(await deploy(id)).toMatchObject({ status: "confirmed" })
+  // Now it stands for this deployment only.
+  expect(await deploy(id, { testId: `0x${"0".repeat(64)}` })).toMatchObject({ code: "REQUEST_CONFLICT" })
+  expect(simulation.sends).toBe(1)
+})
+
+test("a lost answer is read from the chain and never sent again", async () => {
+  const { deploy, status } = await ready()
+  const id = crypto.randomUUID()
+  simulation.ambiguous = true
+  const unsure = await deploy(id)
+  expect(unsure).toMatchObject({ status: "unknown", message: expect.stringContaining("do not deploy again") })
+  expect(JSON.stringify(unsure)).not.toContain("PRIVATE_TRANSPORT_ERROR")
+  simulation.receiptVisible = true
+  expect(await status(id)).toMatchObject({ status: "confirmed", transactionHash: unsure.transactionHash })
+  expect(await deploy(id)).toMatchObject({ status: "confirmed" })
+  expect(simulation.sends).toBe(1)
+})
+
+test("a transaction that the network never got is called off after five minutes", async () => {
+  const { deploy, status } = await ready()
+  const id = crypto.randomUUID()
+  simulation.lost = true
+  expect(await deploy(id)).toMatchObject({ status: "unknown" })
+  simulation.lost = false
+  expect(await status(id)).toMatchObject({ status: "unknown" })
+  setSystemTime(Date.now() + 301_000)
+  expect(await status(id)).toMatchObject({
+    status: "dropped",
+    message: expect.stringContaining("nothing was deployed"),
+  })
+  // The old ID stays closed, and a new one uses the free nonce.
+  expect(await deploy(id)).toMatchObject({ status: "dropped" })
+  expect(simulation.sends).toBe(1)
+  simulation.receiptVisible = true
+  expect(await deploy(crypto.randomUUID())).toMatchObject({ status: "confirmed", quote: { nonce: 0 } })
+  expect(simulation.sends).toBe(2)
+})
+
+test("a slow or failed creation is reported as it is", async () => {
+  const { deploy, status } = await ready()
+  const id = crypto.randomUUID()
+  // The assistant gets an answer in time, whatever the network does.
+  expect(await deploy(id)).toMatchObject({ status: "pending", message: expect.stringContaining("do not deploy again") })
+  setSystemTime(Date.now() + 301_000)
+  expect(await status(id)).toMatchObject({ status: "pending" })
+  Object.assign(simulation, { receiptVisible: true, revert: true })
+  expect(await status(id)).toMatchObject({ status: "reverted" })
+  Object.assign(simulation, { revert: false, alteredRuntime: true })
+  expect(await status(id)).toMatchObject({ status: "mismatch" })
+  Object.assign(simulation, { alteredRuntime: false, reorg: true })
+  expect(await status(id)).toMatchObject({ status: "pending" })
+  simulation.reorg = false
+  expect(await status(id)).toMatchObject({ status: "confirmed" })
+  expect(simulation.sends).toBe(1)
+})
+
+test("each account has an hourly limit, and each network a daily budget for everyone", async () => {
+  const { deploy } = await ready()
+  simulation.receiptVisible = true
+  // 0.0006375 ETH at most for this contract. Only 0.0005 are left for today.
+  await spend(sepolia, 249_500_000, 250_000_000)
+  expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "DAILY_LIMIT" })
+  expect(simulation.sends).toBe(0)
+  simulation.gas = 60_000
+  expect(await deploy(crypto.randomUUID())).toMatchObject({ status: "confirmed" })
+  // Attempts count too, and the web chat counts in the same place.
+  simulation.gas = 16_000_001
+  for (let attempt = 3; attempt <= 10; attempt += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: counts one attempt after the other.
+    expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "COST_LIMIT" })
+  }
+  simulation.gas = 60_000
+  expect(await deploy(crypto.randomUUID())).toMatchObject({ code: "DEPLOY_LIMIT" })
+  expect(fakeStore.keys().some((key) => key.startsWith("ratelimit:deploy:testnet:user:123:"))).toBe(true)
+  setSystemTime(Date.now() + 86_400_000)
+  const tomorrow = await ready()
+  expect(await tomorrow.deploy(crypto.randomUUID())).toMatchObject({ status: "confirmed" })
+  expect(simulation.sends).toBe(2)
+})
+
+test("a deployment belongs to one account and connection, and its records expire", async () => {
+  const { grant, input, deploy } = await ready()
+  const id = crypto.randomUUID()
+  simulation.receiptVisible = true
+  expect(await deploy(id)).toMatchObject({ status: "confirmed" })
+  await expect(deploymentStatus({ ...grant, owner: "999" }, id)).rejects.toThrow()
+  await expect(deploymentStatus({ ...grant, clientId: "other" }, id)).rejects.toThrow()
+  await expect(findBuild({ ...grant, owner: "999" }, input.artifactId)).rejects.toThrow()
+  await expect(findBuild({ ...grant, clientId: "other" }, input.artifactId)).rejects.toThrow()
+  await revokeGrant(grant.owner, grant.id)
+  expect(await activeGrant(grant.id)).toBeNull()
+  await limit("tiny", "sample", 1)
+  await expect(limit("tiny", "sample", 1)).rejects.toThrow()
+  fakeStore.advance(86_401_000)
+  await expect(findBuild(grant, input.artifactId)).rejects.toThrow()
+  await expect(deploymentStatus(grant, id)).rejects.toThrow()
+})

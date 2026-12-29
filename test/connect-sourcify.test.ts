@@ -1,48 +1,23 @@
-import { expect, test } from "bun:test"
+import { expect, mock, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { serve } from "bun"
-import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
-import { keccak256 } from "viem"
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
-import { Review } from "@/components/connect/review"
-import type { Outcome } from "@/components/connect/status"
-import { RequestStatus } from "@/components/connect/status"
-import { WalletApproval } from "@/components/connect/wallet"
 import { compileInput, inspectInput, testInput } from "@/lib/connect/schema"
-import { unsigned } from "@/lib/connect/transaction"
-import { fakeStore, handlers, login, post, site } from "@/test/helpers/connect"
-import { httpSpy, localFetch, repo, simulation } from "@/test/helpers/connect-network"
+import { fakeStore, handlers, login, post } from "@/test/helpers/connect"
+import { deployer, httpSpy, localFetch, repo, simulation, waiting } from "@/test/helpers/connect-network"
 
+const uploads: { sources: Record<string, { content: string }>; extra: Record<string, string> }[] = []
+mock.module("@/lib/data/ipfs", () => ({
+  ipfsUploadDir: (sources: (typeof uploads)[number]["sources"], ...rest: unknown[]) => {
+    uploads.push({ extra: rest[3] as Record<string, string>, sources })
+    return Promise.resolve(`bafybei${"a".repeat(52)}`)
+  },
+}))
 const { POST, GET } = await import("@/app/mcp/route")
-const { POST: decide } = await import("@/app/connect/decision/route")
-const { POST: broadcast } = await import("@/app/connect/broadcast/route")
-const { review } = await import("@/lib/connect/deployments")
 
-function browser(path: "decision" | "broadcast", body: unknown) {
-  const req = new Request(`${site}/connect/${path}`, {
-    method: "POST",
-    headers: { origin: site, "content-type": "application/json" },
-    body: JSON.stringify(body),
-  })
-  return path === "decision" ? decide(req) : broadcast(req)
-}
-function accept(item: Awaited<ReturnType<typeof review>>) {
-  return {
-    deploymentId: item.deploymentId,
-    action: item.action,
-    digest: item.digest,
-    challenge: item.challenge,
-    decision: "approve",
-    sourceSha256: item.artifact.sourceSha256,
-    constructorArgsSha256: item.artifact.constructorArgsSha256,
-    dependencyHashes: item.artifact.dependencies?.map((d) => d.sha256),
-  }
-}
 function note(message: string) {
   if (process.env.W3GPT_DEMO === "1") {
-    console.info(`[local wallet demo] ${message}`)
+    console.info(`[local Sepolia demo] ${message}`)
   }
 }
 
@@ -77,25 +52,21 @@ async function guideWalkthrough(call: Call) {
   )
 }
 
-test("clean MCP client → Sepolia wallet consent → one send → separate Sourcify approval → exact readback", async () => {
+test("clean MCP client → Sepolia deployment → Sourcify publication → exact readback, with every tool", async () => {
   const chainId = 11_155_111
   simulation.chainId = chainId
   simulation.gas = 450_000
-  process.env.W3GPT_CONNECT_SEPOLIA_RPC_URL = "https://rpc.invalid"
-  process.env.W3GPT_CONNECT_WALLET = "testnet"
   process.env.W3GPT_CONNECT_VERIFY = "sourcify"
-  delete process.env.W3GPT_CONNECT_SEND
-  delete process.env.W3GPT_CONNECT_TESTNET_KEY
+  process.env.PINATA_JWT = "mock-only"
   delete process.env.ETHERSCAN_API_KEY
   const { access, flow, tokens } = await login()
   let refreshToken = tokens.refresh_token
-  const signer = privateKeyToAccount(generatePrivateKey())
   const server = serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch: (req) => (req.method === "POST" ? POST(req) : GET(req)),
   })
-  const client = new Client({ name: "wallet-demo", version: "1" }, { versionNegotiation: { mode: "auto" } })
+  const client = new Client({ name: "sepolia-demo", version: "1" }, { versionNegotiation: { mode: "auto" } })
   try {
     await client.connect(
       new StreamableHTTPClientTransport(new URL("/mcp", server.url), {
@@ -104,7 +75,6 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
       })
     )
     const discovered = await client.listTools()
-    expect(discovered.tools.map((t) => t.name)).not.toContain("broadcast")
     const called = new Set<string>()
     const call = async (name: string, args: Record<string, unknown> = {}) => {
       called.add(name)
@@ -119,8 +89,9 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
       return result.structuredContent as Record<string, unknown>
     }
     expect(await call("get_networks")).toMatchObject({
-      walletDeploymentEnabled: true,
-      deploymentEnabled: false,
+      deployer,
+      deployLinkEnabled: true,
+      deploymentEnabled: true,
       verificationEnabled: true,
       verificationProvider: "sourcify",
     })
@@ -152,64 +123,23 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     })
     expect(tests.passed).toBe(true)
     const deploymentId = crypto.randomUUID()
-    const payload = {
+    const status = () => call("deployment_status", { deploymentId })
+    const publish = () => call("verify_contract", { deploymentId })
+    expect((await publish()).code).toBe("NOT_FOUND")
+    waiting.onPause = () => {
+      simulation.receiptVisible = true
+    }
+    const confirmed = await call("deploy_contract", {
       chainId,
       artifactId,
       requestId: deploymentId,
       testId: tests.testId,
-      walletAddress: signer.address,
-    }
-    const plan = await call("prepare_deployment", payload)
-    expect(plan).toMatchObject({ status: "awaiting_approval", signer: "wallet" })
-    const status = () => call("deployment_status", { deploymentId })
-    const publish = () => call("request_verification", { deploymentId })
-    expect((await publish()).code).toBe("NOT_CONFIRMED")
-    const step = await review("123", deploymentId, "deploy")
-    const approval = renderToStaticMarkup(createElement(Review, { item: step }))
-    for (const token of [
-      "Compare the source you reviewed",
-      "Compare dependency",
-      "lib/Value.sol",
-      "Approve and continue to wallet",
-      "Max network cost",
-      step.quote.account,
-      step.quote.maxCostWei,
-      step.artifact.artifactId,
-      "11155111",
-    ]) {
-      expect(approval.includes(token)).toBe(true)
-    }
-    expect(approval.includes("PRIVATE_") || approval.includes("pragma solidity")).toBe(false)
-    expect(approval.includes("disabled=")).toBe(true)
-    const decision = await browser("decision", accept(step))
-    const { data } = await decision.json()
-    expect(keccak256(data)).toBe(step.quote.dataHash)
-    const walletView = renderToStaticMarkup(createElement(WalletApproval, { item: step, data }))
-    for (const token of [
-      "Download unsigned JSON",
-      "Request wallet signature",
-      "Maximum cost",
-      "Use an offline signer",
-    ]) {
-      expect(walletView.includes(token)).toBe(true)
-    }
-    expect(walletView.includes(data) || walletView.includes("Broadcast this exact transaction")).toBe(false)
-    const signedTransaction = await signer.signTransaction(unsigned(step.quote, data))
-    const waiting = await status()
-    expect(waiting.status).toBe("awaiting_signature")
-    expect(JSON.stringify(waiting).includes(data)).toBe(false)
-    const signed = { deploymentId, digest: step.digest, challenge: step.challenge, signedTransaction }
-    expect((await browser("broadcast", signed)).status).toBe(200)
-    expect((await status()).status).toBe("pending")
-    simulation.receiptVisible = true
-    const confirmed = await status()
-    expect(confirmed.status).toBe("confirmed")
-    expect(confirmed.transactionHash).toBe(keccak256(signedTransaction))
-    expect(JSON.stringify(confirmed).includes(signedTransaction)).toBe(false)
+    })
+    waiting.onPause = undefined
+    expect(confirmed).toMatchObject({ status: "confirmed", deployer, verification: "unrequested" })
+    expect(simulation.sends).toBe(1)
     expect(repo.submissions).toBe(0)
-    note(
-      "Tested a two-file build on a disposable Sepolia EVM. A synthetic owner approved, signed and sent one creation. No server signing key was used."
-    )
+    note("Tested a two-file build on a disposable Sepolia EVM. One call deployed it and returned its address.")
     const creation = await call("check_deployed_code", {
       artifactId,
       chainId,
@@ -226,7 +156,7 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
       returns: [large, "-3", "true"],
     })
     expect(await read("values(bool)", ["true"])).toMatchObject({ returns: ["false"] })
-    expect(await read("hasRole(bytes32,address)", [`0x${"00".repeat(32)}`, signer.address])).toMatchObject({
+    expect(await read("hasRole(bytes32,address)", [`0x${"00".repeat(32)}`, deployer])).toMatchObject({
       returns: ["true"],
     })
     expect((await read("text()", [])).code).toBe("INVALID_READ")
@@ -236,23 +166,17 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     expect((await read("values(uint256)", [String(2n ** 256n)])).code).toBe("INVALID_READ")
     expect((await read("values(bool)", ["1"])).code).toBe("INVALID_READ")
     expect(repo.submissions + simulation.publications).toBe(0)
-    const request = await publish()
-    expect(request).toMatchObject({ verification: "awaiting_approval", verificationProvider: "sourcify" })
-    const release = await review("123", deploymentId, "verify")
-    const releaseView = renderToStaticMarkup(createElement(Review, { item: release }))
-    expect(releaseView.includes("Sourcify") && releaseView.includes("Publish source")).toBe(true)
-    expect(releaseView.includes("PRIVATE_")).toBe(false)
-    expect(release.verificationProvider).toBe("sourcify")
+    expect(await publish()).toMatchObject({ verification: "pending", verificationProvider: "sourcify" })
+    expect(repo.submissions).toBe(1)
+    // The provider can change between two calls. A submission stays with the one it went to.
     process.env.W3GPT_CONNECT_VERIFY = "etherscan"
     process.env.ETHERSCAN_API_KEY = "mock-only"
-    expect((await browser("decision", accept(release))).status).toBe(400)
-    expect(repo.submissions + simulation.publications).toBe(0)
+    fakeStore.advance(15_000)
+    expect(await publish()).toMatchObject({ verification: "pending", verificationProvider: "sourcify" })
     process.env.W3GPT_CONNECT_VERIFY = "sourcify"
     delete process.env.ETHERSCAN_API_KEY
-    expect((await browser("decision", accept(release))).status).toBe(200)
-    expect((await browser("decision", accept(release))).status).toBe(409)
     expect(repo.submissions).toBe(1)
-    expect((await status()).verification).toBe("pending")
+    expect(simulation.publications).toBe(0)
     const poll = async (mode: typeof repo.mode, renew = false) => {
       repo.mode = mode
       fakeStore.advance(301_000)
@@ -283,17 +207,14 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     await status()
     expect(repo.reads).toBe(reads)
     const verified = await poll("match", true)
-    const receiptView = renderToStaticMarkup(
-      createElement(RequestStatus, { id: deploymentId, outcome: verified as Outcome })
-    )
-    expect(
-      receiptView.includes("View verified source") &&
-        receiptView.includes("No audit was performed") &&
-        receiptView.includes("repo.sourcify.dev")
-    ).toBe(true)
-    expect(receiptView.includes(signedTransaction)).toBe(false)
-    expect(verified.verification).toBe("verified")
+    expect(verified).toMatchObject({
+      verification: "verified",
+      verificationMeaning: expect.stringContaining("Security was not audited"),
+    })
     expect(verified.sourceUrl).toContain(`https://repo.sourcify.dev/${chainId}/`)
+    const link = await call("create_deploy_link", { artifactId })
+    expect(link).toMatchObject({ contractName: "Proof", network: { chainId }, parameters: [] })
+    expect(Object.keys(uploads[0].sources)).toEqual(["Proof.sol", "lib/Value.sol"])
     expect(called).toEqual(new Set(discovered.tools.map((t) => t.name)))
     note(
       `Every advertised tool ran (${called.size} total). A matching direct creation proof alone left source verification unchecked.`
@@ -307,7 +228,7 @@ test("clean MCP client → Sepolia wallet consent → one send → separate Sour
     expect(repo.submissions).toBe(1)
     expect(simulation.publications).toBe(0)
     note(
-      "The separate release rejected a provider change, partial matches and altered dependencies. Only exact Sourcify readback and matching chain evidence passed. All services were local doubles."
+      "Partial matches and altered dependencies were not reported as verified. Only exact Sourcify readback and matching chain evidence were. All services were local doubles."
     )
   } finally {
     httpSpy.mockRestore()

@@ -253,11 +253,11 @@ function CodexSetup({ url, plugins }: { url: string; plugins: boolean }) {
         ]}
       />
       <details className="rounded-xl border p-3 text-sm">
-        <summary className="cursor-pointer font-medium">Request deployment and verification permissions</summary>
+        <summary className="cursor-pointer font-medium">Allow deployment and verification later</summary>
         <div className="mt-3 space-y-3">
           <p>
-            Use this command for a fresh sign-in. Select deployment and verification on W3GPT. Each action still
-            requires a separate review.
+            If W3GPT says that this connection may not deploy or verify yet, sign in again with this command. It asks
+            for every permission.
           </p>
           <Snippet text="codex mcp login w3gpt --oauth-client-registration dcr --scopes contracts.read,contracts.build,contracts.deploy,contracts.verify,offline_access" />
           <p>

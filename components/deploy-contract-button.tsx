@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { getAgentHub } from "@/lib/agent-hub/config"
+import { parseConstructorArgs } from "@/lib/constructor-args"
 import { useWalletDeploy } from "@/lib/hooks/use-wallet-deploy"
 
 const CONTRACT_NAME_REGEX = /contract\s+(?<part1>\w+)\s*(?:is|\{)/u
@@ -100,7 +101,7 @@ export const DeployContractButton = ({ sourceCode, disabled = false }: { disable
     const contractName = contractNameMatch ? contractNameMatch[1] : ""
     try {
       const deploymentData = await deployWithWallet({
-        constructorArgs: constructorArgValues,
+        args: (inputs) => parseConstructorArgs(inputs, constructorArgValues, { quoted: true }),
         contractName,
         sourceCode,
       })
