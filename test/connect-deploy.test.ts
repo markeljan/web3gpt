@@ -43,7 +43,10 @@ async function ready(chainId: DeployInput["chainId"] = sepolia) {
   const { artifactId } = await compile(grant, { chainId, contractName: "Answer", source })
   const { testId = "" } = await runTests(grant, {
     artifactId,
-    cases: [{ call: "value()", expect: "return", returns: ["42"] }],
+    cases: [
+      { call: "value()", expect: "success" },
+      { call: "value()", expect: "return", returns: ["42"] },
+    ],
   })
   const input = { artifactId, chainId, testId }
   const deploy = (requestId: string, changes: Partial<DeployInput> = {}): Promise<Record<string, unknown>> =>
@@ -80,6 +83,8 @@ test.each([
     network: { chainId },
     contractName: "Answer",
     verification: "unrequested",
+    // Both test calls passed, but only one of them checked a result.
+    resultsChecked: 1,
   })
   expect(deployed.transactionUrl).toContain(`/tx/${deployed.transactionHash}`)
   expect(deployed.explorerUrl).toContain(`/address/${deployed.address}`)

@@ -23,7 +23,8 @@ type Plan = Principal &
   Expected & {
     deploymentId: string
     testId: string
-    testsPassed: number
+    /** Calls of the test run that checked a result. The others only had to succeed. */
+    resultsChecked: number
     quote: Quote
     spending?: Spending
     createdAt?: number
@@ -146,7 +147,7 @@ async function prepare(grant: Grant, { artifactId, chainId, testId }: DeployInpu
   if (metadata.chainId !== chainId) {
     throw new ConnectError("WRONG_CHAIN")
   }
-  const testsPassed = await requirePassed(grant, artifactId, testId)
+  const resultsChecked = await requirePassed(grant, artifactId, testId)
   const data = initCode(build)
   const creation = await prepareCreation(chainId, data)
   // Counted only now. An attempt that the network didn't answer or that costs too much
@@ -160,7 +161,7 @@ async function prepare(grant: Grant, { artifactId, chainId, testId }: DeployInpu
     await refund(spending)
     throw error
   })
-  return { metadata, immutableReferences: build.immutableReferences, testsPassed, quote, spending, sign }
+  return { metadata, immutableReferences: build.immutableReferences, resultsChecked, quote, spending, sign }
 }
 
 /**
@@ -189,7 +190,7 @@ export async function deployContract(grant: Grant, input: DeployInput) {
     await remove(claim)
     throw error
   })
-  const { metadata, immutableReferences, testsPassed, quote, spending, sign } = prepared
+  const { metadata, immutableReferences, resultsChecked, quote, spending, sign } = prepared
   const plan: Plan = {
     owner,
     clientId,
@@ -197,7 +198,7 @@ export async function deployContract(grant: Grant, input: DeployInput) {
     metadata,
     ...(metadata.hasImmutables ? { immutableReferences } : {}),
     testId,
-    testsPassed,
+    resultsChecked,
     quote,
     spending,
     createdAt: Date.now(),
@@ -244,7 +245,7 @@ export async function deploymentStatus(principal: Principal, id: string) {
   return statusOf(await loadPlan(principal, id))
 }
 
-function summary({ deploymentId, metadata, quote, testId, testsPassed }: Plan) {
+function summary({ deploymentId, metadata, quote, testId, resultsChecked }: Plan) {
   return {
     deploymentId,
     artifactId: metadata.artifactId,
@@ -253,7 +254,7 @@ function summary({ deploymentId, metadata, quote, testId, testsPassed }: Plan) {
     deployer: quote.account,
     quote,
     testId,
-    testsPassed,
+    resultsChecked,
   }
 }
 
