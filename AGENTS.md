@@ -318,8 +318,14 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 - Vercel sets `VERCEL_*` only on its own build machines, so the build step sets the ones the app
   reads. Without them robots.txt, the sitemap and copied links point to localhost, as they do on
   a preview, which has no address until it is uploaded.
-- This repository is public, and so are its logs and artifacts. Never upload `.vercel`: the
+- This repository is public, and so are its logs, artifacts and caches. Never upload `.vercel`: the
   server bundle contains inlined API keys that browsers do not get.
+- `build-cache.yml` builds every new `main` from scratch and without settings, and saves Turbopack's
+  cache. CI and `deploy.yml` only read it, so they build just what changed since. Never save the cache
+  of `deploy.yml`, which holds those keys; its `cache-mode: read` prevents it.
+- Share only `.next/cache/turbopack`. Beside it Next.js keeps keys (`.previewinfo` and `.rscinfo`)
+  that the next build uses again, so with the whole folder the live site's keys would be public.
+- If a cached build ever looks wrong, delete the entries under **Actions > Caches** and deploy again.
 
 ### Verification queue
 

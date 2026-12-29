@@ -6,10 +6,6 @@ import type { NextConfig } from "next"
 const PLATFORM_URL = (process.env.NEXT_PUBLIC_METIS_FUN_URL || "https://metis.fun").replace(/\/+$/u, "")
 
 const config: NextConfig = {
-  experimental: {
-    // Nothing keeps .next/cache from one CI run to the next, so writing it there is lost time.
-    turbopackFileSystemCacheForBuild: !process.env.CI,
-  },
   async headers() {
     return [
       ...["/connect/:path*", "/oauth/:path*"].map((source) => ({

@@ -46,6 +46,14 @@ jobs:
       - name: Build the Connect worker
         run: bun run build:worker
 
+      # build-cache.yml keeps it. Without it the build only takes longer.
+      - name: Get the build cache of main
+        uses: actions/cache/restore@v6
+        with:
+          path: .next/cache/turbopack
+          key: next-${{ github.sha }}
+          restore-keys: next-
+
       # The same commands as in package.json, without the worker. Both always run to
       # their end, so one failure does not hide another.
       - parallel:
