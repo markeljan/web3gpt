@@ -39,6 +39,7 @@ describe("isUnknownPage", () => {
   test("known and unknown paths", () => {
     expect(isUnknownPage("/about")).toBe(false)
     expect(isUnknownPage("/chat/abc")).toBe(false)
+    expect(isUnknownPage("/deploy/abc")).toBe(false)
     expect(isUnknownPage("/nope")).toBe(true)
     expect(isUnknownPage("/nope/deeper")).toBe(true)
     expect(isUnknownPage("/")).toBe(false)
@@ -63,8 +64,10 @@ const missingPaths = [
   "/privacy/missing",
   "/chat/id/missing",
   "/share/id/missing",
+  "/deploy/id/missing",
   "/chat",
   "/share",
+  "/deploy",
   "/api-docs/missing",
   "/contact/deeper",
   "/contracts/deeper",
@@ -85,7 +88,7 @@ test.each(missingPaths)("unsupported route shape %s negotiates a 404", (path) =>
   }
 })
 
-test.each(["/about", "/privacy", "/contact", "/contracts", "/api-docs", "/chat/id", "/share/id"])(
+test.each(["/about", "/privacy", "/contact", "/contracts", "/api-docs", "/chat/id", "/share/id", "/deploy/id"])(
   "supported route %s passes through",
   (path) => {
     expect(isUnknownPage(path)).toBe(false)

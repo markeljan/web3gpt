@@ -1,19 +1,14 @@
 import { expect, test } from "bun:test"
-import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
 import type { Hex } from "viem"
 import { concatHex, keccak256, toHex } from "viem"
-import { Review } from "@/components/connect/review"
 import { matchesRuntime, runtimeTemplate } from "@/lib/connect/runtime"
-import { fakeStore, login } from "@/test/helpers/connect"
+import { login } from "@/test/helpers/connect"
 import { httpSpy, repo, simulation } from "@/test/helpers/connect-network"
 
 const { authenticate } = await import("@/lib/connect/oauth")
 const { compile, runTests } = await import("@/lib/connect/artifacts")
 const { checkDeployedCode } = await import("@/lib/connect/check-code")
-const { decide, deploymentStatus, prepareDeployment, readDeployment, requestVerification, review } = await import(
-  "@/lib/connect/deployments"
-)
+const { deployContract, deploymentStatus, readDeployment, verifyContract } = await import("@/lib/connect/deployments")
 
 const chainId = 80_002
 const owner = "0x2222222222222222222222222222222222222222"
@@ -66,8 +61,9 @@ contract Proof {
   function add() external { require(msg.sender == owner); total += STEP; require(total <= cap); }
 }`,
     })
-    const { artifactId, sourceSha256, constructorArgsSha256, runtimeBytecodeHash } = artifact
+    const { artifactId, runtimeBytecodeHash } = artifact
     expect(artifact).toMatchObject({ hasImmutables: true, diagnostics: [] })
+    expect(artifact).not.toHaveProperty("deployerNote")
     const tested = await runTests(grant, {
       artifactId,
       cases: [
@@ -77,24 +73,13 @@ contract Proof {
       ],
     })
     const deploymentId = crypto.randomUUID()
-    await prepareDeployment(grant, { artifactId, chainId, testId: tested.testId ?? "", requestId: deploymentId })
-    const approve = async (action: "deploy" | "verify") => {
-      const item = await review(grant.owner, deploymentId, action)
-      expect(renderToStaticMarkup(createElement(Review, { item }))).toContain("Runtime bytecode without immutables")
-      return decide(grant.owner, {
-        action,
-        decision: "approve",
-        deploymentId,
-        challenge: item.challenge,
-        digest: item.digest,
-        sourceSha256,
-        constructorArgsSha256,
-        dependencyHashes: item.artifact.dependencies?.map(({ sha256 }) => sha256),
-      })
-    }
     simulation.receiptVisible = true
-    await approve("deploy")
-    const sent = await deploymentStatus(grant, deploymentId)
+    const sent = await deployContract(grant, {
+      artifactId,
+      chainId,
+      testId: tested.testId ?? "",
+      requestId: deploymentId,
+    })
     if (!("address" in sent)) {
       throw new Error("Missing confirmed creation")
     }
@@ -112,10 +97,8 @@ contract Proof {
       status: "creation_match",
     })
 
-    await requestVerification(grant, deploymentId)
-    await approve("verify")
     repo.mode = "match"
-    fakeStore.advance(15_000)
+    expect(await verifyContract(grant, deploymentId)).toMatchObject({ verification: "verified" })
     expect(await deploymentStatus(grant, deploymentId)).toMatchObject({ verification: "verified" })
     expect(repo.submissions).toBe(1)
 

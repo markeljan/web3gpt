@@ -30,7 +30,7 @@ export function boundedRequest(url: URL, type: "rpc" | "explorer" | "sourcify", 
         signal: AbortSignal.timeout(rpc ? 6000 : 10_000),
         headers: {
           ...(sourcify
-            ? { "User-Agent": "W3GPT-Connect/1.4 (+https://w3gpt.ai/connect)", Accept: "application/json" }
+            ? { "User-Agent": "W3GPT-Connect/2.0 (+https://w3gpt.ai/connect)", Accept: "application/json" }
             : {}),
           ...(body === undefined
             ? {}

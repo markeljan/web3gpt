@@ -38,7 +38,9 @@ export async function ipfsUploadDir(
   sources: SolcOutput["sources"],
   abi: Abi,
   bytecode: string,
-  standardJsonInput: string
+  standardJsonInput: string,
+  /** More files for the folder, by name. */
+  extra: Record<string, string> = {}
 ): Promise<string | null> {
   try {
     const files: File[] = []
@@ -49,6 +51,9 @@ export async function ipfsUploadDir(
     files.push(new File([JSON.stringify(abi, null, 2)], "abi.json"))
     files.push(new File([bytecode], "bytecode.txt"))
     files.push(new File([standardJsonInput], "standardJsonInput.json"))
+    for (const [fileName, content] of Object.entries(extra)) {
+      files.push(new File([content], fileName))
+    }
 
     const { cid } = await withTimeout(
       pinata.upload.public.fileArray(files).group(IPFS_W3GPT_GROUP_ID).name("contract").cidVersion("v1"),

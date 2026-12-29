@@ -5,7 +5,7 @@ import { compileContract } from "@/lib/actions/deploy-contract"
 import { storeDeploymentAction, storeVerificationAction } from "@/lib/actions/verification"
 import { getChainById } from "@/lib/config"
 import { ipfsUploadDir } from "@/lib/data/ipfs"
-import { getDeployerAccount, webDeploymentSigner } from "@/lib/solidity/agent-deployer"
+import { getDeployerAccount, sendInTurn, webDeploymentSigner } from "@/lib/solidity/agent-deployer"
 import { assertTimeToSend, signalUntil } from "@/lib/solidity/deploy-deadline"
 import { getDeployedContractAddress } from "@/lib/solidity/deployment-receipt"
 import { getDeploymentTransport } from "@/lib/solidity/deployment-transport"
@@ -59,12 +59,14 @@ export const deployContract = async ({
 
   // Last point where giving up is safe: after this the contract may exist.
   assertTimeToSend(sendBy)
-  const deployHash = await walletClient.deployContract({
-    abi,
-    account: webDeploymentSigner(deployerAccount, viemChain.id, deployData, sendBy),
-    args: constructorArgs,
-    bytecode,
-  })
+  const deployHash = await sendInTurn(() =>
+    walletClient.deployContract({
+      abi,
+      account: webDeploymentSigner(deployerAccount, viemChain.id, deployData, sendBy),
+      args: constructorArgs,
+      bytecode,
+    })
+  )
 
   const receipt = await walletClient.waitForTransactionReceipt({
     confirmations: 1,

@@ -55,7 +55,13 @@ type Authorization = {
   offline: boolean
   browserHash: string
 }
-export type Grant = {
+// Raise this when a permission starts to allow more than its text said before. People
+// then agree again before it is used. Version 2: deploying and publishing no longer
+// stop for an approval on this site.
+const TERMS = 2
+const unchangedScopes: readonly Scope[] = ["contracts.read", "contracts.build"]
+
+type StoredGrant = {
   id: string
   clientId: string
   label: string
@@ -64,7 +70,10 @@ export type Grant = {
   expiresAt: number
   resource: string
   offline: boolean
+  terms?: number
 }
+/** `scope` is what the grant allows today, and `granted` everything the person once chose. */
+export type Grant = StoredGrant & { granted: Scope[] }
 type Code = { grantId: string; clientId: string; redirect: string; challenge: string }
 
 type Problem =
@@ -191,7 +200,7 @@ function checkResource(params: URLSearchParams) {
 }
 
 function parseScopes(raw: string | null) {
-  const requested = raw?.trim().split(scopeSpaces) ?? ["contracts.read", "contracts.build"]
+  const requested = raw?.trim().split(scopeSpaces) ?? [...scopes]
   if (!requested.every((item) => scopeList.includes(item))) {
     throw new OAuthError("invalid_scope")
   }
@@ -302,8 +311,9 @@ export async function decideConsent(owner: string, params: URLSearchParams, brow
     const grantId = random()
     const code = random()
     const lifetime = offline ? grantLifetime : accessLifetime + codeLifetime
-    const grant: Grant = {
+    const grant: StoredGrant = {
       id: grantId,
+      terms: TERMS,
       owner,
       scope,
       clientId,
@@ -362,9 +372,14 @@ async function authenticateClient(request: Request, params: URLSearchParams) {
   return id
 }
 
-export async function activeGrant(id: string) {
-  const grant = await read<Grant>(`grant:${id}`)
-  return grant && grant.expiresAt > Date.now() && grant.resource === resource() ? grant : null
+export async function activeGrant(id: string): Promise<Grant | null> {
+  const grant = await read<StoredGrant>(`grant:${id}`)
+  if (!grant || grant.expiresAt <= Date.now() || grant.resource !== resource()) {
+    return null
+  }
+  const { scope: granted } = grant
+  const scope = grant.terms === TERMS ? granted : granted.filter((s) => unchangedScopes.includes(s))
+  return { ...grant, scope, granted }
 }
 
 async function exchangeCode(clientId: string, params: URLSearchParams) {
@@ -398,8 +413,9 @@ async function rotate(clientId: string, params: URLSearchParams) {
     throw new OAuthError("invalid_grant")
   }
   if (params.has("scope")) {
-    const { scope } = parseScopes(params.get("scope"))
-    if (scope.join(" ") !== grant.scope.join(" ")) {
+    // A client repeats the scopes of its first sign-in, or the ones of the last answer.
+    const requested = parseScopes(params.get("scope")).scope.join(" ")
+    if (requested !== grant.granted.join(" ") && requested !== grant.scope.join(" ")) {
       throw new OAuthError("invalid_scope")
     }
   }

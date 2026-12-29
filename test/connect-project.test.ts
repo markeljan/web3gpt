@@ -10,7 +10,7 @@ const { authenticate } = await import("@/lib/connect/oauth")
 const { compile, findBuild, runTests, sha256 } = await import("@/lib/connect/artifacts")
 const { inspectArtifact } = await import("@/lib/connect/inspect")
 const { sourceMatches } = await import("@/lib/connect/explorer")
-const { decide, prepareDeployment, requestVerification, review } = await import("@/lib/connect/deployments")
+const { deployContract, verifyContract } = await import("@/lib/connect/deployments")
 const { failure } = await import("@/lib/connect/storage")
 
 const header = "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.30;\n"
@@ -106,7 +106,7 @@ const rejected: TestCase = {
 const add: TestCase = { call: "add(uint256)", args: ["1"], expect: "success", emits: "Added(uint256)", maxGas: 50_000 }
 const count: TestCase = { call: "count()", expect: "return", returns: ["42"] }
 
-test("private project → ABI, storage, cost → typed tests → all-files approval → exact explorer readback", async () => {
+test("private project → ABI, storage, cost → typed tests → deployment → exact explorer readback", async () => {
   try {
     const grant = await authenticate((await login()).request)
     const artifact = await compile(grant, input)
@@ -170,37 +170,19 @@ test("private project → ABI, storage, cost → typed tests → all-files appro
     }
     const requestId = crypto.randomUUID()
     simulation.gas = 400_000
-    await prepareDeployment(grant, { requestId, artifactId, chainId: input.chainId, testId: tests.testId })
-    const choice = async (action: "deploy" | "verify") => {
-      const r = await review(grant.owner, requestId, action)
-      return {
-        action,
-        decision: "approve" as const,
-        deploymentId: requestId,
-        challenge: r.challenge,
-        digest: r.digest,
-        sourceSha256: artifact.sourceSha256,
-        constructorArgsSha256: artifact.constructorArgsSha256,
-      }
-    }
-    const deploy = await choice("deploy")
-    const dependencyHashes = [sha256(limits.source), sha256(math.source)]
-    expect(await decide(grant.owner, deploy).catch(failure)).toMatchObject({ code: "STALE_PLAN" })
-    expect(
-      await decide(grant.owner, { ...deploy, dependencyHashes: [...dependencyHashes].reverse() }).catch(failure)
-    ).toMatchObject({ code: "STALE_PLAN" })
-    expect(simulation.sends).toBe(0)
     simulation.receiptVisible = true
-    expect(await decide(grant.owner, { ...deploy, dependencyHashes })).toMatchObject({ status: "confirmed" })
+    const deployed = await deployContract(grant, {
+      requestId,
+      artifactId,
+      chainId: input.chainId,
+      testId: tests.testId,
+    })
+    expect(deployed).toMatchObject({ status: "confirmed", verification: "unrequested" })
     expect(simulation.sends).toBe(1)
-    await requestVerification(grant, requestId)
-    const release = await choice("verify")
-    expect(
-      await decide(grant.owner, { ...release, dependencyHashes: [sha256("wrong"), dependencyHashes[1]] }).catch(failure)
-    ).toMatchObject({ code: "STALE_PLAN" })
+    // Deploying releases no source. Publishing is a call of its own.
     expect(simulation.publications).toBe(0)
     simulation.verification = "pass"
-    expect(await decide(grant.owner, { ...release, dependencyHashes })).toMatchObject({ verification: "verified" })
+    expect(await verifyContract(grant, requestId)).toMatchObject({ verification: "verified" })
     expect(simulation.publications).toBe(1)
   } finally {
     httpSpy.mockRestore()

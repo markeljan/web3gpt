@@ -1,5 +1,8 @@
 import { beforeEach, expect, test } from "bun:test"
+import { renderToReadableStream } from "react-dom/server"
+import { scopes } from "@/lib/connect/schema"
 import {
+  allScopes,
   authCode,
   fakeStore,
   handlers,
@@ -12,9 +15,11 @@ import {
 } from "@/test/helpers/connect"
 
 const { authenticate, connections } = await import("@/lib/connect/oauth")
-const { read, put, keyFor } = await import("@/lib/connect/storage")
+const { read, put, remove, keyFor } = await import("@/lib/connect/storage")
+const mcp = (await import("@/app/mcp/route")).POST
 const metadata = (await import("@/app/.well-known/oauth-protected-resource/mcp/route")).GET
 const authorization = (await import("@/app/.well-known/oauth-authorization-server/route")).GET
+const { default: ConnectPage, generateMetadata } = await import("@/app/connect/page")
 
 beforeEach(() => {
   fakeStore.clear()
@@ -157,6 +162,56 @@ test("scoped access, expiry, refresh rotation and reuse detection invalidate the
   await expect(authenticate(renewed)).rejects.toThrow()
 })
 
+test("a grant from before version 2 only reads and builds until the person agrees again", async () => {
+  const { request, tokens, flow, access } = await login()
+  const grant = await authenticate(request)
+  expect(grant.scope).toEqual([...scopes])
+  const { granted: _granted, terms: _terms, ...older } = grant
+  await remove(`grant:${grant.id}`)
+  await put(`grant:${grant.id}`, older, 3600)
+  const narrowed = await authenticate(request)
+  expect(narrowed.scope).toEqual(["contracts.read", "contracts.build"])
+  expect((await connections("123"))[0].scope).toEqual(narrowed.scope)
+  // The assistant learns that it has to ask again, and for what.
+  const refused = await mcp(
+    new Request(`${site}/mcp`, {
+      method: "POST",
+      headers: { accept: "application/json, text/event-stream", "content-type": "application/json", ...access },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "deploy_contract" } }),
+    })
+  )
+  expect(refused.status).toBe(403)
+  expect(refused.headers.get("www-authenticate")).toContain(`scope="${scopes.join(" ")}"`)
+  // Reading and building go on, also after the client renews its access with the scopes it knows.
+  const renewal = await handlers.token(
+    post("/oauth/token", {
+      grant_type: "refresh_token",
+      client_id: flow.auth.client.client_id,
+      resource: flow.auth.resource,
+      refresh_token: tokens.refresh_token,
+      scope: allScopes,
+    })
+  )
+  expect(renewal.status).toBe(200)
+  expect((await renewal.json()).scope).toBe("contracts.read contracts.build offline_access")
+})
+
+test("a connection stays signed in for 90 days", async () => {
+  const { request, tokens, flow } = await login()
+  const { expiresAt } = await authenticate(request)
+  expect(Math.round((expiresAt - Date.now()) / 86_400_000)).toBe(90)
+  fakeStore.advance(89 * 86_400_000)
+  const renewal = await handlers.token(
+    post("/oauth/token", {
+      grant_type: "refresh_token",
+      client_id: flow.auth.client.client_id,
+      resource: flow.auth.resource,
+      refresh_token: tokens.refresh_token,
+    })
+  )
+  expect(renewal.status).toBe(200)
+})
+
 test("a local CLI cannot steal a hosted authorization code or impersonate a client", async () => {
   const { auth, exchange } = await authCode(undefined, "https://claude.ai/api/mcp/auth_callback", "client_secret_post")
   expect((await exchange()).status).toBe(401)
@@ -193,3 +248,15 @@ test("no secrets in storage or cross-key substitution, revocation endpoint is id
   expect((await revoke()).status).toBe(200)
   await expect(authenticate(request)).rejects.toThrow()
 })
+
+test.each(["deploy", "verify", "status"])(
+  "a ?%s= link from the old approval step has nothing to approve",
+  async (key) => {
+    const props = { searchParams: Promise.resolve({ [key]: "9946fba4-c64c-4450-b965-2936b404a068" }) }
+    const page = await new Response(await renderToReadableStream(await ConnectPage(props))).text()
+    expect(page).toContain("You no longer approve anything here")
+    expect(page).toContain("check the deployment’s status")
+    expect(page).not.toContain("<form")
+    expect((await generateMetadata(props)).robots).toEqual({ follow: false, index: false })
+  }
+)

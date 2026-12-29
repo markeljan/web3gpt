@@ -32,7 +32,7 @@ export function Consent({
           >
             <input
               className="accent-primary mt-1 size-4 shrink-0"
-              defaultChecked={scope === "contracts.read" || scope === "contracts.build"}
+              defaultChecked
               name={scope}
               type="checkbox"
               value="yes"
@@ -45,9 +45,9 @@ export function Consent({
         ))}
       </fieldset>
       <p className="text-muted-foreground text-sm leading-relaxed">
-        Access tokens last 15 minutes. {request.offline ? "This client may renew access for up to seven days. " : ""}
-        Revoke access on the Connect page at any time. Deployment previews send creation data to an RPC. Signing and
-        public source release each need your separate approval.
+        W3GPT asks for no other approval after this. Your assistant may still ask you in the chat before it deploys or
+        publishes. {request.offline ? "The connection lasts up to 90 days. " : ""}
+        You can revoke it on the Connect page at any time.
       </p>
       <div className="flex flex-wrap gap-3">
         <Button className="h-11 bg-green-700 text-white hover:bg-green-800" name="decision" type="submit" value="allow">

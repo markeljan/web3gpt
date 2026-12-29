@@ -76,6 +76,8 @@ export async function POST(request: Request) {
     const compiledContract = await compileContractSource({
       chainId,
       contractName,
+      // Set by /deploy/<cid>, whose files are a complete project.
+      exact: body?.exact === true,
       sourceCode,
       sources,
     })

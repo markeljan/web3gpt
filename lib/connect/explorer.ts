@@ -7,15 +7,7 @@ import { explorerRequest } from "@/lib/connect/explorer-http"
 import { verificationForm } from "@/lib/solidity/verification"
 
 export type Submission = { state: "submitted"; guid: string } | { state: "failed" | "unknown" | "published" }
-export type Verification =
-  | "unrequested"
-  | "awaiting_approval"
-  | "pending"
-  | "unknown"
-  | "failed"
-  | "mismatch"
-  | "verified"
-  | "declined"
+export type Verification = "unrequested" | "pending" | "unknown" | "failed" | "mismatch" | "verified"
 const guidPattern = /^[A-Za-z0-9_-]{8,128}$/u
 const response = z.object({ status: z.string(), result: z.string() })
 const published = z.object({
@@ -34,7 +26,7 @@ const published = z.object({
 const standard = z.object({ sources: z.record(z.string(), z.object({ content: z.string() })) })
 const already = /already verified/iu
 
-// Only called after a separate, owner-approved source release. Standard JSON is
+// Only called by verify_contract, which people ask for separately. Standard JSON is
 // the exact byte-for-byte compiler input. No presumed MIT license for user code.
 export async function submit(artifact: Artifact, address: Address): Promise<Submission> {
   const { build, metadata } = artifact

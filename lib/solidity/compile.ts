@@ -9,7 +9,7 @@ import {
 } from "@/lib/solidity/compiler-version"
 import { constructorReadsCaller } from "@/lib/solidity/constructor-caller"
 import { getCompiler, resolveCompilerRelease } from "@/lib/solidity/solc-loader"
-import { getContractFileName, prepareContractSources } from "@/lib/solidity/utils"
+import { exactContractSources, getContractFileName, prepareContractSources } from "@/lib/solidity/utils"
 import { ensureHashPrefix } from "@/lib/utils"
 
 export type CompiledContract = {
@@ -32,6 +32,7 @@ export type CompiledContract = {
 export async function compileContractSource({
   chainId,
   contractName,
+  exact = false,
   sourceCode,
   sources: additionalSources,
   signal,
@@ -43,16 +44,20 @@ export async function compileContractSource({
    */
   chainId?: number
   contractName: string
+  /** Compile only the given files, under the names they were given. */
+  exact?: boolean
   sourceCode: string
   sources?: Record<string, string>
   /** Aborts fetching remote imports. */
   signal?: AbortSignal
 }): Promise<CompiledContract> {
   const evmTarget = getChainEvmTarget(chainId)
-  const sources = await prepareContractSources(contractName, sourceCode, additionalSources, {
-    packagePins: getPackagePins(evmTarget),
-    signal,
-  })
+  const sources = exact
+    ? exactContractSources(contractName, sourceCode, additionalSources)
+    : await prepareContractSources(contractName, sourceCode, additionalSources, {
+        packagePins: getPackagePins(evmTarget),
+        signal,
+      })
   const release = await resolveCompilerRelease(sources)
   const solc = await getCompiler(release)
   const evmVersion = getEvmVersion(release, evmTarget)

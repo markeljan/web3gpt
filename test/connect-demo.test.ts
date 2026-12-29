@@ -2,12 +2,10 @@ import { expect, test } from "bun:test"
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { serve } from "bun"
 import { toHex } from "viem"
-import { identity, login, site } from "@/test/helpers/connect"
-import { httpSpy, localFetch, simulation, views } from "@/test/helpers/connect-network"
+import { login } from "@/test/helpers/connect"
+import { deployer, httpSpy, localFetch, simulation, views, waiting } from "@/test/helpers/connect-network"
 
 const { POST, GET } = await import("@/app/mcp/route")
-const { POST: decision } = await import("@/app/connect/decision/route")
-const { review } = await import("@/lib/connect/deployments")
 const source = `// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 // PRIVATE_SOURCE
@@ -23,30 +21,7 @@ function note(message: string) {
   }
 }
 
-async function choice(id: string, action: "deploy" | "verify" = "deploy") {
-  const item = await review("123", id, action)
-  return {
-    deploymentId: id,
-    action,
-    digest: item.digest,
-    challenge: item.challenge,
-    decision: "approve",
-    sourceSha256: item.artifact.sourceSha256,
-    constructorArgsSha256: item.artifact.constructorArgsSha256,
-  }
-}
-
-function browser(fields: Record<string, string>, headers: Record<string, string> = {}) {
-  return decision(
-    new Request(`${site}/connect/decision`, {
-      method: "POST",
-      headers: { origin: site, "content-type": "application/json", ...headers },
-      body: JSON.stringify(fields),
-    })
-  )
-}
-
-test("OAuth → MCP compile → disposable EVM → testnet preview → human decision → local chain → explorer readback", async () => {
+test("sign-in → compile → disposable EVM → deployment → contract reads → verification, all from one chat", async () => {
   const { access } = await login()
   const server = serve({
     hostname: "127.0.0.1",
@@ -110,63 +85,39 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     expect(tests.passed).toBe(true)
     note("Confirmed 41 → 42 in a fresh local EVM. A deliberately incorrect assertion failed.")
     const deploymentId = crypto.randomUUID()
-    const preview = { artifactId, chainId: 80_002, testId: tests.testId, requestId: deploymentId }
-    const plan = async (updates = {}) => call("prepare_deployment", { ...preview, ...updates })
+    const request = { artifactId, chainId: 80_002, testId: tests.testId, requestId: deploymentId }
+    const deploy = (updates = {}) => call("deploy_contract", { ...request, ...updates })
     const status = () => call("deployment_status", { deploymentId })
     const read = (extra = {}) =>
       call("read_deployment", { deploymentId, artifactId, chainId: 80_002, call: "count()", ...extra })
-    const verify = () => call("request_verification", { deploymentId })
-    expect((await plan({ testId: toHex(0, { size: 32 }) })).code).toBe("TEST_FAILED")
-    expect((await plan({ chainId: 11_155_111 })).code).toBe("WRONG_CHAIN")
-    expect((await plan({ approve: true })).code).toBe("INVALID_REQUEST")
+    const verify = () => call("verify_contract", { deploymentId })
+    expect((await deploy({ testId: toHex(0, { size: 32 }) })).code).toBe("TEST_FAILED")
+    expect((await deploy({ chainId: 11_155_111 })).code).toBe("WRONG_CHAIN")
+    expect((await deploy({ approve: true })).code).toBe("INVALID_REQUEST")
     simulation.chainId = 1
-    expect((await plan()).code).toBe("WRONG_CHAIN")
+    expect((await deploy()).code).toBe("WRONG_CHAIN")
     simulation.chainId = 80_002
     simulation.gas = 6_000_000
-    expect((await plan()).code).toBe("COST_LIMIT")
+    expect((await deploy()).code).toBe("COST_LIMIT")
     simulation.gas = 150_000
+    expect(await call("get_networks", {})).toMatchObject({ deploymentEnabled: true, deployer })
     process.env.W3GPT_CONNECT_VERIFY = "off"
     expect((await call("get_networks", {})).verificationEnabled).toBe(false)
     process.env.W3GPT_CONNECT_VERIFY = "etherscan"
-    const a = await plan()
-    expect(a.status).toBe("awaiting_approval")
-    expect(await plan()).toEqual(a)
-    expect((await plan({ testId: toHex(0, { size: 32 }) })).code).toBe("REQUEST_CONFLICT")
-    expect((await verify()).code).toBe("NOT_CONFIRMED")
+    expect((await verify()).code).toBe("NOT_FOUND")
     expect(simulation.sends).toBe(0)
-    note(
-      "Prepared an Amoy transaction without signing. Mainnet, wrong RPC, high gas and duplicate edits were rejected."
-    )
-    const approve = await choice(deploymentId)
-    identity.user = null
-    expect((await browser(approve)).status).toBe(401)
-    identity.user = "999"
-    expect((await browser(approve)).status).toBe(404)
-    identity.user = "123"
-    expect((await browser(approve, access)).status).toBe(400)
-    expect((await browser(approve, { origin: "https://other.example" })).status).toBe(403)
-    expect((await browser({ ...approve, digest: toHex(0, { size: 32 }) })).status).toBe(400)
-    expect((await browser({ ...approve, challenge: "a".repeat(43) })).status).toBe(400)
-    expect((await browser({ ...approve, sourceSha256: toHex(0, { size: 32 }) })).status).toBe(400)
-    expect((await browser({ ...approve, valueWei: "1" })).status).toBe(400)
-    simulation.nonce = 1
-    expect((await browser(approve)).status).toBe(400)
-    simulation.nonce = 0
-    expect(simulation.sends).toBe(0)
-    const decisions = await Promise.all([browser(approve), browser(approve)])
-    expect(decisions.map((v) => v.status).sort()).toEqual([200, 409])
-    expect(simulation.sends).toBe(1)
-    const pending = await status()
-    expect(pending.status).toBe("pending")
+    note("Refused a mainnet, a wrong RPC, high gas and an untested build before anything was signed.")
+    const pending = await deploy()
+    expect(pending).toMatchObject({ status: "pending", deployer })
+    expect(waiting.count).toBeGreaterThan(0)
+    expect(pending.transactionUrl).toContain("/tx/0x")
+    expect((await deploy({ testId: toHex(0, { size: 32 }) })).code).toBe("REQUEST_CONFLICT")
+    expect((await status()).status).toBe("pending")
     expect((await read()).code).toBe("NOT_CONFIRMED")
     expect(views.calls).toBe(0)
-    expect(pending.transactionUrl).toContain("/tx/0x")
     expect((await verify()).code).toBe("NOT_CONFIRMED")
-    expect((await browser(approve)).status).toBe(409)
     expect(simulation.publications).toBe(0)
-    note(
-      "Two simultaneous approvals produced one local signed transaction. No receipt means no success or publication."
-    )
+    note("One call signed and sent one local transaction. No receipt means no success and no publication.")
     simulation.receiptVisible = true
     simulation.alteredRuntime = true
     expect((await status()).status).toBe("mismatch")
@@ -182,10 +133,12 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     simulation.revert = true
     expect((await status()).status).toBe("reverted")
     simulation.revert = false
-    const recorded = await status()
+    const recorded = await deploy()
+    expect(recorded).toEqual(await status())
     expect(recorded.status).toBe("confirmed")
     expect(recorded.explorerUrl).toContain("/address/0x")
     expect(recorded.verification).toBe("unrequested")
+    expect(simulation.sends).toBe(1)
     expect((await read({ call: "inc()" })).code).toBe("INVALID_READ")
     expect((await read({ call: "0x06661abd" })).code).toBe("INVALID_REQUEST")
     expect((await read({ call: "count()", args: ["PRIVATE_VALUE"] })).code).toBe("INVALID_READ")
@@ -233,7 +186,7 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     process.env.VERCEL_ENV = "preview"
     process.env.VERCEL_URL = "connect.example"
     expect((await read()).code).toBe("CODE_CHECK_DISABLED")
-    delete process.env.VERCEL_ENV
+    process.env.VERCEL_ENV = "production"
     delete process.env.VERCEL_URL
     expect(simulation.sends).toBe(1)
     expect(simulation.publications).toBe(0)
@@ -271,32 +224,36 @@ test("OAuth → MCP compile → disposable EVM → testnet preview → human dec
     process.env.W3GPT_CONNECT_VERIFY = "off"
     expect((await verify()).code).toBe("VERIFY_DISABLED")
     process.env.W3GPT_CONNECT_VERIFY = "etherscan"
-    expect((await verify()).verification).toBe("awaiting_approval")
-    expect(simulation.publications).toBe(0)
-    const release = await choice(deploymentId, "verify")
-    expect((await browser({ ...approve, action: "verify" })).status).toBe(400)
-    simulation.receiptVisible = false
-    expect((await browser(release)).status).toBe(400)
-    simulation.receiptVisible = true
-    expect((await browser(release)).status).toBe(200)
-    expect((await browser(release)).status).toBe(409)
+    expect((await verify()).verification).toBe("pending")
     expect(simulation.publications).toBe(1)
+    // Asking again while the explorer still works on it submits nothing new.
+    expect((await verify()).verification).toBe("pending")
     expect((await status()).verification).toBe("pending")
+    expect(simulation.publications).toBe(1)
     simulation.verification = "fail"
     expect((await status()).verification).toBe("failed")
     simulation.verification = "otherSource"
     expect((await status()).verification).toBe("mismatch")
     simulation.verification = "similar"
     expect((await status()).verification).toBe("mismatch")
-    simulation.verification = "pass"
-    const verified = await status()
+    // Only a failed submission is worth another one.
+    simulation.verification = "fail"
+    waiting.onPause = () => {
+      simulation.verification = "pass"
+    }
+    const refused = await verify()
+    expect(refused.verification).toBe("failed")
+    expect(simulation.publications).toBe(2)
+    simulation.verification = "pending"
+    const verified = await verify()
     expect(verified.verification).toBe("verified")
     expect(verified.sourceUrl).toContain("#code")
     expect(verified.verificationMeaning).toContain("not audited")
+    expect(await status()).toMatchObject({ status: "confirmed", verification: "verified" })
     expect(simulation.sends).toBe(1)
-    expect(simulation.publications).toBe(1)
+    expect(simulation.publications).toBe(2)
     note(
-      "Separate publication consent. A mock explorer failure and two false matches were rejected before a full source and bytecode match. No public RPC, explorer or wallet was used."
+      "Published only when asked. A mock explorer failure and two false matches were not reported as verified. A full source and bytecode match was. No public RPC or explorer was used."
     )
   } finally {
     httpSpy.mockRestore()

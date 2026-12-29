@@ -59,6 +59,9 @@ Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before eac
   - `chat/[id]`: a signed-in user's saved chat (owner only)
   - `share/[id]`: a published chat (public, read-only)
   - `contracts/`: public dashboard of recorded deployments
+  - `connect/`, `mcp/`, `oauth/`: W3GPT Connect, the MCP server for Claude, ChatGPT and Codex
+  - `deploy/[cid]`: a contract from W3GPT Connect, loaded from IPFS for people who want to deploy
+    it from their own wallet
   - `publish-agent/`: a signed-in creator puts an agent they already have here on-chain. (A new
     agent is published on metis.fun, from any wallet)
   - `api/chat`: streaming chat for the browser (AI SDK UI message stream)
@@ -80,6 +83,7 @@ Lefthook runs `bunx ultracite fix` on the staged JS/TS/JSON/CSS files before eac
     themselves again: wagmi asks once at the start, when the SDK is not there yet to pass the
     question on to the Farcaster wallet
   - `publish-agent-form.tsx`: the one form here that sends a hub transaction
+  - `connect/`, `deploy-link/`: the Connect page, and the form at `/deploy/<cid>`
   - `providers/web3-provider.tsx`: wagmi, RainbowKit, React Query
   - `ui/`: shared primitives; change only when the primitive itself must change
 - `lib/`
@@ -157,11 +161,29 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
 - See `lib/connect/`, `scripts/connect-worker.ts`, `public/connect.md` and `docs/connect-operations.md`.
   Keep compiler and EVM jobs in the restricted worker. Do not resolve remote imports, run
   host scripts or echo private source in diagnostics or logs.
-- Keep signing and publication out of MCP. Each requires a separate, one-use browser approval.
-  Never automatically retry a send, overwrite a nonce reservation or copy the chat key into
-  the dedicated signer. Only explicit `sponsor: "w3gpt"` on production Sepolia may request the
-  pinned web deployer. Keep the shared nonce lock and both web and Connect limits.
-  Test only with local doubles unless the operator explicitly authorizes a live action.
+- A contract must be fully deployable from the chat. Do not bring back an approval page: since
+  version 2.0 `deploy_contract` sends right away from the web chat's wallet, and `verify_contract`
+  publishes. What asks the person is their own assistant, so keep `destructiveHint` on every tool
+  that sends or publishes, and say in its description that it needs the person's request.
+- A `requestId` sends at most one transaction. Keep the order in `lib/connect/deployments.ts`:
+  claim the ID, reserve the nonce, store the hash, then send once. Never retry a send or
+  overwrite a nonce reservation. Waiting for another nonce is safe only before signing.
+- RPC answers can come from nodes that are behind each other. Data that is missing means `pending`,
+  never `mismatch` (that needs data that is there and different) and never on its own `dropped`.
+- W3GPT's wallet deploys for Connect on Sepolia and Polygon Amoy only, with zero value, only in
+  production, and only while `W3GPT_CONNECT_AGENT` names its address. It is the constructor's
+  caller, so the tools tell assistants to pass owners as arguments. Keep the nonce lock it shares
+  with the web chat (`lib/solidity/agent-deployer.ts`), the daily budgets
+  (`lib/connect/chain.ts`) and the limits of both. Test only with local doubles unless the
+  operator explicitly authorizes a live action.
+- The source stays private until the person asks for `verify_contract` or `create_deploy_link`.
+  No other tool may publish it.
+- When a permission starts to allow more than its text said, raise `TERMS` in
+  `lib/connect/oauth.ts`. Older connections then keep only the unchanged permissions until the
+  person agrees again.
+- `/deploy/<cid>` is only for people who ask to use their own wallet. Its `deployment.json` comes
+  from the public IPFS gateway: check its shape, show it as text and compile it on the server.
+  `exact` keeps every file as it is, so the bytecode is the one that was tested in the chat.
 - The test runner charges gas by the current rules of each testnet (`lib/connect/evm.ts`), pinned to
   live measurements in `test/connect-gas-rules.test.ts`. When a testnet upgrades or EthereumJS is
   updated, measure again as `docs/connect-operations.md` describes. A changed rule needs a new runner
@@ -418,9 +440,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   `biome-ignore` that states the reason.
 - Keep client and server boundaries explicit: `lib/data/*` and `lib/solidity/*` are server-only;
   wallet and chat UI code lives in client components and hooks.
-- When changing deployment logic, trace both paths: the agent tool (`lib/tools.ts` →
-  `lib/solidity/deploy.ts`) and the wallet flow (`api/wallet-deploy/*` +
-  `lib/hooks/use-wallet-deploy.ts`).
+- When changing deployment logic, trace all three paths: the agent tool (`lib/tools.ts` →
+  `lib/solidity/deploy.ts`), the wallet flow (`api/wallet-deploy/*` +
+  `lib/hooks/use-wallet-deploy.ts`) and W3GPT Connect (`lib/connect/deployments.ts`).
 - When changing the public API, update `public/skill.md` and `public/openapi.json` together.
 - Commits use conventional-commit subjects with a body that explains why. PRs say what was
   tested and what still needs checking in production.

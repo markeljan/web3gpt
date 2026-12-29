@@ -2,13 +2,15 @@
 
 [Set up or revoke a connection](https://w3gpt.ai/connect) · [Privacy](https://w3gpt.ai/privacy) · [Source](https://github.com/markeljan/web3gpt)
 
+Write, test, deploy and verify Solidity contracts on testnets without leaving the chat with your assistant. W3GPT’s wallet signs and pays. You open w3gpt.ai once, to connect.
+
 The remote Model Context Protocol (MCP) endpoint is `https://w3gpt.ai/mcp`. Check the [Connect page](https://w3gpt.ai/connect) on your host first. A **Setup preview** banner means the service is disabled there. The plugin manifests point at the canonical production URL. A marketplace installation does not publish a directory listing or enable a server.
 
-The [skill API](https://w3gpt.ai/skill.md) and existing `w3gpt` SDK keep their own chat and confirmation flow. A chat ID cannot authorize MCP. Connect through your W3GPT account and select the permissions you want.
+The [skill API](https://w3gpt.ai/skill.md) and existing `w3gpt` SDK keep their own chat and confirmation flow. A chat ID cannot authorize MCP. Connect through your W3GPT account and choose what the assistant may do.
 
 ## Try a fixed example on the host
 
-On [Connect](https://w3gpt.ai/connect), choose **Run Counter example**. The public example compiles a fixed two-file Counter, checks the increment event and gas budget, reads 42 and checks that reset reverts with `NotAllowed()`. It uses the same restricted worker as the private tools. It takes no arguments, needs no account, and creates no personal build, approval or public transaction. Results can be shared for up to five minutes on the same revision.
+On [Connect](https://w3gpt.ai/connect), choose **Run Counter example**. The public example compiles a fixed two-file Counter, checks the increment event and gas budget, reads 42 and checks that reset reverts with `NotAllowed()`. It uses the same restricted worker as the private tools. It takes no arguments, needs no account, and creates no personal build or public transaction. Results can be shared for up to five minutes on the same revision.
 
 ```sh
 curl --fail --silent --show-error https://w3gpt.ai/connect/demo
@@ -25,7 +27,7 @@ bun install --frozen-lockfile
 bun run connect:demo
 ```
 
-The demo uses no credentials or public services. It exercises OAuth handlers with a test identity, a real MCP client on loopback, pinned solc and a disposable EVM. It calls all ten tools, including the exact Counter JSON below, all four inspection views, an ABI comparison and a direct creation check. It increments a Counter from 41 to 42 and rejects a deliberately wrong assertion. It then simulates two simultaneous approvals for one deployment. An ephemeral test account signs once. A local RPC fixture executes the creation, models the receipt and checks transaction recovery. The client reads the confirmed Counter through its ABI at the deployment block and a later block. The sponsor fixture compares the intended owner and admin roles with the account that paid gas. A mock explorer demonstrates failed, mismatched and successful readback after separate publication consent. A second client runs the testnet wallet workflow on a simulated Sepolia network without server signing or explorer credentials. It handles token rotation, provider changes and rate limits, then matches every file with a simulated Sourcify V2 response. No public transaction, source upload or model call occurs.
+The demo uses no credentials or public services. It exercises OAuth handlers with a test identity, a real MCP client on loopback, pinned solc and a disposable EVM. It calls every tool, including the exact Counter JSON below, all four inspection views, an ABI comparison and a direct creation check. It increments a Counter from 41 to 42 and rejects a deliberately wrong assertion. It then deploys the Counter with one call. An ephemeral test account signs once, even when the same call is repeated or arrives twice. A local RPC fixture executes the creation, models the receipt and checks that a lost answer never leads to a second transaction. The client reads the confirmed Counter through its ABI at the deployment block and a later block. An ownership fixture compares the intended owner and admin roles with the account that paid gas. A mock explorer demonstrates failed, mismatched and successful publication. A second client goes from sign-in to a verified source on a simulated Sepolia network, with token rotation, provider changes and rate limits, and matches every file with a simulated Sourcify V2 response. No public transaction, source upload or model call occurs.
 
 ## Choose one installation path
 
@@ -35,7 +37,7 @@ Use either the direct MCP configuration or a plugin in a client. Installing both
 
 1. Open [Add W3GPT to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=W3GPT&connectorUrl=https%3A%2F%2Fw3gpt.ai%2Fmcp). Claude shows its **Add custom connector** dialog with the name and address filled in, and a notice that they came from a link. Continue only if the address is `https://w3gpt.ai/mcp`.
 2. If Claude asks how to sign in, choose **OAuth** with **Automatic registration (DCR)**. Add the connector and select **Connect**.
-3. Sign in to W3GPT in the browser, inspect the return address and allow selected permissions.
+3. Sign in to W3GPT in the browser, check the return address and allow the permissions you want.
 
 On a Team or Enterprise plan, an owner first [adds it for the organization](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=W3GPT&connectorUrl=https%3A%2F%2Fw3gpt.ai%2Fmcp). To fill in the dialog yourself, open [Claude Connectors](https://claude.ai/customize/connectors), select **Add** → **Add custom connector** and paste `https://w3gpt.ai/mcp`.
 
@@ -79,7 +81,7 @@ codex mcp add w3gpt --url https://w3gpt.ai/mcp
 
 Complete the browser sign-in. If it did not start, run `codex mcp login w3gpt`. Start a new session and check `/mcp`.
 
-For a direct server login with deployment and verification available, use the command below. Select the permissions you want on W3GPT. Read and build start selected. Deployment, publication and renewable access are optional. Each transaction and source release still needs a separate browser decision.
+If W3GPT says that a connection may not deploy or verify yet, sign in again with the command below. It asks for every permission, and you choose on W3GPT which ones to allow.
 
 ```sh
 codex mcp login w3gpt --oauth-client-registration dcr --scopes contracts.read,contracts.build,contracts.deploy,contracts.verify,offline_access
@@ -119,13 +121,13 @@ The return address is `http://localhost:8787/callback` or `https://www.cursor.co
 
 ## Try a build
 
-Start with read and build access. No wallet or gas is needed for these tools. Your assistant can generate a short source file or submit one you have authorized. Keep private keys, tokens, wallet seeds and unrelated project files out of the prompt, source and arguments.
+No wallet or gas is needed for any of these tools. Your assistant can generate a short source file or submit one you have authorized. Keep private keys, tokens, wallet seeds and unrelated project files out of the prompt, source and arguments.
 
 > Use W3GPT to compile a Counter for Polygon Amoy (80002). Inspect its ABI, storage and bytecode size. Test that adding one changes the count from 41 to 42 and emits Changed(uint256). Report gas used and check that a forbidden reset reverts. Stop before deployment.
 
 The following examples are MCP tool arguments. Use a Streamable HTTP client, discover the tools with `tools/list` and send them through `tools/call`. Error results include `isError` and a safe `structuredContent.code`. Read the structured fields instead of parsing explanatory text.
 
-**1. Check the host.** `get_networks` takes `{}` and reports compiler, limits, deployment and verification availability. This connector supports Polygon Amoy (`80002`) and Ethereum Sepolia (`11155111`). Mainnets are refused.
+**1. Check the host.** `get_networks` takes `{}` and reports the compiler, W3GPT’s wallet, the most it pays for one deployment and which capabilities are on. This connector supports Polygon Amoy (`80002`) and Ethereum Sepolia (`11155111`). Mainnets are refused.
 
 **2. Compile a project.** Give `compile_contract` an entry file and up to eight imported files. Only submit files the user authorized. The entry name is `<contractName>.sol`. Include each imported file under its exact source-unit path, such as `lib/CounterMath.sol` or `@openzeppelin/contracts/utils/Address.sol`, including transitive imports. Parent traversal, duplicate paths and missing imports fail. The worker never downloads dependencies, reads a repository or runs build scripts. External library linking is unsupported.
 
@@ -238,70 +240,39 @@ Omit `transactionHash` for a runtime-only comparison. `runtime_match` means the 
 
 ### Deploy with W3GPT
 
-**5. Request a testnet preview only when asked.** Check `get_networks` first. An estimate shares creation bytecode, arguments and the public account with the RPC. Use a disposable account with only test funds. External library links are unsupported.
-
-- If `walletDeploymentEnabled` is true, supply `walletAddress`. That account will call the constructor, pay gas and control any permissions given to `msg.sender`. Use only a public testnet EOA address, never a key, seed, wallet file or signed transaction.
-- For **W3GPT-sponsored Sepolia**, look for `agentSponsor` on `get_networks`. Check its `chainId`, `account` and `maxCostWei`. Pass `"sponsor":"w3gpt"` with chain ID `11155111` and omit `walletAddress`. This is the same gas payer as the web app. The shared account becomes the constructor caller. Use an explicit owner argument when your contract needs an owner. Never assign the sponsor ownership or administrative privileges.
-- Omit both fields only for a dedicated server signer with `estimationEnabled`. Its separate `deploymentEnabled` flag controls signing. These legacy flags do not describe the shared agent. A disabled mode never falls back to another signer.
-
-Call `prepare_deployment` with a new UUID for each distinct intent. Keep it unchanged across retries and use it as `deploymentId`. Reusing it with another account, payload or grant fails.
+**5. Deploy when the person asks for it.** Call `deploy_contract` with a passing `testId` and a new UUID. W3GPT’s wallet signs, pays the gas and sends the transaction right away. Nobody opens a page or connects a wallet. The transaction can’t be undone, so never call this tool without a request to deploy. Bytecode and constructor arguments become public. External library links are unsupported.
 
 ```json
 {
   "artifactId": "<artifactId>",
   "testId": "<passing testId for that artifact>",
-  "chainId": 80002,
-  "walletAddress": "<public address of your disposable testnet account>",
+  "chainId": 11155111,
   "requestId": "<fresh UUID>"
 }
 ```
 
-**Sponsored example for API and MCP clients**
+The answer comes after at most about 45 seconds, usually with `status: "confirmed"`, the contract’s `address`, `explorerUrl`, `transactionUrl` and the cost in `costWei`. `get_networks` shows the account as `deployer` and the most it pays for one deployment as `maxCostWei`. Use the `requestId` as `deploymentId` in the other tools.
 
-After OAuth and MCP initialization, POST a JSON-RPC `tools/call` to `https://w3gpt.ai/mcp` with your client's scoped access. Use your Sepolia build and passing test IDs. Keep credentials in the client. A chat ID cannot authorize this request.
+**W3GPT’s wallet is the constructor’s caller.** A constructor that sets `owner = msg.sender` gives the contract to W3GPT for good. `compile_contract` adds a `deployerNote` when a constructor reads its caller. Take owners, admins and recipients as constructor arguments instead, and ask the person for the addresses.
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 7,
-  "method": "tools/call",
-  "params": {
-    "name": "prepare_deployment",
-    "arguments": {
-      "artifactId": "<Sepolia artifactId>",
-      "testId": "<passing testId>",
-      "chainId": 11155111,
-      "sponsor": "w3gpt",
-      "requestId": "<fresh UUID>"
-    }
-  }
-}
-```
+**6. Check the status.** Call `deployment_status` with `{"deploymentId":"<the requestId>"}`. The same ID never sends a second transaction, so repeat `deploy_contract` unchanged if its answer got lost. Reusing an ID for another build, test or network fails with `REQUEST_CONFLICT`.
 
-Check that the response has `sponsor: "w3gpt"`, `signer: "sponsored"`, the advertised account, null recipient, zero value and at most 0.001 test ETH in gas. Give the user the exact review link, request ID, chain, account, expected contract address, hashes, maximum cost and expiry. Never follow or submit a review link for someone else.
+| Status      | Meaning                                                                                                         | What to do                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `confirmed` | Matching creation transaction, successful receipt, expected address and runtime code, two or more confirmations | Share the address and the explorer link          |
+| `preparing` | W3GPT is still working on the request. Nothing was sent so far                                                  | Check again in a few seconds                     |
+| `pending`   | The transaction was sent and is not confirmed yet                                                               | Check again with the same ID. Don’t deploy again |
+| `unknown`   | The network did not say whether it has the transaction                                                          | Check again with the same ID. Don’t deploy again |
+| `not_sent`  | W3GPT stopped before sending                                                                                    | Deploy with a new `requestId`                    |
+| `dropped`   | The network doesn’t have the transaction, so nothing was deployed                                               | Deploy with a new `requestId`                    |
+| `reverted`  | The creation failed on the network                                                                              | Find the cause before you deploy again           |
+| `mismatch`  | The network’s record doesn’t match the build                                                                    | Don’t use the contract                           |
 
-**For the person using W3GPT gas**
-
-Open the review within five minutes. Compare every local file, the constructor arguments, artifact, expected address, account, nonce and fees. **Approve and send** authorizes that exact creation once. A competing web deployment can change the nonce. If that happens, check status before requesting another preview. Publishing source needs a new, separate review after confirmation.
-
-**For the person signing with a wallet**
-
-1. Open the review link in your own browser. Confirm the account, testnet, bytecode hashes, nonce and fee caps. Compare the entry file, every dependency and the constructor arguments locally. Approve only if everything matches.
-2. Keep the approval tab open. With a sign-only browser provider select the displayed account and network and choose **Request wallet signature**. The provider must support [`eth_signTransaction`](https://ethereum.org/developers/docs/apis/json-rpc/#eth_signtransaction). Some popular browser extensions only offer immediate sending and cannot be used here.
-3. Alternatively choose **Use an offline signer**. Download the unsigned EIP-1559 JSON and check it independently. Sign it without changing any field using your trusted testnet signer. Import a plain text file containing only the signed `0x02…` transaction. W3GPT never needs a private key, seed or keystore. Keep signatures out of chat. Anyone with the signed bytes can broadcast them.
-4. W3GPT checks that the exact approved transaction and account match the signature. Confirm **Broadcast this exact transaction** to send the bytes for one final server check and submission. The server rechecks the grant, expiry, signature, chain, nonce, cost, balance and creation input. The transaction can only create a contract and carries zero native value. Bytecode and arguments become public.
-
-The review window is at most five minutes. Closing the tab stops W3GPT before broadcast but cannot invalidate an external signature. Never submit a replacement on an uncertain outcome. The assistant can read status and cannot obtain the signed bytes or broadcast.
-
-**6. Check status and recover.** Call `deployment_status` with `{"deploymentId":"<original UUID>"}`. Before a send, states include `awaiting_approval`, `awaiting_signature`, `declined` and `expired`. The original review tab is the only place to finish an approved wallet request. After an approval, `pending` or `unknown` requires another status check with the **same ID**. The signed-in owner can reopen a used review link or the returned `statusUrl` and choose **Refresh status**. Refreshing cannot sign or publish, even if the original assistant connection has been revoked. A lost response never authorizes a retry of the send. Do not replace a transaction on an uncertain outcome. Keep the returned transaction hash and explorer URL. Stop on `mismatch` or `reverted`.
-
-**If a sponsored quote changes during review**, check the original ID. W3GPT returns `status: "expired"` with `expiryReason` set to `fee_cap_exceeded`, `gas_limit_exceeded` or `nonce_changed` when it closed the shared Sepolia request before signing. The old quote stays closed even if prices fall. Reusing its ID returns the same status. A new estimate requires a new UUID and a separate human decision. Never reuse the approval, increase the cap yourself or replace a pending or uncertain send.
-
-Only `confirmed` indicates a matching creation transaction, canonical successful receipt, expected address and runtime bytecode with at least two confirmations. Keep the receipt block hash and transaction hash for follow-up. Account and client records expire, so save the public links. If the status record has expired, check the explorer or contact the operator before deciding whether a new request is appropriate.
+Deployment records expire after 24 hours. Keep the address and the transaction link. If a record has expired, look at the explorer before you decide about another deployment.
 
 ### Read a confirmed contract
 
-Use `read_deployment` to inspect a value on a confirmed W3GPT deployment, including before source publication. Check `get_networks.deploymentReadEnabled` and use the same W3GPT account and registered client that prepared it. Take the three IDs from `deployment_status` and the exact function signature from `inspect_artifact`. The provider receives the contract address, transaction hash, function selector and encoded arguments. Use public arguments only.
+Use `read_deployment` to inspect a value on a confirmed W3GPT deployment, including before source publication. Check `get_networks.deploymentReadEnabled` and use the same W3GPT account and client that deployed it. Take the three IDs from `deployment_status` and the exact function signature from `inspect_artifact`. The provider receives the contract address, transaction hash, function selector and encoded arguments. Use public arguments only.
 
 ```json
 {
@@ -317,11 +288,21 @@ The sample Counter returns `["41"]` in `returns` with `returnTypes: ["uint256"]`
 
 Only named `view` and `pure` functions in the same build are eligible. Pass up to eight `args` as strings for addresses, booleans, decimal integers or `bytes32` role IDs. Read one to eight address, boolean or integer results. Calls use the zero address and no value. Caller-dependent results describe that simulated caller. Raw calldata, arbitrary targets, caller overrides, dynamic types and writes are unavailable. Both the build and request must still be retained.
 
-**Check ownership for privileged contracts.** The sponsor is the constructor caller. A constructor that sets `owner = msg.sender` gives control to the sponsor. Confirm the intended public owner address before compiling. Pass it explicitly, then test `owner()`, role membership and restricted functions from both the intended owner and a non-owner. In the disposable EVM the constructor uses a synthetic caller.
+**Check ownership for privileged contracts.** Ask for the intended public owner address before compiling and pass it to the constructor. Then test `owner()`, role membership and restricted functions from both the intended owner and a non-owner. In the disposable EVM the constructor uses a synthetic caller.
 
-After confirmation, use `read_deployment` or a trusted read-only client on the approved chain and receipt address to check `owner()` and any applicable `hasRole` or admin getters. For example, call `admins(address)` with `args: ["<public address>"]`. Check both the intended account and the sponsor. Connect checks creation and bytecode. It cannot infer your intended access policy. Report unconfirmed roles if getters or read access are unavailable. Stop on a mismatch. The sample Counter has no privileged roles.
+After confirmation, use `read_deployment` or a trusted read-only client on the receipt address to check `owner()` and any applicable `hasRole` or admin getters. For example, call `admins(address)` with `args: ["<public address>"]`. Check both the intended account and W3GPT’s wallet. Connect checks creation and bytecode. It cannot infer your intended access policy. Report unconfirmed roles if getters or read access are unavailable. Stop on a mismatch. The sample Counter has no privileged roles.
 
-**7. Publish source separately.** If the user wants permanent release, call `request_verification` with the same `deploymentId`. Read `verificationProvider` from the result. A separate W3GPT review identifies Sourcify or Etherscan and covers the complete source, every dependency, compiler settings and the public deployment. Other explorers can copy these records. A change in provider invalidates the earlier request. Check `deployment_status` again. Only `verification: "verified"` means the published source and compiler match and the transaction and deployed bytecode have been checked. A submission ID, similar contract or queue response is insufficient. Surface the actual `pending`, `failed`, `unknown`, `declined` or `mismatch` state. For Sourcify V2, W3GPT requires exact creation and runtime matches. It checks the public deployment hash, runtime code, compiler, fully qualified contract name and each source file against the approved build. Wait at least 12 seconds between reads. A provider error or rate limit may return `unknown`. Keep the same request ID and check later. Do not resubmit. A successful result includes a public `sourceUrl`. A verified contract can contain serious bugs. No audit is performed.
+### Publish and verify the source
+
+**7. Publish the source when the person asks for it.** Until then it stays private. Call `verify_contract` with `{"deploymentId":"<the requestId>"}` on a confirmed deployment. The complete source, every dependency and the compiler settings go to the service named in `verificationProvider`, Sourcify or Etherscan, and stay public for good. Other explorers can copy them.
+
+The answer has `verification: "verified"` with a public `sourceUrl`, or `pending`. After `pending`, check `deployment_status` again after about 15 seconds. Only `verified` means that the published source, compiler, transaction and deployed bytecode match. For Sourcify V2, W3GPT requires exact creation and runtime matches and compares every source file with the build. After `failed` you can call `verify_contract` again. After a provider error, a rate limit or a lost answer it is `unknown`. The source may be public by then, so check later with the same ID. Report `mismatch` as it is. A verified contract can contain serious bugs. No audit is performed.
+
+### Deploy from your own wallet
+
+This is only for people who say that they want to use their own wallet. Call `create_deploy_link` with `{"artifactId":"<artifactId>"}` and give them the `url`. The page loads the contract and its constructor parameters from IPFS. The person can change the parameters and the network there, connects a wallet and deploys. Their wallet signs, pays and is the constructor’s caller.
+
+The link puts every source file on IPFS, where it stays public. A deployment from that page is listed on [W3GPT’s contracts page](https://w3gpt.ai/contracts), and its source goes to a block explorer for verification. `deployment_status` knows nothing about it. To check the contract, use `check_deployed_code` with the address from the page.
 
 ## Permissions, credentials and privacy
 
@@ -329,24 +310,30 @@ After confirmation, use `read_deployment` or a trusted read-only client on the a
 | ------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
 | `contracts.read`   | `get_networks`, `deployment_status`                                      | Read capabilities and the caller’s deployment evidence                     |
 | `contracts.build`  | `compile_contract`, `inspect_artifact`, `compare_artifacts`, `run_tests` | Store encrypted builds, inspect the interface and run bounded local checks |
-| `contracts.deploy` | `prepare_deployment`                                                     | Share creation data for an estimate and request human review               |
-| `contracts.verify` | `request_verification`                                                   | Request separate review of a public source release                         |
+| `contracts.deploy` | `deploy_contract`                                                        | Deploy to testnets right away, signed and paid by W3GPT’s wallet           |
+| `contracts.verify` | `verify_contract`                                                        | Publish the source of a deployment for good                                |
 
-`check_deployed_code` and `read_deployment` require both `contracts.read` and `contracts.build`. The first two permissions are selected by default when requested. The two review permissions give the assistant no signing authority. If you need another permission, reconnect with the relevant scopes. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to invalidate the grant, including refresh tokens and pending reviews. Remove the local server or plugin in your client separately.
+`check_deployed_code` and `read_deployment` need both `contracts.read` and `contracts.build`. `create_deploy_link` needs `contracts.build` and `contracts.verify`, because it publishes the source too. All requested permissions are selected when you connect, and you can leave some out. After that W3GPT asks for no other approval. Your assistant may ask you in the chat before it deploys or publishes: those tools carry `destructiveHint`, and most assistants let you allow a tool for good. Connections made before version 2 agreed to an approval on w3gpt.ai for each deployment. They keep reading and building, and need to connect again before they can deploy or publish.
 
-The MCP server issues a `401` challenge pointing at [protected resource metadata](https://w3gpt.ai/.well-known/oauth-protected-resource/mcp). [Issuer metadata](https://w3gpt.ai/.well-known/oauth-authorization-server) advertises registration, authorization, token and revocation endpoints. Use dynamic registration, authorization code with S256 PKCE, unpredictable `state` and the exact MCP URL as `resource` on both authorization and token requests. Only the return addresses of ChatGPT, Claude, VS Code and Cursor are accepted, plus loopback addresses for apps on your own computer. A registration with any other address is refused as a whole. Send bearer credentials only in the Authorization header. Access tokens last up to 15 minutes. Clients requesting `offline_access` may renew for up to seven days with rotating refresh tokens. Replaying a used credential invalidates that grant. See the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
+If you need another permission, reconnect and allow it. Choose **Revoke** under [Your connections](https://w3gpt.ai/connect#permissions) to end a connection, including its refresh tokens. Remove the local server or plugin in your client separately.
 
-Build inputs are encrypted in the W3GPT store and scoped to the authorizing account and registered client. Build, test and deployment records have a 24-hour TTL. There is no automatic IPFS publication or public dashboard entry. The assistant you use may retain prompts or source under its own policies. Signing or publication cannot be undone by revoking a grant.
+The MCP server issues a `401` challenge pointing at [protected resource metadata](https://w3gpt.ai/.well-known/oauth-protected-resource/mcp). [Issuer metadata](https://w3gpt.ai/.well-known/oauth-authorization-server) advertises registration, authorization, token and revocation endpoints. Use dynamic registration, authorization code with S256 PKCE, unpredictable `state` and the exact MCP URL as `resource` on both authorization and token requests. Only the return addresses of ChatGPT, Claude, VS Code and Cursor are accepted, plus loopback addresses for apps on your own computer. A registration with any other address is refused as a whole. Send bearer credentials only in the Authorization header. Access tokens last up to 15 minutes. Clients requesting `offline_access` may renew for up to 90 days with rotating refresh tokens. Replaying a used credential invalidates that grant. See the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
+
+Build inputs are encrypted in the W3GPT store and scoped to the authorizing account and registered client. Build, test and deployment records have a 24-hour TTL. Nothing goes to IPFS or the public dashboard unless you ask for a link for your own wallet. The assistant you use may retain prompts or source under its own policies. Revoking a connection does not undo a deployment or publication.
 
 ## Limits and errors
 
-A user can make 150 MCP requests, 12 builds, 24 test runs, 20 code checks and 10 estimates per ten-minute window. Each worker has a 12-second timeout, a bounded heap, restricted file access and no network access. Signing is capped at 3 attempts per user per hour and 25 shared attempts per day. The gas limit includes 25% headroom and is capped at 3,000,000 on Amoy or 20,000,000 on Sepolia, where creating a contract takes six to seven times more gas since the Glamsterdam upgrade. The fee cap is at most 150 gwei. The maximum cost is 0.1 POL on Amoy or 0.03 ETH on Sepolia. W3GPT agent sponsorship has a stricter 0.001 test ETH ceiling and also consumes the web app’s signed-in testnet allowance. New sponsored previews allow up to twice the estimated base-fee component to accommodate movement during review. The priority fee stays unchanged. The displayed maximum is the hard limit for that request. If current fees exceed it, check the existing status before requesting a new review.
+A user can make 150 MCP requests, 12 builds, 24 test runs and 20 code checks per ten-minute window. Each worker has a 12-second timeout, a bounded heap, restricted file access and no network access. Publications and links for an own wallet are limited to 10 each per user and hour.
+
+W3GPT’s wallet deploys up to 10 contracts per user and hour, counted together with the web chat. It pays at most 0.005 test ETH for a deployment on Sepolia and 0.5 test POL on Amoy. All users share a daily budget on each testnet, 0.25 test ETH and 2.5 test POL. One user can use up to 0.1 test ETH and 1 test POL of it. A deployment counts with its highest possible cost until the network confirms it, and then with what it really cost. The gas limit includes 25% headroom and is capped at 3,000,000 on Amoy or 20,000,000 on Sepolia, where creating a contract takes six to seven times more gas since the Glamsterdam upgrade. When the limit has room, the transaction offers more than twice the current base fee, so that a rise doesn’t hold it up. The network charges only what the block asks for.
 
 - `401` or `403` means you need to authenticate or allow a required scope. The challenge identifies the resource and scopes.
 - `429` means a fixed window has reached its limit. Respect `Retry-After` when present.
 - `COMPILE_ERROR`, `INVALID_ARGUMENTS` or `INVALID_TEST` means revise the input. `SANDBOX_FAILED` may indicate a resource limit or an unsupported host runtime.
 - `INVALID_READ` means check the exact ABI signature, argument types and supported returns. `READ_FAILED` leaves the value unconfirmed. A revert, a missing historical block or a provider without canonical block support can cause this. Reads are limited to 20 per user per ten minutes.
 - `CONSTRUCTOR_FAILED` means creation failed in the local EVM. The diagnostic says how. `RUNTIME_MISMATCH` means the constructor installed different code from the compiled runtime. No passing test record was issued.
-- `WRONG_CHAIN`, `COST_LIMIT`, `TEST_FAILED` and `STALE_PLAN` block signing. Never change chain, fee or inputs silently.
-- `REQUEST_CONFLICT`, `ALREADY_USED`, `AMBIGUOUS` or a transport timeout means check the original request. Never retry a send.
-- `NOT_CONFIGURED`, `DEPLOY_DISABLED` or `VERIFY_DISABLED` means the operator has not enabled the relevant capability. Follow the [operator notes](https://github.com/markeljan/web3gpt/blob/main/docs/connect-operations.md) for setup.
+- `WRONG_CHAIN`, `TEST_FAILED` and `CREATION_REVERTED` mean that this build can’t be deployed like this. Nothing was sent. Never change the chain or inputs silently.
+- `COST_LIMIT`, `WALLET_EMPTY`, `DAILY_LIMIT` and `DEPLOY_LIMIT` mean that W3GPT’s wallet doesn’t pay for this deployment now. Nothing was sent. The message says what helps, for example the other testnet.
+- `BUSY` means that other deployments use the wallet at the moment. Nothing was signed. Try again in a minute with the same `requestId`.
+- `REQUEST_CONFLICT` means that the ID belongs to another deployment. `AMBIGUOUS` or a transport timeout means check the original request first. Never deploy again with a new ID while its outcome is open.
+- `NOT_CONFIGURED`, `DEPLOY_DISABLED`, `VERIFY_DISABLED` or `LINK_DISABLED` means the operator has not enabled the relevant capability. Follow the [operator notes](https://github.com/markeljan/web3gpt/blob/main/docs/connect-operations.md) for setup.

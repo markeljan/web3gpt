@@ -7,11 +7,13 @@ export const scopes = ["contracts.read", "contracts.build", "contracts.deploy", 
 export type Scope = (typeof scopes)[number]
 export const permissions: Record<Scope, string> = {
   "contracts.read":
-    "Read networks, code hashes, receipts, verification and your deployed contract values. Getter arguments go to the chain provider.",
+    "Read networks, deployed contracts and their values, receipts and verification results. Getter arguments go to the chain provider.",
   "contracts.build":
-    "Compile private Solidity, inspect ABI, storage and gas, and run local EVM checks. Builds expire in 24 hours.",
-  "contracts.deploy": "Estimate gas and request a testnet deployment. Each send needs your approval here.",
-  "contracts.verify": "Request public explorer verification. Publishing source needs a separate approval here.",
+    "Compile your Solidity, inspect builds and run local tests. Builds stay private and expire in 24 hours.",
+  "contracts.deploy":
+    "Deploy to testnets when you ask for it. W3GPT’s wallet signs and pays, and the transaction is sent right away.",
+  "contracts.verify":
+    "Publish source code when you ask for it, to verify a contract or to make a link for your own wallet. It stays public.",
 }
 
 const hexBytes = /^0x(?:[\da-fA-F]{2})*$/u
@@ -24,7 +26,7 @@ const network = z
   .union([z.literal(80_002), z.literal(11_155_111)])
   .describe("Explicit testnet chain ID. Polygon Amoy 80002 or Ethereum Sepolia 11155111.")
 const artifactId = z.string().regex(sha).describe("Immutable artifact ID from compile_contract.")
-const deploymentId = z.uuid().describe("The requestId used to prepare this deployment.")
+const deploymentId = z.uuid().describe("The requestId used with deploy_contract.")
 
 export const compileInput = z.strictObject({
   chainId: network,
@@ -136,26 +138,16 @@ export const testInput = z.strictObject({
     ),
 })
 export type TestCase = z.infer<typeof testCase>
-export const previewInput = z.strictObject({
-  sponsor: z
-    .literal("w3gpt")
-    .optional()
-    .describe(
-      "Explicitly request the web app’s W3GPT agent deployer for Sepolia when get_networks.agentSponsor is available. Omit walletAddress. A human must approve the exact transaction."
-    ),
-  walletAddress: z
-    .string()
-    .regex(/^0x[0-9a-fA-F]{40}$/u)
-    .optional()
-    .describe(
-      "Public address of your disposable testnet EOA. The human signs only in their own wallet after browser review. Omit for explicit W3GPT sponsorship or a configured dedicated signer."
-    ),
+export const deployInput = z.strictObject({
   artifactId,
   chainId: network,
-  requestId: z.uuid().describe("Generate a fresh UUID for one deployment. Reuse it unchanged for every retry."),
+  requestId: z
+    .uuid()
+    .describe("Generate a fresh UUID for each deployment. Repeat it unchanged if an answer is missing."),
   testId: z.string().regex(sha).describe("A passing testId for the same artifact."),
 })
-export type PreviewInput = z.infer<typeof previewInput>
+export type DeployInput = z.infer<typeof deployInput>
+export const linkInput = z.strictObject({ artifactId })
 export const inspectInput = z.strictObject({
   artifactId,
   section: z
@@ -224,17 +216,19 @@ export const tools = {
   inspect_artifact: { input: inspectInput, scope: "contracts.build" },
   compare_artifacts: { input: compareInput, scope: "contracts.build" },
   run_tests: { input: testInput, scope: "contracts.build" },
-  prepare_deployment: { input: previewInput, scope: "contracts.deploy" },
+  deploy_contract: { input: deployInput, scope: "contracts.deploy" },
   deployment_status: { input: statusInput, scope: "contracts.read" },
   read_deployment: { input: readDeploymentInput, scope: "contracts.read" },
-  request_verification: { input: statusInput, scope: "contracts.verify" },
+  verify_contract: { input: statusInput, scope: "contracts.verify" },
+  create_deploy_link: { input: linkInput, scope: "contracts.verify" },
 } as const
 export type ToolName = keyof typeof tools
 
+// These three also read a private build.
+const buildReaders: ToolName[] = ["check_deployed_code", "read_deployment", "create_deploy_link"]
 export function requiredScopes(name: ToolName): Scope[] {
-  return name === "check_deployed_code" || name === "read_deployment"
-    ? ["contracts.read", "contracts.build"]
-    : [tools[name].scope]
+  const { scope } = tools[name]
+  return buildReaders.includes(name) ? scopes.filter((s) => s === scope || s === "contracts.build") : [scope]
 }
 
 export type Diagnostic = {

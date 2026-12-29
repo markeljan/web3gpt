@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <InfoPage title="Privacy policy" updated="December 23, 2026">
+    <InfoPage title="Privacy policy" updated="December 29, 2026">
       <p>
         Web3GPT keeps only what it needs to run the app and the public API. This page lists what that is. Anything you
         deploy to a blockchain or publish is public and permanent; treat it that way.
@@ -30,26 +30,25 @@ export default function PrivacyPage() {
             <strong>Published chats and custom agents</strong> are public: anyone with the link can read them.
           </li>
           <li>
-            <strong>Chat and skill API deployments.</strong> For each contract deployed through these tools we record
+            <strong>Chat, skill API and own-wallet deployments.</strong> For each contract deployed this way we record
             the chain, contract name, address, deployer address and transaction hash, and list them publicly on the
             contracts page. Sources, ABI and bytecode are uploaded to the public IPFS network and submitted to block
             explorers for verification.
           </li>
           <li>
             <strong>AI connections.</strong> The MCP connector stores encrypted source and build inputs for up to 24
-            hours, along with private test and deployment records. It does not pin them to IPFS or add them to the
-            public contracts list. A code comparison sends public addresses and transaction hashes to a network
-            provider. Reading a deployment also shares the function selector and encoded arguments with that provider.
-            Only use public values. Estimating gas shares the public account, creation bytecode and arguments with an
-            RPC provider. When you use your own wallet, W3GPT checks the signed transaction for a single broadcast. We
-            retain its public hash and never need your private key. After separate approvals, a transaction makes these
-            public onchain and verification publishes all supplied source files and settings to the service shown in
-            your review, Sourcify or Etherscan. Other explorers can copy public records. Your assistant provider also
-            processes the inputs you give it.
+            hours, along with private test and deployment records. It adds none of them to the public contracts list.
+            When you ask your assistant to deploy, W3GPT&apos;s wallet sends the transaction, and the bytecode and
+            constructor values become public onchain. When you ask to verify, all source files and settings are
+            published on Sourcify or Etherscan. Other explorers can copy public records. When you ask for a link to
+            deploy from your own wallet, the source files and constructor values are uploaded to the public IPFS
+            network, and a deployment from that page is recorded like one from the chat. Deploying, comparing code and
+            reading values share public addresses, transaction hashes, bytecode, function selectors and arguments with a
+            network provider. Only use public values. Your assistant provider also processes the inputs you give it.
           </li>
           <li>
             <strong>Connection permissions.</strong> We store client registrations for up to a year, use a temporary
-            cookie for consent and keep grants for up to seven days. You can revoke a connection on the{" "}
+            cookie for consent and keep grants for up to 90 days. You can revoke a connection on the{" "}
             <a className={linkClass} href="/connect">
               Connect page
             </a>

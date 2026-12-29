@@ -2,18 +2,35 @@ import { mock, spyOn } from "bun:test"
 import { deepStrictEqual } from "node:assert/strict"
 import { createCustomCommon, Hardfork, Mainnet } from "@ethereumjs/common"
 import { createEVM } from "@ethereumjs/evm"
-import { bytesToHex, createAddressFromString, hexToBytes } from "@ethereumjs/util"
+import { bytesToHex, createAccount, createAddressFromString, hexToBytes } from "@ethereumjs/util"
 import type { Address, Hex } from "viem"
 import { keccak256, parseTransaction, recoverTransactionAddress, toHex, zeroAddress } from "viem"
-import { generatePrivateKey } from "viem/accounts"
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
+import { fakeStore } from "@/test/helpers/connect"
 
-// Ephemeral, unfunded test identity. Transport is captured before the real
-// handlers are loaded. Any unrecognized destination fails without a network call.
-process.env.W3GPT_CONNECT_TESTNET_KEY = generatePrivateKey()
-process.env.W3GPT_CONNECT_SEND = "testnet"
+// Stands in for W3GPT's wallet. New for each run and unfunded. Transport is captured
+// before the real handlers are loaded. Any unrecognized destination fails without a
+// network call.
+const signingKey = generatePrivateKey()
+export const deployer = privateKeyToAccount(signingKey).address
+process.env.DEPLOYER_PRIVATE_KEY = signingKey.slice(2)
+process.env.W3GPT_CONNECT_AGENT = deployer
+process.env.VERCEL_ENV = "production"
 process.env.POLYGON_AMOY_RPC_URL = "https://rpc.invalid"
+process.env.W3GPT_CONNECT_SEPOLIA_RPC_URL = "https://rpc.invalid"
 process.env.W3GPT_CONNECT_VERIFY = "etherscan"
 process.env.ETHERSCAN_API_KEY = "mock-only"
+
+// Waiting takes no time in these tests. `onPause` can change what the network says next.
+export const waiting: { count: number; onPause?: (count: number) => void } = { count: 0 }
+mock.module("@/lib/pause", () => ({
+  pause: (milliseconds: number) => {
+    fakeStore.advance(milliseconds)
+    waiting.count += 1
+    waiting.onPause?.(waiting.count)
+    return Promise.resolve()
+  },
+}))
 
 const blockHash = keccak256("0x0123")
 const blockNumber = "0x10"
@@ -32,19 +49,28 @@ type Simulation = {
   baseFeePerGas: bigint
   priorityFeePerGas: bigint
   gas: number
+  /** The next nonce, with pending transactions counted. Goes up with each one that is sent. */
   nonce: number
   balance: bigint
   sends: number
   publications: number
   receiptVisible: boolean
+  /** The network takes the transaction, but its answer gets lost. */
   ambiguous: boolean
+  /** The transaction never reaches the network, and neither does an answer come back. */
+  lost: boolean
+  /** The node that answers dropped the transaction, but others still have it waiting. */
+  forgotten: boolean
+  /** What comes from a node that is a block behind the one with the receipt. */
+  behind?: "code" | "transaction"
+  creationReverts: boolean
   alteredRuntime: boolean
   alteredInput: boolean
   revert: boolean
   reorg: boolean
   verification: "pending" | "pass" | "fail" | "otherSource" | "similar"
 }
-export const simulation: Simulation = {
+const initial: Simulation = {
   chainId: 80_002,
   baseFeePerGas: 1_000_000_000n,
   priorityFeePerGas: 1_000_000_000n,
@@ -55,18 +81,24 @@ export const simulation: Simulation = {
   publications: 0,
   receiptVisible: false,
   ambiguous: false,
+  lost: false,
+  forgotten: false,
+  behind: undefined,
+  creationReverts: false,
   alteredRuntime: false,
   alteredInput: false,
   revert: false,
   reorg: false,
   verification: "pending",
 }
+export const simulation: Simulation = { ...initial }
 
 let deployedEvm: Awaited<ReturnType<typeof createEVM>> | undefined
 let runtime: Hex = "0x"
 let address = ""
 let transaction: Record<string, unknown> = {}
-let receipt: Record<string, unknown> = {}
+type Sent = { nonce: number; transaction: typeof transaction; receipt: Record<string, unknown> }
+const sent = new Map<string, Sent>()
 let published = ""
 let compilerVersion = ""
 let contractName = ""
@@ -75,12 +107,20 @@ async function accept(raw: `0x02${string}`) {
   simulation.sends += 1
   const tx = parseTransaction(raw)
   const from = await recoverTransactionAddress({ serializedTransaction: raw })
+  const { nonce = 0 } = tx
   if (tx.to || tx.value || tx.chainId !== simulation.chainId || !tx.data || tx.type !== "eip1559") {
     throw new Error("Unexpected signed payload")
+  }
+  if (nonce < simulation.nonce) {
+    throw new Error("nonce too low")
+  }
+  if (simulation.lost) {
+    throw new Error("PRIVATE_TRANSPORT_ERROR")
   }
   const caller = createAddressFromString(from)
   const common = createCustomCommon({ chainId: simulation.chainId }, Mainnet, { hardfork: Hardfork.Cancun })
   const evm = await createEVM({ common })
+  await evm.stateManager.putAccount(caller, createAccount({ nonce: BigInt(nonce) }))
   const created = await evm.runCall({ origin: caller, caller, data: hexToBytes(tx.data), gasLimit: tx.gas })
   if (!created.createdAddress || created.execResult.exceptionError) {
     throw new Error("EVM creation failed")
@@ -93,7 +133,7 @@ async function accept(raw: `0x02${string}`) {
   transaction = {
     ...shared,
     hash,
-    nonce: toHex(tx.nonce ?? 0),
+    nonce: toHex(nonce),
     value: "0x0",
     gas: toHex(tx.gas ?? 0n),
     input: tx.data,
@@ -101,7 +141,7 @@ async function accept(raw: `0x02${string}`) {
     maxFeePerGas: toHex(tx.maxFeePerGas ?? 0n),
     maxPriorityFeePerGas: toHex(tx.maxPriorityFeePerGas ?? 0n),
   }
-  receipt = {
+  const receipt = {
     ...shared,
     contractAddress: address,
     transactionHash: hash,
@@ -111,10 +151,20 @@ async function accept(raw: `0x02${string}`) {
     logs: [],
     logsBloom: toHex(0, { size: 256 }),
   }
+  sent.set(hash, { nonce, receipt, transaction })
+  simulation.nonce = nonce + 1
   if (simulation.ambiguous) {
     throw new Error("PRIVATE_TRANSPORT_ERROR")
   }
   return hash
+}
+
+/** Starts over with an empty chain, for test files with several tests. */
+export function resetNetwork(chainId = initial.chainId) {
+  Object.assign(simulation, initial, { chainId })
+  sent.clear()
+  waiting.count = 0
+  waiting.onPause = undefined
 }
 
 // Read the actual storage left by the most recent synthetic creation. No RPC
@@ -156,7 +206,7 @@ function pinned(blockId: Pin) {
 async function readValue(params: [{ to: Address; data: Hex }, Pin]) {
   const [tx, id] = params
   pinned(id)
-  deepStrictEqual(tx, { to: address, data: tx.data, gas: "0x493e0", from: zeroAddress })
+  deepStrictEqual({ ...tx, to: tx.to.toLowerCase() }, { to: address, data: tx.data, gas: "0x493e0", from: zeroAddress })
   views.calls += 1
   if (views.mode === "unavailable") {
     throw new Error("PRIVATE_RPC_FAILURE")
@@ -174,6 +224,26 @@ async function readValue(params: [{ to: Address; data: Hex }, Pin]) {
   return views.mode === "trailingData" ? `${value.data}ff` : value.data
 }
 
+// Without receipts nothing is mined, so the oldest sent transaction is still the next one.
+const minedCount = () =>
+  simulation.receiptVisible
+    ? simulation.nonce
+    : Math.min(simulation.nonce, ...Array.from(sent.values(), (s) => s.nonce))
+
+function lookup(hash: Hex) {
+  const found = sent.get(hash)?.transaction
+  if (!found || simulation.forgotten) {
+    return null
+  }
+  return {
+    ...found,
+    ...(simulation.behind === "transaction" ? { blockHash: null, blockNumber: null, transactionIndex: null } : {}),
+    ...(simulation.alteredInput ? { input: "0xdead" } : {}),
+  }
+}
+
+class RpcRefusal extends Error {}
+
 function rpc(method: string, params: Hex[]) {
   switch (method) {
     case "eth_chainId":
@@ -181,12 +251,15 @@ function rpc(method: string, params: Hex[]) {
     case "eth_getBalance":
       return toHex(simulation.balance)
     case "eth_getTransactionCount":
-      return toHex(simulation.nonce)
+      return toHex(String(params[1]) === "latest" ? minedCount() : simulation.nonce)
     case "eth_maxPriorityFeePerGas":
       return toHex(simulation.priorityFeePerGas)
     case "eth_gasPrice":
       return gasPrice
     case "eth_estimateGas":
+      if (simulation.creationReverts) {
+        throw new RpcRefusal("execution reverted: PRIVATE_REASON")
+      }
       return toHex(simulation.gas)
     case "eth_blockNumber":
       return "0x11"
@@ -200,19 +273,18 @@ function rpc(method: string, params: Hex[]) {
           : {}),
       }
     case "eth_getCode":
-      if (params[0]?.toLowerCase() !== address) {
+      if (params[0]?.toLowerCase() !== address || simulation.behind === "code") {
         return "0x"
       }
       return simulation.alteredRuntime ? "0xabcd" : runtime
     case "eth_sendRawTransaction":
       return accept(params[0] as `0x02${string}`)
     case "eth_getTransactionByHash":
-      return simulation.alteredInput ? { ...transaction, input: "0xdead" } : transaction
-    case "eth_getTransactionReceipt":
-      if (!simulation.receiptVisible) {
-        return null
-      }
-      return { ...receipt, status: simulation.revert ? "0x0" : "0x1" }
+      return lookup(params[0])
+    case "eth_getTransactionReceipt": {
+      const receipt = simulation.receiptVisible && sent.get(params[0])?.receipt
+      return receipt ? { ...receipt, status: simulation.revert ? "0x0" : "0x1" } : null
+    }
     default:
       throw new Error("Unimplemented local RPC method")
   }
@@ -234,17 +306,27 @@ export const httpSpy = spyOn(globalThis, "fetch").mockImplementation(
           return Response.json({ jsonrpc: "2.0", id, result: "0xabcd" })
         }
       }
-      const result = method === "eth_call" ? await readValue(params) : await rpc(method, params)
-      return Response.json({ jsonrpc: "2.0", id, result })
+      try {
+        const result = method === "eth_call" ? await readValue(params) : await rpc(method, params)
+        return Response.json({ jsonrpc: "2.0", id, result })
+      } catch (error) {
+        if (error instanceof RpcRefusal) {
+          return Response.json({ jsonrpc: "2.0", id, error: { code: 3, message: error.message } })
+        }
+        throw error
+      }
     },
     { preconnect: localFetch.preconnect }
   )
 )
 
 export const repo = {
-  mode: "pending" as "pending" | "error" | "altered" | "match" | "similar" | "busy" | "wrongTx",
+  /** "absent" has no public record yet. With "silent" the answer to a submission gets lost as well. */
+  mode: "pending" as "pending" | "error" | "altered" | "match" | "similar" | "busy" | "wrongTx" | "absent" | "silent",
   submissions: 0,
   reads: 0,
+  /** Holds the answer to a submission back until it is done. */
+  onSubmit: undefined as (() => Promise<void>) | undefined,
 }
 const verificationId = crypto.randomUUID()
 let submitted:
@@ -257,7 +339,7 @@ let submitted:
 
 // Synthetic Sourcify V2 boundary. Fail on an unexpected destination before any
 // transport. Never print the submitted Standard JSON, signed bytes or ticket.
-function publication(url: URL, type: string, body?: string) {
+async function publication(url: URL, type: string, body?: string) {
   if (url.origin !== "https://sourcify.dev" || type !== "sourcify") {
     throw new Error("Wrong verification service")
   }
@@ -275,6 +357,10 @@ function publication(url: URL, type: string, body?: string) {
       throw new Error("Wrong artifact")
     }
     submitted = input
+    await repo.onSubmit?.()
+    if (repo.mode === "silent") {
+      throw new Error("PRIVATE_TRANSPORT_ERROR")
+    }
     return { status: 202, text: JSON.stringify({ verificationId }) }
   }
   repo.reads += 1
@@ -293,6 +379,9 @@ function publication(url: URL, type: string, body?: string) {
   }
   if (!submitted || url.pathname.toLowerCase() !== path || !url.searchParams.get("fields")?.includes("stdJsonInput")) {
     throw new Error("Wrong readback")
+  }
+  if (repo.mode === "absent" || repo.mode === "silent") {
+    return { status: 404, text: "PRIVATE_PROVIDER" }
   }
   const stdJsonInput = structuredClone(submitted.stdJsonInput)
   if (repo.mode === "altered") {

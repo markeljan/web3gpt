@@ -26,7 +26,7 @@ export const isUnknownPage = (pathname: string): boolean => {
   ) {
     return false
   }
-  return !(segments.length === 2 && (segments[0] === "chat" || segments[0] === "share") && Boolean(segments[1]))
+  return !(segments.length === 2 && ["chat", "deploy", "share"].includes(segments[0]) && Boolean(segments[1]))
 }
 
 /** Markdown error body with a real 404 status, for agents that send `Accept: text/markdown`. */

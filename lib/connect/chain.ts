@@ -1,15 +1,17 @@
 import "server-only"
 import type { Address, Hash, Hex } from "viem"
 import {
+  BaseError,
   createPublicClient,
+  ExecutionRevertedError,
+  getAddress,
   getContractAddress,
   http,
   isAddressEqual,
   keccak256,
-  serializeTransaction,
+  TransactionNotFoundError,
   TransactionReceiptNotFoundError,
 } from "viem"
-import { privateKeyToAccount } from "viem/accounts"
 import { withGasHeadroom } from "@/lib/agent-hub/gas"
 import { getChainById } from "@/lib/config"
 import type { Expected } from "@/lib/connect/artifacts"
@@ -17,24 +19,41 @@ import { rpcFetch } from "@/lib/connect/outbound"
 import { matchesRuntime } from "@/lib/connect/runtime"
 import { networks } from "@/lib/connect/schema"
 import { ConnectError } from "@/lib/connect/storage"
-import { checkedSignature, matchesQuote, unsigned } from "@/lib/connect/transaction"
 import { ETHERSCAN_V2_URLS } from "@/lib/etherscan"
-import { agentSepolia, agentSponsorAddress, getDeployerAccount } from "@/lib/solidity/agent-deployer"
+import { connectDeployer, getDeployerAccount, NONCE_RESERVATION_SECONDS } from "@/lib/solidity/agent-deployer"
 import { getDeploymentRpcUrls } from "@/lib/solidity/deployment-transport"
 
 const trailingSlash = /\/$/u
-const prefix = /^0x/iu
-const testKey = /^0x[0-9a-f]{64}$/iu
-// Creating a contract on Sepolia takes six to seven times more gas since the
-// Glamsterdam upgrade (EIP-8037). Its limit covers about the same contracts as
-// before. What a deployment may cost is bounded by the budgets below, not by this.
-const maxGas = (chainId: number) => (chainId === agentSepolia ? 20000000n : 3000000n)
-const maxFee = 150000000000n
-const totalBudget = (chainId: number) => (chainId === 80_002 ? 100000000000000000n : 30000000000000000n)
+const gwei = 1_000_000_000n
+
+// What W3GPT's wallet pays for, on each testnet. `cost` is the most for one
+// deployment. In gwei, `daily` is the most for all of them in a day, and `share` the
+// part of it that one account can use. Creating a contract on Sepolia takes six to
+// seven times more gas since the Glamsterdam upgrade (EIP-8037), so its limits cover
+// about the same contracts as the ones on Amoy, where fees of over 100 gwei are normal.
+type Budget = { gas: bigint; fee: bigint; cost: bigint; daily: number; share: number }
+const budgets = {
+  80002: {
+    gas: 3_000_000n,
+    fee: 500n * gwei,
+    cost: 500_000_000n * gwei,
+    daily: 2_500_000_000,
+    share: 1_000_000_000,
+  },
+  11155111: { gas: 20_000_000n, fee: 150n * gwei, cost: 5_000_000n * gwei, daily: 250_000_000, share: 100_000_000 },
+} satisfies Record<(typeof networks)[number], Budget>
+
+function supported(id: number) {
+  const known = networks.find((candidate) => candidate === id)
+  if (!known) {
+    throw new ConnectError("WRONG_CHAIN")
+  }
+  return known
+}
 
 export function chainFor(id: number) {
-  const chain = getChainById(id)
-  if (!(networks.some((n) => n === id) && chain?.testnet === true)) {
+  const chain = getChainById(supported(id))
+  if (chain?.testnet !== true) {
     throw new ConnectError("WRONG_CHAIN")
   }
   return chain
@@ -47,44 +66,15 @@ export function network(id: number) {
     name,
     symbol: nativeCurrency.symbol,
     explorer: ETHERSCAN_V2_URLS[id].explorerUrl.replace(trailingSlash, ""),
-    maxCostWei: String(totalBudget(id)),
+    maxCostWei: String(budgetOf(id).cost),
   }
 }
 
-export const agentCostCap = 1_000_000_000_000_000n
-// The existing dedicated testnet key remains independent. This key must only
-// ever own disposable test funds. No connector route accepts a private key or an RPC URL.
-function account() {
-  const key = process.env.W3GPT_CONNECT_TESTNET_KEY
-  if (process.env.VERCEL_ENV === "preview" || !(key && testKey.test(key))) {
-    throw new ConnectError("DEPLOY_DISABLED")
-  }
-  for (const existing of [process.env.DEPLOYER_PRIVATE_KEY, process.env.HUB_DEPLOYER_PRIVATE_KEY]) {
-    if (existing && key.slice(2).toLowerCase() === existing.trim().replace(prefix, "").toLowerCase()) {
-      throw new ConnectError("DEPLOY_DISABLED")
-    }
-  }
-  try {
-    return privateKeyToAccount(key as Hex)
-  } catch {
-    // biome-ignore lint/style/useErrorCause: Never retain a signing exception that may contain a private key.
-    throw new ConnectError("DEPLOY_DISABLED")
-  }
-}
-export function estimationEnabled() {
-  try {
-    account()
-    return true
-  } catch {
-    return false
-  }
-}
-export const walletEnabled = () =>
-  process.env.VERCEL_ENV !== "preview" && process.env.W3GPT_CONNECT_WALLET === "testnet"
-export const signingEnabled = () => process.env.W3GPT_CONNECT_SEND === "testnet" && estimationEnabled()
+export const budgetOf = (id: number): Budget => budgets[supported(id)]
+export const costInGwei = (wei: string) => Number((BigInt(wei) + gwei - 1n) / gwei)
 
 // Use one transport per operation. Never retry a broadcast or switch providers
-// between checking chain identity and broadcasting the signed bytes.
+// between checking the chain and broadcasting the signed bytes, which also name it.
 export async function rpc(id: number) {
   const chain = chainFor(id)
   const override = id === 80_002 ? process.env.POLYGON_AMOY_RPC_URL : process.env.W3GPT_CONNECT_SEPOLIA_RPC_URL
@@ -103,6 +93,7 @@ export async function rpc(id: number) {
   }
   return client
 }
+type Client = Awaited<ReturnType<typeof rpc>>
 
 export type Quote = {
   chainId: number
@@ -112,213 +103,153 @@ export type Quote = {
   maxFeePerGas: string
   maxPriorityFeePerGas: string
   maxCostWei: string
-  valueWei: "0"
-  to: null
-  dataHash: Hash
   expectedAddress: Address
-  unsignedTxHash: Hash
 }
 
-function checkCost(gas: bigint, fee: bigint, tip: bigint, balance: bigint, chainId: number) {
-  if (
-    gas < 53000n ||
-    gas > maxGas(chainId) ||
-    fee <= 0n ||
-    fee > maxFee ||
-    tip < 0n ||
-    tip > fee ||
-    gas * fee > totalBudget(chainId) ||
-    gas * fee > balance
-  ) {
-    throw new ConnectError("COST_LIMIT")
+async function creationGas(client: Client, address: Address, data: Hex) {
+  try {
+    return await client.estimateGas({ account: address, data, value: 0n })
+  } catch (error) {
+    if (error instanceof BaseError && error.walk((cause) => cause instanceof ExecutionRevertedError)) {
+      // biome-ignore lint/style/useErrorCause: The RPC error contains the creation bytecode and its arguments.
+      throw new ConnectError("CREATION_REVERTED")
+    }
+    throw error
   }
 }
 
-async function conditions(client: Awaited<ReturnType<typeof rpc>>, address: Address, data: Hex) {
+async function conditions(client: Client, address: Address, data: Hex) {
   const [nonce, balance, gas, fees, code] = await Promise.all([
     client.getTransactionCount({ address, blockTag: "pending" }),
     client.getBalance({ address, blockTag: "pending" }),
-    client.estimateGas({ account: address, data, value: 0n }),
+    creationGas(client, address, data),
     client.estimateFeesPerGas({ type: "eip1559" }),
     client.getCode({ address }),
   ])
   if (code && code !== "0x") {
     throw new ConnectError("DEPLOY_DISABLED")
   }
-  if (!Number.isSafeInteger(nonce) || nonce < 0) {
+  const { maxFeePerGas: fee, maxPriorityFeePerGas: tip } = fees
+  if (!Number.isSafeInteger(nonce) || nonce < 0 || gas < 53000n || fee <= 0n || tip < 0n || tip > fee) {
     throw new ConnectError("UNAVAILABLE")
   }
-  return { nonce, balance, gas, fees }
+  return { nonce, balance, gas: withGasHeadroom(gas), fee, tip }
 }
 
-function agentAddress(chainId: number) {
-  if (chainId !== agentSepolia) {
-    throw new ConnectError("WRONG_CHAIN")
-  }
-  const address = agentSponsorAddress()
-  if (!address) {
+// Math.min cannot compare bigint amounts.
+const smaller = (a: bigint, b: bigint) => (a < b ? a : b)
+
+/**
+ * Estimates a creation by W3GPT's wallet and returns what signs exactly that
+ * transaction. Nothing is signed here, and nothing after it can change a field.
+ */
+export async function prepareCreation(chainId: number, data: Hex) {
+  const budget = budgetOf(chainId)
+  const account = connectDeployer()
+  if (!account) {
     throw new ConnectError("DEPLOY_DISABLED")
   }
-  return address
-}
-
-function agentCost(cost: bigint) {
-  if (cost > agentCostCap) {
+  const client = await rpc(chainId)
+  const { nonce, balance, gas, fee: estimated, tip } = await conditions(client, account, data)
+  if (gas > budget.gas || estimated > budget.fee || gas * estimated > budget.cost) {
     throw new ConnectError("COST_LIMIT")
   }
-}
-
-export async function estimate(chainId: number, data: Hex, walletAddress?: Address, sponsor?: "w3gpt"): Promise<Quote> {
-  if (sponsor && walletAddress) {
-    throw new ConnectError("INVALID_REQUEST")
+  if (gas * estimated > balance) {
+    throw new ConnectError("WALLET_EMPTY")
   }
-  if (walletAddress && !walletEnabled()) {
-    throw new ConnectError("DEPLOY_DISABLED")
-  }
-  const address = sponsor ? agentAddress(chainId) : (walletAddress ?? account().address)
-  const client = await rpc(chainId)
-  const { nonce, balance, gas, fees } = await conditions(client, address, data)
-  const gasLimit = withGasHeadroom(gas)
-  const { maxFeePerGas: estimateFee, maxPriorityFeePerGas: tip } = fees
-  checkCost(gasLimit, estimateFee, tip, balance, chainId)
-  let fee = estimateFee
-  if (sponsor) {
-    agentCost(gasLimit * estimateFee)
-    // A review can span several blocks. Budget up to twice the estimated
-    // base component in the preview only. Never raise a tip or a signed cap.
-    const budget = balance < agentCostCap ? balance : agentCostCap
-    const available = budget / gasLimit
-    const padded = estimateFee + (estimateFee - tip)
-    // biome-ignore lint/complexity/useMathMinMax: Math.min cannot compare bigint amounts.
-    fee = padded < available ? padded : available
-    checkCost(gasLimit, fee, tip, balance, chainId)
-    agentCost(gasLimit * fee)
-  }
-  const quote = {
-    account: address,
+  // The base fee can rise before the transaction is mined. Offer twice the estimated one
+  // where the budget has room. The network charges only what the block asks for.
+  const fee = smaller(estimated + (estimated - tip), smaller(balance, budget.cost) / gas)
+  const quote: Quote = {
+    account,
     chainId,
     nonce,
-    gas: String(gasLimit),
+    gas: String(gas),
     maxFeePerGas: String(fee),
     maxPriorityFeePerGas: String(tip),
-    maxCostWei: String(gasLimit * fee),
-    valueWei: "0",
-    to: null,
-    dataHash: keccak256(data),
-    expectedAddress: getContractAddress({ from: address, nonce: BigInt(nonce) }),
-  } as const
-  return { ...quote, unsignedTxHash: keccak256(serializeTransaction(unsigned(quote, data))) }
-}
-
-// Only these three observations come from a successful RPC preflight before
-// signing. Keep timeouts, grant failures and payload mismatches separate.
-export class QuoteChanged extends ConnectError {
-  readonly reason: "nonce_changed" | "gas_limit_exceeded" | "fee_cap_exceeded"
-
-  constructor(reason: QuoteChanged["reason"]) {
-    super("STALE_PLAN")
-    this.reason = reason
+    maxCostWei: String(gas * fee),
+    expectedAddress: getContractAddress({ from: account, nonce: BigInt(nonce) }),
   }
-}
-
-async function recheck(quote: Quote, data: Hex) {
-  if (!matchesQuote(quote, data)) {
-    throw new ConnectError("STALE_PLAN")
-  }
-  const tx = unsigned(quote, data)
-  const client = await rpc(quote.chainId)
-  const { nonce, balance, gas, fees } = await conditions(client, quote.account, data)
-  if (nonce !== quote.nonce) {
-    throw new QuoteChanged("nonce_changed")
-  }
-  if (gas > tx.gas) {
-    throw new QuoteChanged("gas_limit_exceeded")
-  }
-  if (fees.maxFeePerGas > tx.maxFeePerGas) {
-    throw new QuoteChanged("fee_cap_exceeded")
-  }
-  checkCost(tx.gas, tx.maxFeePerGas, tx.maxPriorityFeePerGas, balance, quote.chainId)
-  return client
-}
-
-function transport(client: Awaited<ReturnType<typeof rpc>>, quote: Quote, signed: Hex) {
-  const txHash = keccak256(signed)
   return {
-    txHash,
-    broadcast: async () => {
-      if ((await client.getChainId()) !== quote.chainId) {
-        throw new ConnectError("WRONG_CHAIN")
+    quote,
+    sign: async () => {
+      const signer = getDeployerAccount()
+      if (!isAddressEqual(signer.address, account) || connectDeployer() !== account) {
+        throw new ConnectError("DEPLOY_DISABLED")
       }
-      const result = await client.sendRawTransaction({ serializedTransaction: signed })
-      if (result !== txHash) {
-        throw new ConnectError("AMBIGUOUS")
+      const signed = await signer.signTransaction({
+        type: "eip1559",
+        chainId,
+        nonce,
+        gas,
+        maxFeePerGas: fee,
+        maxPriorityFeePerGas: tip,
+        value: 0n,
+        data,
+      })
+      const txHash = keccak256(signed)
+      return {
+        txHash,
+        broadcast: async () => {
+          if ((await client.sendRawTransaction({ serializedTransaction: signed })) !== txHash) {
+            throw new ConnectError("AMBIGUOUS")
+          }
+        },
       }
     },
   }
 }
 
-function deploymentSigner(quote: Quote, sponsor?: "w3gpt") {
-  if (sponsor) {
-    if (!isAddressEqual(agentAddress(quote.chainId), quote.account)) {
-      throw new ConnectError("STALE_PLAN")
-    }
-    agentCost(BigInt(quote.maxCostWei))
-    return getDeployerAccount()
-  }
-  if (!signingEnabled()) {
-    throw new ConnectError("DEPLOY_DISABLED")
-  }
-  const signer = account()
-  if (!isAddressEqual(quote.account, signer.address)) {
-    throw new ConnectError("STALE_PLAN")
-  }
-  return signer
-}
-
-export async function prepareSend(quote: Quote, data: Hex, sponsor?: "w3gpt") {
-  deploymentSigner(quote, sponsor)
-  const client = await recheck(quote, data)
-  return async () => {
-    const signer = deploymentSigner(quote, sponsor)
-    const signed = await signer.signTransaction(unsigned(quote, data))
-    return transport(client, quote, signed)
-  }
-}
-
-export async function checkWalletRequest(quote: Quote, data: Hex) {
-  if (!walletEnabled()) {
-    throw new ConnectError("DEPLOY_DISABLED")
-  }
-  await recheck(quote, data)
-}
-export async function prepareWalletSend(quote: Quote, data: Hex, signed: string) {
-  if (!walletEnabled()) {
-    throw new ConnectError("DEPLOY_DISABLED")
-  }
-  const canonical = await checkedSignature(quote, data, signed)
-  if (!canonical) {
-    throw new ConnectError("INVALID_SIGNATURE")
-  }
-  const client = await recheck(quote, data)
-  return transport(client, quote, canonical)
-}
-
-export async function evidence({ quote, metadata, immutableReferences }: Expected & { quote: Quote }, txHash: Hash) {
-  const client = await rpc(quote.chainId)
-  const receipt = await client.getTransactionReceipt({ hash: txHash }).catch((error) => {
+const receiptOf = (client: Client, hash: Hash) =>
+  client.getTransactionReceipt({ hash }).catch((error) => {
     if (error instanceof TransactionReceiptNotFoundError) {
       return null
     }
     throw error
   })
+
+// A transaction without a receipt can still be mined, unless another one used its nonce or
+// the network lost it. Neither is judged while the nonce is reserved. The answers can come
+// from different nodes, so a single one that doesn't know the transaction proves nothing.
+async function isGone(client: Client, { account: address, nonce }: Quote, hash: Hash, createdAt: number) {
+  if (Date.now() - createdAt < NONCE_RESERVATION_SECONDS * 1000) {
+    return false
+  }
+  const [known, mined, waiting] = await Promise.all([
+    client.getTransaction({ hash }).then(
+      () => true,
+      (error) => {
+        if (error instanceof TransactionNotFoundError) {
+          return false
+        }
+        throw error
+      }
+    ),
+    client.getTransactionCount({ address, blockTag: "latest" }),
+    client.getTransactionCount({ address, blockTag: "pending" }),
+  ])
+  // What still waits with this nonce can be this transaction. When nothing does, the next
+  // deployment gets the same nonce, and the chain accepts each one only once.
+  if (known || (mined <= nonce && waiting > nonce)) {
+    return false
+  }
+  return !(await receiptOf(client, hash))
+}
+
+type Sent = Expected & { quote: Quote; createdAt?: number }
+export async function evidence({ quote, metadata, immutableReferences, createdAt = 0 }: Sent, txHash: Hash) {
+  const client = await rpc(quote.chainId)
+  const receipt = await receiptOf(client, txHash)
   if (!receipt) {
-    return { status: "pending" } as const
+    const gone = await isGone(client, quote, txHash, createdAt)
+    return gone ? ({ status: "dropped", costWei: "0" } as const) : ({ status: "pending" } as const)
   }
   if (receipt.transactionHash !== txHash || receipt.to !== null || !isAddressEqual(receipt.from, quote.account)) {
     return { status: "mismatch" } as const
   }
+  const costWei = String(receipt.gasUsed * receipt.effectiveGasPrice)
   if (receipt.status === "reverted") {
-    return { status: "reverted" } as const
+    return { status: "reverted", costWei } as const
   }
   const address = receipt.contractAddress
   if (receipt.status !== "success" || !address || !isAddressEqual(address, quote.expectedAddress)) {
@@ -331,12 +262,13 @@ export async function evidence({ quote, metadata, immutableReferences }: Expecte
     client.getBlock({ blockNumber: receipt.blockNumber }),
   ])
   const confirmations = height - receipt.blockNumber + 1n
-  if (confirmations < 2n || block.hash !== receipt.blockHash) {
+  // A node that is behind has no code yet and names no block for the transaction, or an
+  // orphaned one. That says nothing about the contract, so ask again.
+  if (confirmations < 2n || [block.hash, tx.blockHash].some((hash) => hash !== receipt.blockHash) || !code) {
     return { status: "pending" } as const
   }
   if (
     tx.hash !== txHash ||
-    tx.blockHash !== receipt.blockHash ||
     tx.to !== null ||
     tx.chainId !== quote.chainId ||
     !isAddressEqual(tx.from, quote.account) ||
@@ -346,16 +278,16 @@ export async function evidence({ quote, metadata, immutableReferences }: Expecte
     tx.maxFeePerGas !== BigInt(quote.maxFeePerGas) ||
     tx.maxPriorityFeePerGas !== BigInt(quote.maxPriorityFeePerGas) ||
     keccak256(tx.input) !== metadata.initCodeHash ||
-    !(code && matchesRuntime(code, metadata.runtimeBytecodeHash, immutableReferences))
+    !matchesRuntime(code, metadata.runtimeBytecodeHash, immutableReferences)
   ) {
     return { status: "mismatch" } as const
   }
   return {
     status: "confirmed",
-    address,
+    address: getAddress(address),
     blockNumber: String(receipt.blockNumber),
     blockHash: receipt.blockHash,
     confirmations: String(confirmations),
-    costWei: String(receipt.gasUsed * receipt.effectiveGasPrice),
+    costWei,
   } as const
 }

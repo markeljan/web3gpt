@@ -8,6 +8,7 @@ import type { Build, CompileInput, TestCase } from "@/lib/connect/schema"
 import { ConnectError, DAY, hash, limit, put, read } from "@/lib/connect/storage"
 import { compileInSandbox, testInSandbox } from "@/lib/connect/worker"
 import { getChainEvmTarget } from "@/lib/solidity/compiler-version"
+import { constructorReadsCaller } from "@/lib/solidity/constructor-caller"
 
 export const sha256 = (text: string): `0x${string}` => `0x${hash(text)}`
 export const initCode = (build: Build) => concatHex([build.creation, build.constructorData])
@@ -58,6 +59,10 @@ export async function findBuild(principal: Principal, id: string) {
   return artifact
 }
 
+// With `Ownable(msg.sender)` the contract would belong to W3GPT's wallet for good.
+const callerNote =
+  "The constructor reads its caller. With deploy_contract that is W3GPT’s wallet, which then owns or receives whatever goes to msg.sender or tx.origin. Pass the owner, admins and recipients as constructor arguments instead."
+
 export async function compile(principal: Principal, input: CompileInput) {
   if (input.constructorArgs?.some((value) => !value.isWellFormed())) {
     throw new ConnectError("INVALID_REQUEST")
@@ -79,7 +84,12 @@ export async function compile(principal: Principal, input: CompileInput) {
   const artifact = { metadata, build, expiresAt: Date.now() + DAY * 1000 }
   const stored = await put(artifactKey(principal, metadata.artifactId), artifact, DAY)
   const current = stored ? artifact : await findBuild(principal, metadata.artifactId)
-  return { ...current.metadata, expiresAt: current.expiresAt, diagnostics: build.diagnostics }
+  return {
+    ...current.metadata,
+    expiresAt: current.expiresAt,
+    diagnostics: build.diagnostics,
+    ...(constructorReadsCaller(build.creation, build.runtime) ? { deployerNote: callerNote } : {}),
+  }
 }
 
 // A test record is bound to its runner semantics as well as its suite. Each

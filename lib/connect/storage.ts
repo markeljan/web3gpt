@@ -4,7 +4,7 @@ import type { Diagnostic } from "@/lib/connect/schema"
 import { redis } from "@/lib/redis"
 
 export const DAY = 86_400
-export const grantLifetime = 7 * DAY
+export const grantLifetime = 90 * DAY
 
 export const messages = {
   NOT_CONFIGURED: "This W3GPT connector is not enabled on this origin.",
@@ -31,17 +31,24 @@ export const messages = {
     "Creation failed in the local EVM. The diagnostic says how. Fix the constructor and compile again.",
   UNSUPPORTED_ARTIFACT: "Provide one named, deployable contract within EVM size limits and without external libraries.",
   SANDBOX_FAILED: "Compiler worker unavailable or resource limit reached. Try a smaller contract or fewer tests.",
-  TEST_FAILED:
-    "Run a fresh passing test suite against this exact artifact with the current runner before requesting deployment.",
+  TEST_FAILED: "Run a fresh passing test suite against this exact artifact with the current runner before deploying.",
   WRONG_CHAIN: "The requested network, artifact or RPC chain does not match.",
-  INVALID_SIGNATURE:
-    "The signed transaction does not match the approved account and every field. Nothing was broadcast.",
-  DEPLOY_DISABLED: "Testnet deployment is disabled. No transaction was sent.",
-  VERIFY_DISABLED: "Explorer verification is not configured.",
-  COST_LIMIT: "This estimate exceeds the testnet gas limit, spending limit or available balance.",
-  STALE_PLAN: "The approval window or transaction changed. Check status before requesting a new preview.",
-  REQUEST_CONFLICT: "This request ID is already bound to another plan.",
-  ALREADY_USED: "This approval was already used. Check the existing deployment status.",
+  DEPLOY_DISABLED: "Deployment by W3GPT’s wallet is off on this host. Nothing was sent.",
+  VERIFY_DISABLED: "Source publication is not configured on this host. Nothing was published.",
+  LINK_DISABLED: "Links for deploying from an own wallet are off on this host. Nothing was published.",
+  COST_LIMIT:
+    "This deployment needs more gas or a higher fee than W3GPT’s wallet pays for on this testnet. Nothing was sent. Make the contract smaller, use the other testnet or wait for lower fees. The person can also choose their own wallet with create_deploy_link.",
+  WALLET_EMPTY:
+    "W3GPT’s wallet does not hold enough on this testnet right now. Nothing was sent. Use the other testnet or try later. The person can also choose their own wallet with create_deploy_link.",
+  DEPLOY_LIMIT:
+    "This account reached its hourly limit for deployments by W3GPT’s wallet. Nothing was sent. Try again later.",
+  DAILY_LIMIT:
+    "W3GPT’s wallet reached its daily budget for this testnet, or this account its share of it. Nothing was sent. Use the other testnet or try tomorrow. The person can also choose their own wallet with create_deploy_link.",
+  BUSY: "Other deployments are using W3GPT’s wallet. Nothing was signed. Try again in a minute with the same requestId.",
+  CREATION_REVERTED:
+    "The network says that this creation would revert, although it passed in the local EVM. Nothing was sent. Check values that depend on the network or the caller and calls to other contracts.",
+  REQUEST_CONFLICT: "This request ID already belongs to another build, test or network.",
+  ALREADY_USED: "This request was already answered. Start again from your assistant.",
   NOT_CONFIRMED: "No matching confirmed contract-creation receipt and runtime code yet.",
   AMBIGUOUS: "The outcome is uncertain. Check status using the same ID. Do not send again.",
   UNAVAILABLE: "A required service is unavailable. Check status before retrying.",
@@ -132,8 +139,49 @@ export async function put(name: string, value: unknown, ttl: number) {
   const key = keyFor(name)
   return (await redis.set(key, seal(key, value), { nx: true, ex: ttl })) === "OK"
 }
+// Overwrites. Only for a record that a claim keeps everyone else away from.
+export async function replace(name: string, value: unknown, ttl: number) {
+  const key = keyFor(name)
+  await redis.set(key, seal(key, value), { ex: ttl })
+}
 export async function remove(name: string) {
   await redis.del(keyFor(name))
+}
+
+/** What a deployment counts for, in gwei, on the day it was made. */
+export type Spending = { chainId: number; owner: string; day: number; amount: number }
+const today = () => Math.floor(Date.now() / (1000 * DAY))
+const counters = ({ chainId, owner, day }: Spending) =>
+  [`spend:${chainId}:${day}`, `spend:${chainId}:${owner}:${day}`].map(keyFor)
+
+/** Gives back what a deployment did not cost. A day that is over needs no correction. */
+export async function refund(spending: Spending, unused = spending.amount) {
+  if (spending.day === today()) {
+    await Promise.all(counters(spending).map((key) => redis.decrby(key, unused)))
+  }
+}
+
+/**
+ * W3GPT's wallet pays, so all deployments on a network share one budget for each day.
+ * One account gets only a part of it, so that it can't use up the day for everyone.
+ */
+export async function spend(chainId: number, owner: string, amount: number, budget: { daily: number; share: number }) {
+  const spending: Spending = { chainId, owner, amount, day: today() }
+  const [everyone, account] = await Promise.all(
+    counters(spending).map(async (key) => {
+      const total = await redis.incrby(key, amount)
+      if (total === amount) {
+        await redis.expire(key, DAY + 60)
+      }
+      return total
+    })
+  )
+  if (!(everyone > 0 && everyone <= budget.daily && account > 0 && account <= budget.share)) {
+    // A smaller deployment may still fit.
+    await refund(spending)
+    throw new ConnectError("DAILY_LIMIT")
+  }
+  return spending
 }
 
 export async function limit(bucket: string, subject: string, max: number, seconds = 600) {

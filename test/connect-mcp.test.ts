@@ -16,7 +16,7 @@ function call(name: string, args: unknown, headers: Record<string, string> = {})
 }
 
 test("OAuth challenges and strict validation fail before execution", async () => {
-  const noAuth = await call("prepare_deployment", {})
+  const noAuth = await call("deploy_contract", {})
   expect(noAuth.status).toBe(401)
   expect((await noAuth.clone().json()).result._meta["mcp/www_authenticate"]).toContain(
     noAuth.headers.get("www-authenticate")
@@ -33,9 +33,10 @@ test("OAuth challenges and strict validation fail before execution", async () =>
   const noRead = await call("check_deployed_code", {}, onlyBuild.access)
   expect(noRead.status).toBe(403)
   expect(noRead.headers.get("www-authenticate")).toContain("contracts.read")
-  const denied = await call("prepare_deployment", {}, access)
+  const denied = await call("deploy_contract", {}, access)
   expect(denied.status).toBe(403)
-  expect(denied.headers.get("www-authenticate")).toContain("contracts.deploy")
+  // Agreeing to more must not cost what the person allowed before.
+  expect(denied.headers.get("www-authenticate")).toContain('scope="contracts.read contracts.deploy"')
   expect(await denied.text()).toContain("mcp/www_authenticate")
   expect((await call("get_networks", {}, { ...access, origin: "https://unknown.example" })).status).toBe(403)
   const malformed = await call("get_networks", { PRIVATE_SOURCE: "DO_NOT_ECHO" }, access)
@@ -46,6 +47,22 @@ test("OAuth challenges and strict validation fail before execution", async () =>
   expect((await call("sign_transaction", {}, access)).status).toBe(200)
   expect((await call("get_networks", { padding: "x".repeat(99_000) }, access)).status).toBe(413)
 })
+
+test("the tools from before version 2 name their successor and do nothing", async () => {
+  const { access } = await login()
+  for (const [old, successor] of [
+    ["prepare_deployment", "deploy_contract"],
+    ["request_verification", "verify_contract"],
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: two calls, one after the other.
+    const { result } = await (await call(old, { PRIVATE_SOURCE: "DO_NOT_ECHO" }, access)).json()
+    expect(result.isError).toBe(true)
+    expect(result.content[0].text).toContain(successor)
+    expect(JSON.stringify(result)).not.toContain("DO_NOT_ECHO")
+  }
+})
+
+const irreversible = ["create_deploy_link", "deploy_contract", "verify_contract"]
 
 test.each(["legacy", "auto"] as const)(
   "official SDK via loopback HTTP, %s negotiation",
@@ -73,13 +90,14 @@ test.each(["legacy", "auto"] as const)(
         "check_deployed_code",
         "compare_artifacts",
         "compile_contract",
+        "create_deploy_link",
+        "deploy_contract",
         "deployment_status",
         "get_networks",
         "inspect_artifact",
-        "prepare_deployment",
         "read_deployment",
-        "request_verification",
         "run_tests",
+        "verify_contract",
       ])
       for (const tool of listing.tools) {
         expect(tool._meta?.securitySchemes).toBeDefined()
@@ -93,6 +111,8 @@ test.each(["legacy", "auto"] as const)(
             "read_deployment",
           ].includes(tool.name)
         )
+        // This hint makes an assistant ask the person before it uses the tool.
+        expect(tool.annotations?.destructiveHint).toBe(irreversible.includes(tool.name))
         if (tool.name === "read_deployment") {
           expect(tool.annotations?.openWorldHint).toBe(true)
           expect(tool._meta?.securitySchemes).toEqual([

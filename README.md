@@ -94,22 +94,24 @@ deploy and verify it.
 
 ## Connect an AI assistant
 
-Open [W3GPT Connect](https://w3gpt.ai/connect) to copy the MCP URL or choose Claude, Claude Code,
-ChatGPT or Codex. Check whether your host has enabled the connector. Sign in with your W3GPT
-account, start with read and build permissions, and revoke access on the same page.
+Connect Claude, ChatGPT or Codex once, and it writes, tests, deploys and verifies contracts on
+Ethereum Sepolia and Polygon Amoy without leaving the chat. Open
+[W3GPT Connect](https://w3gpt.ai/connect) for the setup steps of each client. Sign in with your
+W3GPT account, choose what the assistant may do, and revoke access on the same page.
 
-[Try a two-file Counter](https://w3gpt.ai/connect/demo) without signing in. An authorized
-assistant can compile up to nine supplied Solidity files with pinned solc, inspect the ABI,
-selectors, storage layout, bytecode size and gas estimates, and test calls from different
-senders. Compare revisions for interface and storage changes or match a testnet address and
-creation receipt against the build. Assertions cover returns, reverts, events and gas. When enabled,
-a human can review and sign a zero-value creation on Polygon Amoy or Ethereum Sepolia
-using a sign-only testnet wallet or an offline signer. Sepolia also supports explicit W3GPT gas
-sponsorship when advertised. For a confirmed Connect deployment, use `read_deployment` to
-compare values such as `count()` and `owner()` at deployment and at the latest block. The
-provider sees the selector and public arguments. Publishing all supplied files to Sourcify or
-Etherscan requires a second review. A verified result means source and bytecode match.
-No security audit is performed.
+- **Build and test.** Up to nine supplied Solidity files with pinned solc, the ABI, selectors,
+  storage layout, bytecode size and gas estimates, and tests in a private EVM with checks for
+  returns, reverts, events and gas. [Try a two-file Counter](https://w3gpt.ai/connect/demo)
+  without signing in.
+- **Deploy.** Ask for it, and Web3GPT's wallet signs, pays and returns the contract's address.
+  There is no approval step on w3gpt.ai. That wallet calls the constructor, so owners and
+  recipients are passed as arguments.
+- **Check.** Read values such as `owner()` at the deployment block and the latest one, compare
+  two builds, or match any testnet address with a build.
+- **Verify.** The source stays private until you ask to publish it on Sourcify or Etherscan. A
+  verified result means that source and bytecode match, not that the contract is safe.
+- **Use your own wallet instead.** Ask for a link. Its page loads the contract and its parameters
+  from IPFS, lets you change them, and deploys from the wallet you connect.
 
 Try the full workflow locally with Bun 1.5 and Node.js 26. The demo needs no accounts, real
 wallets, provider keys or public RPC calls.

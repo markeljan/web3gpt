@@ -1,7 +1,7 @@
 import { useCallback } from "react"
 import { toast } from "sonner"
-import type { Abi, Address, Hash, Hex } from "viem"
-import { publicActions } from "viem"
+import type { Abi, AbiParameter, Address, Hash, Hex } from "viem"
+import { isAddressEqual, publicActions } from "viem"
 import { useAccount, usePublicClient, useWalletClient } from "wagmi"
 import { useGlobalStore } from "@/app/state/global-store"
 import type { GasEstimator } from "@/lib/agent-hub/gas"
@@ -27,20 +27,27 @@ type FinalizeResult = {
   verifyContractConfig?: VerifyContractParams
 }
 
-const LIST_ARGUMENT_REGEX = /(?<=\[)(?=[^"'])(?:.*)(?<=[^"'])(?=\])/u
+type WalletDeployment = {
+  contractName: string
+  sourceCode: string
+  /** Other source files, by the name the contract imports them with. */
+  imports?: Record<string, string>
+  /** Compile exactly these files: fetch no imports and rename nothing. */
+  exact?: boolean
+  /** The constructor's values, once the server has compiled the source and its real parameters are known. */
+  args: (inputs: readonly AbiParameter[]) => unknown[]
+}
 
-const parseConstructorArg = (arg: string): unknown => {
-  if (arg.startsWith("[") && arg.endsWith("]") && LIST_ARGUMENT_REGEX.test(arg)) {
-    return arg
-      .slice(1, -1)
-      .split(",")
-      .map((item) => item.trim())
-  }
-  try {
-    return JSON.parse(arg)
-  } catch {
-    return arg
-  }
+/** What is known about a deployment once the wallet has sent it. */
+export type SentDeployment = {
+  chainId: number
+  transactionHash: Hash
+  transactionExplorerUrl: string
+  /** Missing until the chain confirmed the contract. */
+  contractAddress?: Address
+  explorerUrl?: string
+  /** Missing until W3GPT recorded the deployment. */
+  ipfsUrl?: string
 }
 
 const postJson = async <T>(url: string, body: unknown): Promise<{ ok: boolean; result: T }> => {
@@ -90,6 +97,23 @@ const prepareDeployment = async (body: Record<string, unknown>) => {
   return { abi, artifactId, bytecode, plan: agentHub ?? null, standardJsonInput }
 }
 
+/**
+ * Waits for the transaction that was mined. The wallet can replace the one it sent, to
+ * speed it up or to cancel it, so only the receipt says what happened.
+ */
+const awaitCreation = async (
+  client: LaunchClient,
+  { deployHash, expectedAddress, plan }: { deployHash: Hash; expectedAddress?: Address; plan: AgentHubPlan | null }
+) => {
+  const receipt = await client.waitForTransactionReceipt({ hash: deployHash })
+  const isLaunch = plan && receipt.to && isAddressEqual(receipt.to, plan.address)
+  return {
+    contractAddress: receipt.contractAddress ?? (isLaunch ? expectedAddress : undefined),
+    failed: receipt.status !== "success",
+    transactionHash: receipt.transactionHash,
+  }
+}
+
 /** Has the server read the deployment back from the chain, upload the artifacts and queue verification. */
 const finalizeDeployment = async (body: Record<string, unknown>) => {
   const finalizeLoadingToast = toast.loading("Uploading to IPFS and queuing verification...")
@@ -118,18 +142,19 @@ export function useWalletDeploy() {
     async ({
       contractName,
       sourceCode,
-      constructorArgs,
       imports,
-    }: {
-      contractName: string
-      sourceCode: string
-      constructorArgs: string[]
-      imports?: Record<string, string>
-    }) => {
+      exact,
+      args,
+    }: WalletDeployment): Promise<SentDeployment | undefined> => {
       if (!(viemChain && walletClient && address && chainId)) {
+        toast.error("Connect your wallet to a supported network first")
         return
       }
+      const linkTo = (hash: Hash, type: "address" | "tx") => getExplorerUrl({ hash, type, viemChain })
       const deployLoadingToast = toast.loading("Deploying contract...")
+      // Nothing takes a sent transaction back. If a later step fails, the caller still gets
+      // what is known, so that nobody pays for the same contract twice.
+      let sent: SentDeployment | undefined
 
       try {
         const { abi, artifactId, bytecode, plan, standardJsonInput } = await prepareDeployment({
@@ -138,57 +163,59 @@ export function useWalletDeploy() {
           contractName,
           sourceCode,
           ...(imports ? { sources: imports } : {}),
+          ...(exact ? { exact } : {}),
         })
 
         const estimator = publicClient ?? walletClient
         const { deployHash, expectedAddress } = await sendDeployment(walletClient, {
           abi,
           account: address,
-          args: constructorArgs.map(parseConstructorArg),
+          args: args(abi.find((item) => item.type === "constructor")?.inputs ?? []),
           bytecode,
           estimator,
           plan,
         })
+        sent = { chainId, transactionExplorerUrl: linkTo(deployHash, "tx"), transactionHash: deployHash }
 
-        const transactionReceipt = await walletClient.waitForTransactionReceipt({
-          hash: deployHash,
-        })
-
-        if (transactionReceipt.status !== "success") {
-          toast.error("Failed to receive enough confirmations")
+        const created = await awaitCreation(walletClient, { deployHash, expectedAddress, plan })
+        if (created.failed) {
+          toast.error("The transaction failed on the network, so there is no contract.")
           return
         }
-
-        const createdAddress = transactionReceipt.contractAddress ?? expectedAddress
+        const { contractAddress: createdAddress, transactionHash } = created
+        const transactionExplorerUrl = linkTo(transactionHash, "tx")
+        sent = { chainId, transactionExplorerUrl, transactionHash }
         if (!createdAddress) {
           throw new Error("The transaction succeeded but did not create a contract")
         }
+        const explorerUrl = linkTo(createdAddress, "address")
+        sent = { ...sent, contractAddress: createdAddress, explorerUrl }
 
         // Not awaited: the second wallet prompt must not hold up the links below.
         if (plan?.launchPath === "direct") {
-          recordLaunchInHub(walletClient, { account: address, deployHash, estimator, plan }).catch(() => undefined)
+          const launch = { account: address, deployHash: transactionHash, estimator, plan }
+          recordLaunchInHub(walletClient, launch).catch(() => undefined)
         }
 
         const finalized = await finalizeDeployment({
           artifactId,
           chainId,
           contractAddress: createdAddress,
-          deployHash,
+          deployHash: transactionHash,
         })
         toast.success("Uploaded to IPFS successfully!")
 
-        // The server read the address back from the chain; prefer its answer.
-        const contractAddress = finalized.contractAddress ?? createdAddress
         const deploymentData: LastDeploymentData = {
           abi,
           chainId,
-          contractAddress,
-          explorerUrl: finalized.explorerUrl || getExplorerUrl({ hash: contractAddress, type: "address", viemChain }),
+          // The server read the address back from the chain; prefer its answer.
+          contractAddress: finalized.contractAddress ?? createdAddress,
+          explorerUrl: finalized.explorerUrl || explorerUrl,
           ipfsUrl: finalized.ipfsUrl,
           sourceCode,
           standardJsonInput,
-          transactionExplorerUrl: getExplorerUrl({ hash: deployHash, type: "tx", viemChain }),
-          transactionHash: deployHash,
+          transactionExplorerUrl,
+          transactionHash,
           verifyContractConfig: finalized.verifyContractConfig,
           walletAddress: address,
         }
@@ -199,6 +226,7 @@ export function useWalletDeploy() {
       } catch (error) {
         const message = error instanceof Error ? error.message.split("\n")[0] : "Failed to deploy contract"
         toast.error(message)
+        return sent
       } finally {
         toast.dismiss(deployLoadingToast)
       }

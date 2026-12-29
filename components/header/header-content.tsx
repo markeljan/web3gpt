@@ -9,8 +9,8 @@ import { W3GPTLogo } from "@/components/header/logo"
 import { MetisTeaser } from "@/components/metis-teaser"
 
 export function HeaderContent({ children }: { children: ReactNode }) {
-  // A W3GPT account authorizes the connector. A wallet prompt here would
-  // imply the user's wallet participates in consent or a sponsored send.
+  // A W3GPT account authorizes the connector, and W3GPT's wallet deploys. A wallet
+  // button here would suggest that people need one of their own.
   if (usePathname() === "/connect") {
     return (
       <div className="flex flex-1 items-center justify-between gap-3">
