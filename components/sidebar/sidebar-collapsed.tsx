@@ -9,7 +9,7 @@ import { isNavigationItemActive, NAVIGATION_ITEMS } from "@/components/sidebar/c
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { AuthUser } from "@/lib/auth-client"
-import { signIn } from "@/lib/auth-client"
+import { signInWithGithub } from "@/lib/github-sign-in"
 import { cn } from "@/lib/utils"
 
 type SidebarCollapsedProps = {
@@ -77,7 +77,7 @@ export function SidebarCollapsed({ user }: SidebarCollapsedProps) {
               <Button
                 aria-label="Sign in with GitHub"
                 className="h-10 w-10 p-0"
-                onClick={() => signIn.social({ callbackURL: "/", provider: "github" })}
+                onClick={() => signInWithGithub()}
                 size="sm"
                 variant="ghost"
               >
