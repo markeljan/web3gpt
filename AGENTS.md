@@ -204,7 +204,9 @@ These rules come from real incidents or security fixes. Breaking them reintroduc
   updated, measure again as `docs/connect-operations.md` describes. A changed rule needs a new runner
   name, because test IDs are bound to it.
 - Keep the two marketplaces and host manifests in sync. A local plugin installation is
-  independent of public directory publication.
+  independent of public directory publication. Codex skips a server in the plugin's `mcp.json` that has
+  a field it doesn't know, so OpenAI's sign-in settings belong only in the ZIP for its portal
+  (`docs/connect-operations.md`).
 
 ### Wallet connections
 

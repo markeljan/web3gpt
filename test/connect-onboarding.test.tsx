@@ -26,18 +26,8 @@ test("both marketplace paths resolve to the same version, skill and remote OAuth
   expect(manifest.name).toBe(claudeManifest.name)
   expect(manifest.version).toBe(claudeManifest.version)
   expect(claudeMcp.w3gpt).toEqual({ type: "http", url: canonical })
-  const { w3gpt } = portable.mcpServers
-  expect(w3gpt.type).toBe("streamable-http")
-  expect(w3gpt.url).toBe(canonical)
-  expect(w3gpt.extensions["com.openai"].auth).toEqual({
-    type: "oauth",
-    client: { mode: "dcr" },
-    authorizationUrl: "https://w3gpt.ai/oauth/authorize",
-    tokenUrl: "https://w3gpt.ai/oauth/token",
-    registrationUrl: "https://w3gpt.ai/oauth/register",
-    // Without offline access a connection ends after 15 minutes.
-    baseScopes: [...scopes, "offline_access"],
-  })
+  // Codex skips a server whose entry has a field that it doesn’t know, such as `extensions`.
+  expect(portable.mcpServers).toEqual({ w3gpt: { type: "streamable-http", url: canonical } })
   const { onboardingSkill } = manifest.extensions["com.openai"]
   const skill = await readFile(`plugins/w3gpt/${onboardingSkill}`, "utf8")
   expect(manifest.description).toBe(claudeManifest.description)

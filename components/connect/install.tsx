@@ -276,6 +276,8 @@ function CodexSetup({ url, plugins }: { url: string; plugins: boolean }) {
           </div>
           <p>In the CLI, finish installation with this command.</p>
           <Snippet text={codexPlugin} />
+          <p>Then sign in and choose permissions on W3GPT.</p>
+          <Snippet text="codex mcp login w3gpt" />
         </Disclosure>
       ) : null}
     </div>
