@@ -88,15 +88,22 @@ test.each(missingPaths)("unsupported route shape %s negotiates a 404", (path) =>
   }
 })
 
-test.each(["/about", "/privacy", "/contact", "/contracts", "/api-docs", "/chat/id", "/share/id", "/deploy/id"])(
-  "supported route %s passes through",
-  (path) => {
-    expect(isUnknownPage(path)).toBe(false)
-    expect(isRewrite(proxy(new NextRequest(`https://w3gpt.ai${path}`, { headers: { accept: "text/markdown" } })))).toBe(
-      false
-    )
-  }
-)
+test.each([
+  "/about",
+  "/privacy",
+  "/terms",
+  "/contact",
+  "/contracts",
+  "/api-docs",
+  "/chat/id",
+  "/share/id",
+  "/deploy/id",
+])("supported route %s passes through", (path) => {
+  expect(isUnknownPage(path)).toBe(false)
+  expect(isRewrite(proxy(new NextRequest(`https://w3gpt.ai${path}`, { headers: { accept: "text/markdown" } })))).toBe(
+    false
+  )
+})
 
 test.each(["/skill.md", "/llms.txt", "/about/file.png", "/api/chat", "/_next/static/chunk.js"])(
   "matcher excludes %s",

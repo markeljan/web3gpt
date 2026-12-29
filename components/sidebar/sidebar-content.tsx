@@ -88,6 +88,9 @@ export async function SidebarContent() {
           <a className="hover:text-foreground" href="/privacy">
             Privacy
           </a>
+          <a className="hover:text-foreground" href="/terms">
+            Terms
+          </a>
         </nav>
       </div>
     </div>

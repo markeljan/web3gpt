@@ -60,7 +60,8 @@ export function HomeIntro() {
         <a href="/llms.txt">llms.txt overview</a>, the <a href="/skill.md">skill guide</a>, the{" "}
         <a href="/openapi.json">OpenAPI spec</a> or the <a href="/api-docs">API reference</a>. Every recorded deployment
         is listed on the <a href="/contracts">contracts dashboard</a>. Read more <a href="/about">about Web3GPT</a>, how
-        to <a href="/contact">get in touch</a>, or the <a href="/privacy">privacy policy</a>.
+        to <a href="/contact">get in touch</a>, the <a href="/privacy">privacy policy</a> or the{" "}
+        <a href="/terms">terms of service</a>.
       </p>
       <script
         // eslint-disable-next-line react/no-danger -- static JSON-LD built from constants above

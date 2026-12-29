@@ -1,6 +1,6 @@
 # W3GPT for Claude, ChatGPT and Codex
 
-[Set up or revoke a connection](https://w3gpt.ai/connect) · [Privacy](https://w3gpt.ai/privacy) · [Source](https://github.com/markeljan/web3gpt)
+[Set up or revoke a connection](https://w3gpt.ai/connect) · [Privacy](https://w3gpt.ai/privacy) · [Terms](https://w3gpt.ai/terms) · [Source](https://github.com/markeljan/web3gpt)
 
 Write, test, deploy and verify Solidity contracts on testnets without leaving the chat with your assistant. W3GPT’s wallet signs and pays. You open w3gpt.ai once, to connect.
 

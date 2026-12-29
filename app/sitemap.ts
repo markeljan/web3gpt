@@ -45,5 +45,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.3,
       url: `${APP_URL}/privacy`,
     },
+    {
+      changeFrequency: "yearly",
+      lastModified: new Date(),
+      priority: 0.3,
+      url: `${APP_URL}/terms`,
+    },
   ]
 }

@@ -9,6 +9,7 @@ export const KNOWN_SEGMENTS: ReadonlySet<string> = new Set([
   "privacy",
   "publish-agent",
   "sign-in",
+  "terms",
 ])
 
 /** True when `pathname` is not served by any page (and so would render the 404 page). */
