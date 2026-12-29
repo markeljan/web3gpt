@@ -63,7 +63,7 @@ export function HomeIntro() {
         to <a href="/contact">get in touch</a>, or the <a href="/privacy">privacy policy</a>.
       </p>
       <script
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: static JSON-LD built from constants above
+        // eslint-disable-next-line react/no-danger -- static JSON-LD built from constants above
         dangerouslySetInnerHTML={{ __html: JSON_LD }}
         type="application/ld+json"
       />

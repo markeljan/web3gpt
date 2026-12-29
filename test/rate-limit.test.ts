@@ -3,9 +3,8 @@ import { describe, expect, mock, test } from "bun:test"
 mock.module("server-only", () => ({}))
 mock.module("@/lib/redis", () => ({ redis: {} }))
 
-const { getClientIp, getWindow, hitRateLimit, hitRateLimits, rateLimitHeaders, rateLimitKey } = await import(
-  "@/lib/rate-limit"
-)
+const { getClientIp, getWindow, hitRateLimit, hitRateLimits, rateLimitHeaders, rateLimitKey } =
+  await import("@/lib/rate-limit")
 const { checkDeployAllowance, getCallerId, isMainnetChain } = await import("@/lib/deploy-limits")
 
 const memoryStore = () => {
@@ -39,7 +38,7 @@ describe("fixed-window rate limiter", () => {
     const store = memoryStore()
     const results: Awaited<ReturnType<typeof hitRateLimit>>[] = []
     for (let i = 0; i < 4; i += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: hits must be counted in order
+      // eslint-disable-next-line no-await-in-loop -- hits must be counted in order
       results.push(await hitRateLimit(rule, "ip-1", { now: NOW, store }))
     }
     expect(results.map((r) => r.ok)).toEqual([true, true, true, false])
@@ -57,7 +56,7 @@ describe("fixed-window rate limiter", () => {
   test("counts ids and windows separately", async () => {
     const store = memoryStore()
     for (let i = 0; i < 3; i += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: hits must be counted in order
+      // eslint-disable-next-line no-await-in-loop -- hits must be counted in order
       await hitRateLimit(rule, "ip-1", { now: NOW, store })
     }
     expect((await hitRateLimit(rule, "ip-2", { now: NOW, store })).ok).toBe(true)

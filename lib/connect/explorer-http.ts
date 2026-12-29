@@ -11,16 +11,16 @@ export async function explorerRequest(chainId: number, params: URLSearchParams, 
   }
   url.searchParams.set("apikey", key)
   if (!submit) {
-    params.forEach((value, name) => {
+    for (const [name, value] of params) {
       url.searchParams.set(name, value)
-    })
+    }
   }
   const body = submit ? params.toString() : undefined
   const raw = await privateRequest(url, "explorer", body)
   try {
     return JSON.parse(raw)
   } catch {
-    // biome-ignore lint/style/useErrorCause: The explorer response may include the entire source file.
+    // eslint-disable-next-line preserve-caught-error -- The explorer response may include the entire source file.
     throw new ConnectError("UNAVAILABLE")
   }
 }

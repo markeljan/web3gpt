@@ -100,7 +100,7 @@ const postChat = (body: unknown) =>
 
 const waitFor = async (predicate: () => boolean) => {
   for (let i = 0; i < 100 && !predicate(); i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling for the async onFinish
+    // eslint-disable-next-line no-await-in-loop -- polling for the async onFinish
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
 }

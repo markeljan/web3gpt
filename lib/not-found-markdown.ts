@@ -31,7 +31,7 @@ export const isUnknownPage = (pathname: string): boolean => {
 
 /** Markdown error body with a real 404 status, for agents that send `Accept: text/markdown`. */
 export const markdownNotFound = (pathname: string): Response => {
-  const shown = pathname.replace(/[^\w\-./~%]/gu, "").slice(0, 200) || "/"
+  const shown = pathname.replaceAll(/[^\w\-./~%]/gu, "").slice(0, 200) || "/"
   const body = `# Not found
 
 There is nothing at \`${shown}\` on Web3GPT.

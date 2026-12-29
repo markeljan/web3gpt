@@ -104,7 +104,7 @@ test("one unknown address refuses the whole registration, and a sign-in keeps to
   const { params } = await loginStart(undefined, "http://127.0.0.1:33418/")
   for (const other of ["http://127.0.0.1:33418/callback", "https://vscode.dev/redirect"]) {
     params.set("redirect_uri", other)
-    // biome-ignore lint/performance/noAwaitInLoops: one sign-in at a time.
+    // eslint-disable-next-line no-await-in-loop -- one sign-in at a time.
     expect((await handlers.authorize(new Request(`${site}/oauth/authorize?${params}`))).status).toBe(400)
   }
 })

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Fixes and formats the staged files. "prepare" in package.json turns this on at `bun install`.
+if [ ! -d node_modules/ultracite ]; then
+  echo "pre-commit: the packages are not installed, so nothing was fixed or formatted"
+  exit 0
+fi
+bun lint --no-script --staged --fix && bun fmt --no-script --staged

@@ -59,7 +59,7 @@ type Authorization = {
 // then agree again before it is used. Version 2: deploying and publishing no longer
 // stop for an approval on this site.
 const TERMS = 2
-const unchangedScopes: readonly Scope[] = ["contracts.read", "contracts.build"]
+const unchangedScopes: ReadonlySet<Scope> = new Set(["contracts.read", "contracts.build"])
 
 type StoredGrant = {
   id: string
@@ -378,7 +378,7 @@ export async function activeGrant(id: string): Promise<Grant | null> {
     return null
   }
   const { scope: granted } = grant
-  const scope = grant.terms === TERMS ? granted : granted.filter((s) => unchangedScopes.includes(s))
+  const scope = grant.terms === TERMS ? granted : granted.filter((s) => unchangedScopes.has(s))
   return { ...grant, scope, granted }
 }
 

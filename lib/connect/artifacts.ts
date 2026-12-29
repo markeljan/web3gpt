@@ -94,7 +94,7 @@ export async function compile(principal: Principal, input: CompileInput) {
 
 // A test record is bound to its runner semantics as well as its suite. Each
 // runner follows the gas rules of one testnet since the named upgrade.
-const runners = { 80002: "amoy-chicago-v3", 11155111: "sepolia-glamsterdam-v3" } as const
+const runners = { 80_002: "amoy-chicago-v3", 11_155_111: "sepolia-glamsterdam-v3" } as const
 const unchecked =
   "Every call passed, but none checks a result, so there is no testId. Add an expected return value, revert, exception or event to at least one case."
 

@@ -208,7 +208,7 @@ function ChatMessageComponent({
 
       return (
         <CodeBlock
-          isStreaming={isStreaming && isLastMessage}
+          isStreaming={isStreaming === true && isLastMessage}
           key={message.id}
           language={normalizedLanguage}
           value={code.replace(NEWLINE_REGEX, "")}
@@ -219,7 +219,7 @@ function ChatMessageComponent({
       return <p className="mb-2 last:mb-0">{children}</p>
     },
     pre({ children }) {
-      return <>{children}</>
+      return children
     },
   }
 
@@ -230,7 +230,7 @@ function ChatMessageComponent({
     return partState === "streaming" || (isStreaming && isLastMessage && isLastPart && !partState)
   }
 
-  const reasoningEntries = messageParts.reduce<Array<{ index: number; part: ReasoningPart; isStreaming: boolean }>>(
+  const reasoningEntries = messageParts.reduce<{ index: number; part: ReasoningPart; isStreaming: boolean }[]>(
     (entries, part, index) => {
       if (part.type === "reasoning") {
         entries.push({
@@ -247,12 +247,12 @@ function ChatMessageComponent({
 
   const firstReasoningIndex = reasoningEntries[0]?.index ?? -1
 
-  const renderItems: Array<
+  const renderItems: (
     | { key: string; type: "reasoning" }
     | { key: string; text: string; type: "text" }
     | { key: string; part: MessagePart; type: "tool" }
     | { key: string; part: MessagePart; type: "source-url" }
-  > = []
+  )[] = []
   let textBuffer = ""
   let textStartIndex: number | null = null
 

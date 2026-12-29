@@ -19,7 +19,7 @@ contract Book {
 
 test("artifact comparison flags ABI, nested and packed layout changes independently", async () => {
   const principal = await authenticate((await login()).request)
-  const compileBook = async (text: string, chainId: 80002 | 11155111 = 80_002) =>
+  const compileBook = async (text: string, chainId: 80_002 | 11_155_111 = 80_002) =>
     (await compile(principal, { contractName: "Book", source: text, chainId })).artifactId
   const before = await compileBook(source)
   const compare = (after: string, offset = 0, limit = 20) =>

@@ -34,14 +34,14 @@ declare module "solc" {
         returnSlots: number
       }
     >
-    generatedSources: Array<{
+    generatedSources: {
       ast: object
       contents: string
       id: number
       language: string
       name: string
-    }>
-    linkReferences: Record<string, Record<string, Array<{ length: number; start: number }>>>
+    }[]
+    linkReferences: Record<string, Record<string, { length: number; start: number }[]>>
     object: string
     opcodes: string
     sourceMap: string
@@ -71,14 +71,14 @@ declare module "solc" {
     }
     metadata: string
     storageLayout: {
-      storage: Array<{
+      storage: {
         astId: number
         contract: string
         label: string
         offset: number
         slot: string
         type: string
-      }>
+      }[]
       types: Record<
         string,
         {

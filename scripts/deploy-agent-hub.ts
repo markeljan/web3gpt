@@ -95,13 +95,14 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  * after the receipt came back empty although the hub had just been created.
  */
 const waitForCode = async (address: Hex) => {
+  /* eslint-disable no-await-in-loop -- polling, one request at a time */
   for (let attempt = 0; attempt < CODE_POLL_ATTEMPTS; attempt += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling, one request at a time
     if (await hasCode(address)) {
       return true
     }
     await sleep(CODE_POLL_INTERVAL_MS)
   }
+  /* eslint-enable no-await-in-loop */
   return false
 }
 
@@ -143,8 +144,8 @@ const verify = async () => {
   if (submitted.status !== "1") {
     return
   }
+  /* eslint-disable no-await-in-loop -- polling, one request at a time */
   for (let attempt = 0; attempt < VERIFY_POLL_ATTEMPTS; attempt += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling, one request at a time
     await sleep(VERIFY_POLL_INTERVAL_MS)
     const status = await explorerApi({ action: "checkverifystatus", guid: submitted.result, module: "contract" })
     console.log(`  ${status.result}`)
@@ -158,6 +159,7 @@ const verify = async () => {
       return
     }
   }
+  /* eslint-enable no-await-in-loop */
 }
 
 const printManualVerification = () => {

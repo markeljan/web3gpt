@@ -6,7 +6,7 @@ const MAX_TITLE_LENGTH = 50
 
 type AgentResponseMessage = {
   role: string
-  content: string | Array<{ type: string; text?: string; output?: unknown }>
+  content: string | { type: string; text?: string; output?: unknown }[]
 }
 
 type AgentToolResult = {

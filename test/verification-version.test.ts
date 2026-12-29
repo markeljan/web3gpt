@@ -22,7 +22,7 @@ test.each(["etherscan", "blockscout"])("%s submits bundled, stored and legacy co
     ["v0.8.37+commit.f401782d", "v0.8.37+commit.f401782d"],
     [undefined, "v0.8.29+commit.ab55807c"],
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: Inspect each captured request before submitting the next.
+    // eslint-disable-next-line no-await-in-loop -- Inspect each captured request before submitting the next.
     await verifyContract({
       compilerVersion,
       contractAddress: "0x0000000000000000000000000000000000000001",

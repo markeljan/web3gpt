@@ -18,8 +18,8 @@ test.each([
   "constructor { %s } is a warning at compile and the reason why tests refuse it",
   async (body, problem, code) => {
     const grant = await authenticate((await login()).request)
+    /* eslint-disable no-await-in-loop -- at most two workers may run at once. */
     for (const chainId of [80_002, 11_155_111] as const) {
-      // biome-ignore lint/performance/noAwaitInLoops: at most two workers may run at once.
       const artifact = await compile(grant, {
         chainId,
         contractName: "Broken",
@@ -36,6 +36,7 @@ contract Broken {
       expect(refused).toMatchObject({ code, diagnostics: [{ ...diagnostic, severity: "error" }] })
       expect(JSON.stringify([artifact, refused])).not.toContain("PRIVATE_")
     }
+    /* eslint-enable no-await-in-loop */
   },
   30_000
 )

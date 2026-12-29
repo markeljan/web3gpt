@@ -98,7 +98,7 @@ export function DeployFromWallet({ link }: { link: DeployLink }) {
       <Section title="Constructor parameters">
         {parameters.length ? (
           parameters.map(({ name, type }, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: parameters keep their order, and names can repeat or be empty.
+            // eslint-disable-next-line react/no-array-index-key -- parameters keep their order, and names can repeat or be empty.
             <div className="space-y-2" key={index}>
               <Label className="flex flex-wrap items-baseline gap-x-2 gap-y-1" htmlFor={`parameter-${index}`}>
                 <span className="break-all">{name || `Parameter ${index + 1}`}</span>

@@ -6,9 +6,8 @@ import { fakeStore } from "@/test/helpers/connect"
 
 const waiting: { onPause?: () => void } = {}
 mock.module("@/lib/pause", () => ({ pause: () => Promise.resolve(waiting.onPause?.()) }))
-const { connectDeployer, reserveAgentNonce, sendInTurn, webDeploymentSigner } = await import(
-  "@/lib/solidity/agent-deployer"
-)
+const { connectDeployer, reserveAgentNonce, sendInTurn, webDeploymentSigner } =
+  await import("@/lib/solidity/agent-deployer")
 
 const bytecode = "0x60006000f3"
 const names = ["DEPLOYER_PRIVATE_KEY", "VERCEL_ENV", "W3GPT_CONNECT_AGENT", "W3GPT_CONNECT_AGENT_SEPOLIA"]

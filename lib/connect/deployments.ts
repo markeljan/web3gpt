@@ -43,7 +43,7 @@ const PUBLICATION_INTERVAL = 4000
 const PUBLICATION_POLLS = 6
 // Another call can be submitting the source at this moment, and after a lost answer only
 // the publisher's own record says whether it arrived.
-const undecided: Verification[] = ["pending", "unrequested", "unknown"]
+const undecided = new Set<Verification>(["pending", "unrequested", "unknown"])
 
 const job = (owner: string, id: string) => `job:${owner}:${id}`
 const claimOf = (owner: string, id: string) => `${job(owner, id)}:claim`
@@ -122,9 +122,9 @@ type Creation = Awaited<ReturnType<typeof prepareCreation>>
 // and a person who revokes the connection in the meantime still stops the deployment.
 async function takeTurn({ id }: Grant, first: Creation, data: Hex, startedAt: number): Promise<Creation> {
   let creation = first
+  /* eslint-disable no-await-in-loop -- each attempt needs the nonce that is next by then. */
   for (let attempts = TURN_WITHIN / TURN_INTERVAL; attempts > 0; attempts -= 1) {
     const { account, chainId, nonce } = creation.quote
-    // biome-ignore lint/performance/noAwaitInLoops: each attempt needs the nonce that is next by then.
     if (!(await activeGrant(id))) {
       throw new ConnectError("UNAUTHORIZED")
     }
@@ -137,6 +137,7 @@ async function takeTurn({ id }: Grant, first: Creation, data: Hex, startedAt: nu
     await pause(TURN_INTERVAL)
     creation = await prepareCreation(chainId, data)
   }
+  /* eslint-enable no-await-in-loop */
   throw new ConnectError("BUSY")
 }
 
@@ -217,15 +218,16 @@ export async function deployContract(grant: Grant, input: DeployInput) {
 /** Reads the outcome until it is final, or until the assistant should get an answer. */
 async function settle(plan: Plan, startedAt: number) {
   let result = await statusOf(plan)
+  /* eslint-disable no-await-in-loop -- wait for the next block before reading again. */
   for (let polls = ANSWER_WITHIN / RECEIPT_INTERVAL; polls > 0; polls -= 1) {
     const open = result.status === "pending" || result.status === "unknown"
     if (!open || Date.now() - startedAt > ANSWER_WITHIN) {
       break
     }
-    // biome-ignore lint/performance/noAwaitInLoops: wait for the next block before reading again.
     await pause(RECEIPT_INTERVAL)
     result = await statusOf(plan)
   }
+  /* eslint-enable no-await-in-loop */
   return result
 }
 
@@ -401,13 +403,14 @@ export async function verifyContract(grant: Grant, id: string) {
   const { receipt, hash } = await confirmed(plan)
   await publish(grant, plan, provider, receipt.address, hash)
   let result = await published(plan, receipt.address, hash)
+  /* eslint-disable no-await-in-loop -- the publisher needs some seconds to compile the source. */
   for (let polls = PUBLICATION_POLLS; polls > 0; polls -= 1) {
-    if (!undecided.includes(result.verification) || Date.now() - startedAt > ANSWER_WITHIN) {
+    if (!undecided.has(result.verification) || Date.now() - startedAt > ANSWER_WITHIN) {
       break
     }
-    // biome-ignore lint/performance/noAwaitInLoops: the publisher needs some seconds to compile the source.
     await pause(PUBLICATION_INTERVAL)
     result = await published(plan, receipt.address, hash)
   }
+  /* eslint-enable no-await-in-loop */
   return { ...sentAs(plan, hash), ...receipt, ...result }
 }

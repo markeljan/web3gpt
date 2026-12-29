@@ -46,7 +46,7 @@ export const ChatList = ({
           agentName={agentName}
           avatarUrl={avatarUrl}
           isLastMessage={index === messages.length - 1}
-          isStreaming={isStreaming && index === messages.length - 1}
+          isStreaming={isStreaming === true && index === messages.length - 1}
           key={message.id}
           message={message}
         />

@@ -10,7 +10,7 @@ const counters = new Map<string, number>()
 const fakeRedis = {
   expire: () => Promise.resolve(1),
   hdel: (key: string, ...fields: string[]) => {
-    const hash = { ...(hashes.get(key) ?? {}) }
+    const hash = { ...hashes.get(key) }
     for (const field of fields) {
       delete hash[field]
     }
@@ -20,7 +20,7 @@ const fakeRedis = {
   hget: (key: string, field: string) => Promise.resolve(hashes.get(key)?.[field] ?? null),
   hgetall: (key: string) => Promise.resolve(hashes.get(key) ?? null),
   hset: (key: string, data: Hash) => {
-    hashes.set(key, { ...(hashes.get(key) ?? {}), ...data })
+    hashes.set(key, { ...hashes.get(key), ...data })
     return Promise.resolve(Object.keys(data).length)
   },
   incr: (key: string) => {
@@ -47,9 +47,8 @@ mock.module("@/lib/auth", () => ({
   getSession: () => Promise.resolve(sessionUserId ? { user: { id: sessionUserId } } : null),
 }))
 
-const { getUpdatesSubscriptionAction, subscribeToUpdatesAction, unsubscribeFromUpdatesAction } = await import(
-  "@/lib/actions/updates"
-)
+const { getUpdatesSubscriptionAction, subscribeToUpdatesAction, unsubscribeFromUpdatesAction } =
+  await import("@/lib/actions/updates")
 
 const USER = "1001"
 const listed = () => [...(sets.get("emails:list") ?? [])]
@@ -102,7 +101,7 @@ describe("subscribeToUpdatesAction", () => {
 
   test("is rate limited per IP", async () => {
     for (let i = 0; i < 5; i += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: sequential hits against one counter
+      // eslint-disable-next-line no-await-in-loop -- sequential hits against one counter
       expect((await subscribeToUpdatesAction(`p${i}@example.com`)).ok).toBe(true)
     }
     const refused = await subscribeToUpdatesAction("p5@example.com")

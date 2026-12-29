@@ -52,10 +52,10 @@ test("anonymous client checks both MCP challenges, public metadata and determini
       return Response.json(sample, { headers: response.headers })
     }
     await expect(smoke(altered)).rejects.toThrow("two-file Counter")
-    const broken = async () => new Response("NEVER_ECHO", { status: 502 })
-    const error = await smoke(broken).catch((err: Error) => err)
-    expect(String(error)).toContain("initialize challenge")
-    expect(String(error)).not.toContain("NEVER_ECHO")
+    const broken = () => Promise.resolve(new Response("NEVER_ECHO", { status: 502 }))
+    const refused = await smoke(broken).catch((error: Error) => error)
+    expect(String(refused)).toContain("initialize challenge")
+    expect(String(refused)).not.toContain("NEVER_ECHO")
   } finally {
     process.env.W3GPT_CONNECT_ORIGIN = site
   }

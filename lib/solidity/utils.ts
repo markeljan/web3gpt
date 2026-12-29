@@ -95,7 +95,7 @@ type RemoteFile = { ok: true; text: string } | { ok: false; status: number }
 
 const acquireFetchSlot = async (slots: FetchSlots) => {
   while (slots.active >= MAX_CONCURRENT_IMPORT_FETCHES) {
-    // biome-ignore lint/performance/noAwaitInLoops: wait for a free slot, then re-check
+    // eslint-disable-next-line no-await-in-loop -- wait for a free slot, then re-check
     await new Promise<void>((resolve) => slots.waiting.push(resolve))
   }
   slots.active += 1
@@ -303,7 +303,7 @@ async function resolveImport(
     if (remoteUnit !== undefined) {
       return remoteUnit
     }
-    // biome-ignore lint/performance/noAwaitInLoops: fallbacks are tried in order, stopping at the first that exists
+    // eslint-disable-next-line no-await-in-loop -- fallbacks are tried in order, stopping at the first that exists
     const file = await fetchRemoteFile(url, resolution)
 
     if (!file.ok) {

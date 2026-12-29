@@ -43,7 +43,7 @@ function resolveCall(input: ReadDeploymentInput, build: Build) {
     const data = concatHex([selector, encodeArguments(entry.inputs, args)])
     return { data, outputs: entry.outputs }
   } catch {
-    // biome-ignore lint/style/useErrorCause: The encoder error may contain caller-supplied arguments.
+    // eslint-disable-next-line preserve-caught-error -- The encoder error may contain caller-supplied arguments.
     throw new ConnectError("INVALID_READ")
   }
 }
@@ -122,7 +122,7 @@ export function prepareRead(input: ReadDeploymentInput, build: Build) {
         returns: decodeValues(outputs, result),
       }
     } catch {
-      // biome-ignore lint/style/useErrorCause: Do not expose RPC details, arguments, revert data or returned bytes.
+      // eslint-disable-next-line preserve-caught-error -- Do not expose RPC details, arguments, revert data or returned bytes.
       throw new ConnectError("READ_FAILED")
     }
   }

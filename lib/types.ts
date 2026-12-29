@@ -71,7 +71,7 @@ export type DeployContractParams = {
   chainId: number
   contractName: string
   sourceCode: string
-  constructorArgs: Array<string | string[]>
+  constructorArgs: (string | string[])[]
   imports?: Record<string, string>
   /** Epoch ms after which the transaction must not be sent (see `lib/solidity/deploy-deadline.ts`). */
   sendBy?: number

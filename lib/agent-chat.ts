@@ -108,7 +108,6 @@ const getAgentRuntime = async ({
   const deploySendBy = Date.now() + DEPLOY_SEND_BY_MS
   const agent = await getAgentById(agentId)
   // KV-stored agents are untyped at runtime and older records lack toolNames.
-  // biome-ignore lint/suspicious/noUnnecessaryConditions: runtime data can be missing the field
   const tools = getTools(agent.toolNames ?? DEFAULT_TOOL_NAMES, { callerId, deploySendBy, userId })
 
   return {

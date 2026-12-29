@@ -54,7 +54,7 @@ test("the tools from before version 2 name their successor and do nothing", asyn
     ["prepare_deployment", "deploy_contract"],
     ["request_verification", "verify_contract"],
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: two calls, one after the other.
+    // eslint-disable-next-line no-await-in-loop -- two calls, one after the other.
     const { result } = await (await call(old, { PRIVATE_SOURCE: "DO_NOT_ECHO" }, access)).json()
     expect(result.isError).toBe(true)
     expect(result.content[0].text).toContain(successor)
@@ -62,7 +62,7 @@ test("the tools from before version 2 name their successor and do nothing", asyn
   }
 })
 
-const irreversible = ["create_deploy_link", "deploy_contract", "verify_contract"]
+const irreversible = new Set(["create_deploy_link", "deploy_contract", "verify_contract"])
 
 test.each(["legacy", "auto"] as const)(
   "official SDK via loopback HTTP, %s negotiation",
@@ -112,7 +112,7 @@ test.each(["legacy", "auto"] as const)(
           ].includes(tool.name)
         )
         // This hint makes an assistant ask the person before it uses the tool.
-        expect(tool.annotations?.destructiveHint).toBe(irreversible.includes(tool.name))
+        expect(tool.annotations?.destructiveHint).toBe(irreversible.has(tool.name))
         if (tool.name === "read_deployment") {
           expect(tool.annotations?.openWorldHint).toBe(true)
           expect(tool._meta?.securitySchemes).toEqual([

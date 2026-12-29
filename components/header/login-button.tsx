@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button"
 import { signIn } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
 
-interface LoginButtonProps extends ButtonProps {
+type LoginButtonProps = {
   /** Where to land after signing in. A path on this site. */
   callbackURL?: string
   showGithubIcon?: boolean
   text?: string
-}
+} & ButtonProps
 
 export function LoginButton({
   callbackURL = "/",
@@ -35,7 +35,7 @@ export function LoginButton({
     >
       {showGithubIcon && isLoading ? <IconSpinner className="mr-2 animate-spin" /> : null}
       {showGithubIcon && !isLoading ? <IconGitHub className="mr-2" /> : null}
-      {/* biome-ignore lint/suspicious/noLeakedRender: `text` is the button label, a string that is meant to render */}
+      {/* eslint-disable-next-line react/jsx-no-leaked-render -- `text` is the button label, a string that is meant to render */}
       {!showGithubIcon && isLoading ? <IconSpinner className="mr-1 animate-spin" /> : text}
     </Button>
   )

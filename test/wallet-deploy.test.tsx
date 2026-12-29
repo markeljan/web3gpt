@@ -76,9 +76,13 @@ beforeEach(() => {
   errors.length = 0
 })
 
-const hook: { deploy?: ReturnType<typeof useWalletDeploy>["deploy"] } = {}
+type Deploy = ReturnType<typeof useWalletDeploy>["deploy"]
+const hook: { deploy?: Deploy } = {}
+const keep = (current: Deploy) => {
+  hook.deploy = current
+}
 function Probe() {
-  hook.deploy = useWalletDeploy().deploy
+  keep(useWalletDeploy().deploy)
   return null
 }
 

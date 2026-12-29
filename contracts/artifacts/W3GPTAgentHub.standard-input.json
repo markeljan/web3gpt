@@ -8,7 +8,11 @@
     },
     "outputSelection": {
       "*": {
-        "*": ["abi", "evm.bytecode.object", "evm.deployedBytecode.object"]
+        "*": [
+          "abi",
+          "evm.bytecode.object",
+          "evm.deployedBytecode.object"
+        ]
       }
     }
   },

@@ -482,12 +482,12 @@ export function ContractsDashboard({
                                     </Link>
                                   ) : null}
                                 </div>
-                                {chain && (
+                                {chain ? (
                                   <div className="mt-1 flex items-center gap-1.5">
                                     <Image alt={chain.name} height={14} src={chain.iconUrl} width={14} />
                                     <p className="text-muted-foreground text-xs">{chain.name}</p>
                                   </div>
-                                )}
+                                ) : null}
                               </div>
                             </div>
                             <div className="text-right">
@@ -608,7 +608,7 @@ export function ContractsDashboard({
                                 {deployment.contractAddress}
                               </CardTitle>
                               <div className="mt-2 flex items-center gap-2">
-                                {chain && (
+                                {chain ? (
                                   <Badge className="text-xs" variant="secondary">
                                     <Image
                                       alt={chain.name}
@@ -619,7 +619,7 @@ export function ContractsDashboard({
                                     />
                                     {chain?.name || deployment.chainId}
                                   </Badge>
-                                )}
+                                ) : null}
                               </div>
                             </div>
                           </div>
@@ -783,11 +783,11 @@ const PaginationControls = ({
           {pagination.totalPages > 2 && (
             <>
               {pagination.currentPage > 2 && pagination.currentPage < pagination.totalPages - 1 ? (
-                <Button className="h-8 w-8 p-0" size="sm" variant={"default"}>
+                <Button className="h-8 w-8 p-0" size="sm" variant="default">
                   {pagination.currentPage}
                 </Button>
               ) : (
-                <Button className="h-8 w-8 p-0" size="sm" variant={"outline"}>
+                <Button className="h-8 w-8 p-0" size="sm" variant="outline">
                   ...
                 </Button>
               )}
