@@ -18,7 +18,8 @@ const idFor = (password: string) =>
     .digest("hex")
 
 function currentId() {
-  const password = process.env.W3GPT_CONNECT_REVIEWER_PASSWORD
+  // A pasted password often brings a line break along.
+  const password = process.env.W3GPT_CONNECT_REVIEWER_PASSWORD?.trim()
   return password && strong.test(password) ? idFor(password) : null
 }
 export const reviewerEnabled = () => currentId() !== null

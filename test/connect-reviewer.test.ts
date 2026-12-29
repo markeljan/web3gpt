@@ -120,6 +120,13 @@ test("a new password ends the connections of the old one, and so does none", asy
   await expect(authenticate(request)).rejects.toThrow()
 })
 
+test("a line break after the password in the settings changes nothing", async () => {
+  process.env.W3GPT_CONNECT_REVIEWER_PASSWORD = `${password}\n`
+  const request = await connect()
+  process.env.W3GPT_CONNECT_REVIEWER_PASSWORD = password
+  expect((await authenticate(request)).owner).toStartWith("reviewer:")
+})
+
 test.each([undefined, "", "too-short"])("there is no test account while its password is %p", async (value) => {
   const { page, signIn } = await start()
   if (value === undefined) {
