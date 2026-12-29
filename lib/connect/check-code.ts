@@ -11,12 +11,12 @@ import {
 import type { z } from "zod"
 import type { Metadata, Principal } from "@/lib/connect/artifacts"
 import { findBuild } from "@/lib/connect/artifacts"
-import { network, rpc } from "@/lib/connect/chain"
+import type { Client } from "@/lib/connect/chain"
+import { network, onNetwork } from "@/lib/connect/chain"
 import { matchesRuntime } from "@/lib/connect/runtime"
 import type { checkCodeInput } from "@/lib/connect/schema"
 import { ConnectError, limit } from "@/lib/connect/storage"
 
-type Client = Awaited<ReturnType<typeof rpc>>
 const blockHashPattern = /^0x[0-9a-f]{64}$/iu
 const bytesPattern = /^0x(?:[0-9a-f]{2})*$/iu
 const coverage =
@@ -110,34 +110,37 @@ export async function checkDeployedCode(principal: Principal, input: z.infer<typ
       : { note: coverage }),
   }
   await limit("code-check", principal.owner, 20)
-  const client = await rpc(chainId)
-  const head = await client.getBlockNumber({ cacheTime: 0 })
-  if (head < 1n) {
-    return { ...summary, status: "pending" }
-  }
-  const height = head - 1n
-  const blockHash = await anchoredBlock(client, height)
-  const code = await client.getCode({ address, blockNumber: height })
-  if (code !== undefined && !bytesPattern.test(code)) {
-    throw new ConnectError("UNAVAILABLE")
-  }
-  const runtimeHash = code && code !== "0x" ? keccak256(code) : null
-  const result = hash ? await creation(client, metadata, address, hash, height) : ({ status: "runtime_match" } as const)
-  if ((await anchoredBlock(client, height)) !== blockHash) {
-    return { ...summary, status: "pending" }
-  }
-  if ((await client.getChainId()) !== chainId) {
-    throw new ConnectError("WRONG_CHAIN")
-  }
-  const observed = { ...summary, blockHash, blockNumber: String(height), runtimeHash }
-  if (result.status === "pending" || result.status === "reverted" || result.status === "creation_mismatch") {
+  return onNetwork(chainId, async (client) => {
+    const head = await client.getBlockNumber({ cacheTime: 0 })
+    if (head < 1n) {
+      return { ...summary, status: "pending" }
+    }
+    const height = head - 1n
+    const blockHash = await anchoredBlock(client, height)
+    const code = await client.getCode({ address, blockNumber: height })
+    if (code !== undefined && !bytesPattern.test(code)) {
+      throw new ConnectError("UNAVAILABLE")
+    }
+    const runtimeHash = code && code !== "0x" ? keccak256(code) : null
+    const result = hash
+      ? await creation(client, metadata, address, hash, height)
+      : ({ status: "runtime_match" } as const)
+    if ((await anchoredBlock(client, height)) !== blockHash) {
+      return { ...summary, status: "pending" }
+    }
+    if ((await client.getChainId()) !== chainId) {
+      throw new ConnectError("UNAVAILABLE")
+    }
+    const observed = { ...summary, blockHash, blockNumber: String(height), runtimeHash }
+    if (result.status === "pending" || result.status === "reverted" || result.status === "creation_mismatch") {
+      return { ...observed, ...result }
+    }
+    if (!(code && runtimeHash)) {
+      return { ...observed, status: "no_code" }
+    }
+    if (!matchesRuntime(code, metadata.runtimeBytecodeHash, build.immutableReferences)) {
+      return { ...observed, status: "runtime_mismatch" }
+    }
     return { ...observed, ...result }
-  }
-  if (!(code && runtimeHash)) {
-    return { ...observed, status: "no_code" }
-  }
-  if (!matchesRuntime(code, metadata.runtimeBytecodeHash, build.immutableReferences)) {
-    return { ...observed, status: "runtime_mismatch" }
-  }
-  return { ...observed, ...result }
+  })
 }

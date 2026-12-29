@@ -16,10 +16,30 @@ export const deployer = privateKeyToAccount(signingKey).address
 process.env.DEPLOYER_PRIVATE_KEY = signingKey.slice(2)
 process.env.W3GPT_CONNECT_AGENT = deployer
 process.env.VERCEL_ENV = "production"
-process.env.POLYGON_AMOY_RPC_URL = "https://rpc.invalid"
-process.env.W3GPT_CONNECT_SEPOLIA_RPC_URL = "https://rpc.invalid"
 process.env.W3GPT_CONNECT_VERIFY = "etherscan"
 process.env.ETHERSCAN_API_KEY = "mock-only"
+
+type Endpoints = {
+  /** Those that exist. */
+  hosts: string[]
+  asked: { host: string; method: string }[]
+  /** Runs before each answer. If it returns true, that endpoint gives none. */
+  refuse?: (host: string, method: string) => boolean
+}
+const ownEndpoint = "rpc.invalid"
+export const endpoints: Endpoints = { hosts: [ownEndpoint], asked: [] }
+/** One endpoint that the operator chose, or the public ones when these hosts are given. */
+export function setEndpoints(hosts?: string[]) {
+  Object.assign(endpoints, { hosts: hosts ?? [ownEndpoint], asked: [], refuse: undefined })
+  for (const name of ["POLYGON_AMOY_RPC_URL", "W3GPT_CONNECT_SEPOLIA_RPC_URL"]) {
+    if (hosts) {
+      delete process.env[name]
+    } else {
+      process.env[name] = `https://${ownEndpoint}`
+    }
+  }
+}
+setEndpoints()
 
 // Waiting takes no time in these tests. `onPause` can change what the network says next.
 export const waiting: { count: number; onPause?: (count: number) => void } = { count: 0 }
@@ -165,6 +185,7 @@ export function resetNetwork(chainId = initial.chainId) {
   sent.clear()
   waiting.count = 0
   waiting.onPause = undefined
+  setEndpoints()
 }
 
 // Read the actual storage left by the most recent synthetic creation. No RPC
@@ -294,11 +315,15 @@ export const localFetch = globalThis.fetch
 export const httpSpy = spyOn(globalThis, "fetch").mockImplementation(
   Object.assign(
     async (input: RequestInfo | URL, options?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : String(input))
-      if (url.hostname !== "rpc.invalid") {
+      const { hostname: host } = new URL(input instanceof Request ? input.url : String(input))
+      const { id, method, params } = JSON.parse(String(options?.body))
+      endpoints.asked.push({ host, method })
+      if (!endpoints.hosts.includes(host)) {
         throw new Error("Unexpected outbound network")
       }
-      const { id, method, params } = JSON.parse(String(options?.body))
+      if (endpoints.refuse?.(host, method)) {
+        throw new Error("PRIVATE_TRANSPORT_ERROR")
+      }
       if (method === "eth_getCode" && typeof params[1] === "object") {
         pinned(params[1])
         views.pinnedCode += 1

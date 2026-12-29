@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { polygon, polygonAmoy } from "viem/chains"
 import { getChainById, getDisplayChainById } from "@/lib/config"
-import { AGENT_DEPLOY_CHAINS, RETIRED_CHAINS, RPC_URLS, SUPPORTED_CHAINS } from "@/lib/constants"
+import {
+  AGENT_DEPLOY_CHAINS,
+  POLYGON_AMOY_PUBLIC_RPC_URL,
+  RETIRED_CHAINS,
+  RPC_URLS,
+  SUPPORTED_CHAINS,
+} from "@/lib/constants"
 import { parseDeploymentChainFilter } from "@/lib/deployment-analytics"
 import { ETHERSCAN_V2_URLS } from "@/lib/etherscan"
 import { getExplorerUrl } from "@/lib/utils"
@@ -13,7 +19,9 @@ describe("Polygon chain support", () => {
   test("offers Polygon Amoy to agents and to wallets", () => {
     expect(AGENT_DEPLOY_CHAINS.some((chain) => chain.id === polygonAmoy.id)).toBeTrue()
     expect(SUPPORTED_CHAINS.some((chain) => chain.id === polygonAmoy.id)).toBeTrue()
-    expect(RPC_URLS[polygonAmoy.id]).toBe("https://polygon-amoy.drpc.org")
+    expect(RPC_URLS[polygonAmoy.id]).toBe(POLYGON_AMOY_PUBLIC_RPC_URL)
+    // Wallets get this list. viem's own one names an endpoint that refuses most requests.
+    expect(getChainById(polygonAmoy.id)?.rpcUrls.default.http).toEqual([POLYGON_AMOY_PUBLIC_RPC_URL])
     expect(ETHERSCAN_V2_URLS[polygonAmoy.id]?.explorerUrl).toBe("https://amoy.polygonscan.com/")
   })
 })

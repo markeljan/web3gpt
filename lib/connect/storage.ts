@@ -12,7 +12,8 @@ export const messages = {
   TOO_LARGE: "Request or source exceeds the size limit.",
   UNAUTHORIZED: "Connect to W3GPT again to continue.",
   FORBIDDEN: "This account or connection does not have permission.",
-  NOT_FOUND: "No matching record for this account. It may have expired.",
+  NOT_FOUND:
+    "No matching record for this account and connection. It may have expired, or the request failed before anything was sent.",
   RATE_LIMITED: "Too many requests. Wait before trying again.",
   COMPILE_ERROR:
     "Check the file locations, hints and UTF-8 byte offsets. Supply every imported file and use solc 0.8.39.",
@@ -44,6 +45,8 @@ export const messages = {
     "This account reached its hourly limit for deployments by W3GPT’s wallet. Nothing was sent. Try again later.",
   DAILY_LIMIT:
     "W3GPT’s wallet reached its daily budget for this testnet, or this account its share of it. Nothing was sent. Use the other testnet or try tomorrow. The person can also choose their own wallet with create_deploy_link.",
+  NETWORK_UNAVAILABLE:
+    "The testnet did not answer. Nothing was sent or published. Try again in a minute with the same IDs. A new deployment can also use the other testnet.",
   BUSY: "Other deployments are using W3GPT’s wallet. Nothing was signed. Try again in a minute with the same requestId.",
   CREATION_REVERTED:
     "The network says that this creation would revert, although it passed in the local EVM. Nothing was sent. Check values that depend on the network or the caller and calls to other contracts.",

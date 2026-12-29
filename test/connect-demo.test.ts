@@ -95,7 +95,7 @@ test("sign-in → compile → disposable EVM → deployment → contract reads �
     expect((await deploy({ chainId: 11_155_111 })).code).toBe("WRONG_CHAIN")
     expect((await deploy({ approve: true })).code).toBe("INVALID_REQUEST")
     simulation.chainId = 1
-    expect((await deploy()).code).toBe("WRONG_CHAIN")
+    expect((await deploy()).code).toBe("NETWORK_UNAVAILABLE")
     simulation.chainId = 80_002
     simulation.gas = 6_000_000
     expect((await deploy()).code).toBe("COST_LIMIT")
