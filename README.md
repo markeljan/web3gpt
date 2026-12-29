@@ -344,8 +344,9 @@ read those on [nextjs.org/blog](https://nextjs.org/blog).
 
 `overrides` in `package.json` raises axios, es-toolkit, postcss-selector-parser, tmp, viem's ws
 and Farcaster's quick-auth past advisories that their parents' ranges would keep. The ws override
-is limited to viem, because WalletConnect installs an old viem that pins ws 8.18.0. Remove an
-override once the parent package asks for a fixed version by itself.
+is limited to viem, because WalletConnect installs an old viem that pins ws 8.18.0. The cuer
+override is no security matter: the version RainbowKit pins can't draw a QR code with today's `qr`.
+Remove an override once the parent package asks for a fixed version by itself.
 
 ## License
 
