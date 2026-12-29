@@ -1,8 +1,17 @@
 "use client"
 
-import Player from "react-lottie-player"
+import dynamic from "next/dynamic"
 import { EarlyAccessCard } from "@/components/early-access/early-access-card"
 import { CustomLogoText, W3GPTLogo } from "@/components/header/logo"
+
+const EmptyPicture = () => <div className="size-8 shrink-0" />
+
+// The player is a tenth of the page's scripts and only draws the three small pictures below. It loads after
+// everything else. Their places stay empty until then, and when it can't be loaded.
+const Player = dynamic(() => import("react-lottie-player").catch(() => EmptyPicture), {
+  loading: EmptyPicture,
+  ssr: false,
+})
 
 type LandingProps = {
   userId?: string

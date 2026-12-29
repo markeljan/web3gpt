@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation"
 import { Chat } from "@/components/chat/chat"
+import { HighlighterProvider } from "@/components/highlighter-provider"
 import { getSession } from "@/lib/auth"
 import { toUIMessages } from "@/lib/chat-utils"
 import { DEFAULT_AGENT } from "@/lib/constants"
@@ -38,13 +39,15 @@ export default async function ChatPage({ params, searchParams }: NextPageProps) 
   const messages = toUIMessages(chat.messages || [])
 
   return (
-    <Chat
-      agent={agent || DEFAULT_AGENT}
-      avatarUrl={session.user.image}
-      initialChatId={chat.id}
-      initialMessages={messages}
-      key={chat.id}
-      userId={session.user.id}
-    />
+    <HighlighterProvider>
+      <Chat
+        agent={agent || DEFAULT_AGENT}
+        avatarUrl={session.user.image}
+        initialChatId={chat.id}
+        initialMessages={messages}
+        key={chat.id}
+        userId={session.user.id}
+      />
+    </HighlighterProvider>
   )
 }

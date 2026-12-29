@@ -82,6 +82,9 @@ The commit hook in `.githooks` fixes and formats the staged files. `bun install`
     the Farcaster client that the app is ready. Before that it asks wallets to announce
     themselves again: wagmi asks once at the start, when the SDK is not there yet to pass the
     question on to the Farcaster wallet
+  - `highlighted-code.tsx`: code with colours. It downloads `code-highlighter.tsx` only once there is
+    code to show, so import that file nowhere else. A page that has code in it from the start wraps
+    it in `HighlighterProvider`, and then the server sends the colours too
   - `publish-agent-form.tsx`: the one form here that sends a hub transaction
   - `connect/`, `deploy-link/`: the Connect page, and the form at `/deploy/<cid>`
   - `providers/web3-provider.tsx`: wagmi, RainbowKit, React Query
