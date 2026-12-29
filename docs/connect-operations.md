@@ -113,6 +113,15 @@ There is no schema migration or backfill. Connector keys use the independent `co
 3. Revoke connections on `/connect`. To disable the surface, clear the connector origin or secret, or restore the prior app revision. Existing skill and SDK clients need no migration. Keep the old secret protected while resolving prior records. A new secret makes old encrypted records unreadable, including client registrations and open deployments. Do not restore a stale Redis snapshot over live nonce or revocation records.
 4. For a compromised credential, disable the affected capability immediately, isolate the signer, revoke active access and rotate through the operator’s secret manager. Reconcile pending transactions independently before re-enabling. Restrict the new account to disposable test funds.
 
+## MCP registry
+
+The [MCP registry](https://registry.modelcontextprotocol.io) lists Connect as `ai.w3gpt/solidity`. It takes that name only from someone who controls this site, and reads the proof from `/.well-known/mcp-registry-auth`. The private half of the key there was deleted after its one use. A published version can’t be edited, so each change to the listing is a new version with a new key:
+
+1. Make an Ed25519 key as the registry’s [HTTP authentication](https://modelcontextprotocol.io/registry/authentication#http-authentication) guide describes. Put the public record in `app/.well-known/mcp-registry-auth/route.ts` and deploy it.
+2. Start from the published `server.json` and raise its `version`.
+3. Run `mcp-publisher login http --domain w3gpt.ai` with the private key, then `mcp-publisher validate` and `mcp-publisher publish`.
+4. Run `mcp-publisher logout` and delete the private key.
+
 ## Reference
 
 - [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) and [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports)
