@@ -51,7 +51,8 @@ const config: NextConfig = {
       },
     ]
   },
-  outputFileTracingIncludes: { "/mcp": ["./.connect/worker.cjs"], "/connect/demo": ["./.connect/worker.cjs"] },
+  // The Connect worker and its compiler (scripts/build-connect-worker.ts). No import leads to them.
+  outputFileTracingIncludes: { "/mcp": ["./.connect/*"], "/connect/demo": ["./.connect/*"] },
   images: {
     remotePatterns: [
       {

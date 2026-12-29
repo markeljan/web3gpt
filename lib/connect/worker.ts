@@ -8,7 +8,8 @@ import { getChainEvmTarget } from "@/lib/solidity/compiler-version"
 const failure = { code: "SANDBOX_FAILED", kind: "error" } as const
 let active = 0
 
-// Fixed arguments, no shell, no inherited environment and a single readable bundle.
+// Fixed arguments, no shell, no inherited environment and two readable files, the program and
+// the compiler that it loads (scripts/build-connect-worker.ts).
 // Node 26 permissions deny network, writes, child processes, native add-ons,
 // workers and the inspector. The only untrusted programs are Solidity passed
 // to solc's WASM build and EVM bytecode metered by EthereumJS.
@@ -19,6 +20,7 @@ async function execute(job: WorkerJob): Promise<WorkerResult> {
   active += 1
   try {
     const file = join(process.cwd(), ".connect", "worker.cjs")
+    const compiler = join(process.cwd(), ".connect", "solc.wasm")
     const node = process.versions.bun ? globalThis.Bun.which("node") : process.execPath
     if (!node) {
       return failure
@@ -29,10 +31,12 @@ async function execute(job: WorkerJob): Promise<WorkerResult> {
         [
           "--permission",
           `--allow-fs-read=${file}`,
+          `--allow-fs-read=${compiler}`,
           "--disallow-code-generation-from-strings",
           "--max-old-space-size=160",
           "--wasm-max-mem-pages=4096",
           file,
+          compiler,
         ],
         { env: { NODE_ENV: "production" }, timeout: 12_000, killSignal: "SIGKILL", maxBuffer: 512 * 1024 },
         (error, stdout) => {
