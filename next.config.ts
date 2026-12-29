@@ -94,19 +94,8 @@ const config: NextConfig = {
       },
     ]
   },
-  // Migrated from webpack config for Turbopack compatibility
+  // Optional dependencies of the wallet libraries that only exist in other environments.
   serverExternalPackages: ["pino-pretty", "lokijs", "encoding"],
-  turbopack: {},
-  // Keep webpack config for fallback when using --webpack flag
-  webpack: (webpackConfig) => {
-    webpackConfig.externals.push("pino-pretty", "lokijs", "encoding")
-    // ignore metamask sdk react-native-async-storage errors
-    webpackConfig.resolve.fallback = {
-      ...webpackConfig.resolve.fallback,
-      "@react-native-async-storage/async-storage": false,
-    }
-    return webpackConfig
-  },
 }
 
 export default config
