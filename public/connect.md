@@ -334,6 +334,7 @@ W3GPT’s wallet deploys up to 10 contracts per user and hour, counted together 
 
 - `401` or `403` means you need to authenticate or allow a required scope. The challenge identifies the resource and scopes.
 - `429` means a fixed window has reached its limit. Respect `Retry-After` when present.
+- `INVALID_REQUEST` means that an input is missing, unknown or outside its limits. For a tool’s own inputs, the message names the field and what fits there.
 - `COMPILE_ERROR`, `INVALID_ARGUMENTS` or `INVALID_TEST` means revise the input. `SANDBOX_FAILED` may indicate a resource limit or an unsupported host runtime.
 - `INVALID_READ` means check the exact ABI signature, argument types and supported returns. `READ_FAILED` leaves the value unconfirmed. A revert, a missing historical block or a provider without canonical block support can cause this. Reads are limited to 20 per user per ten minutes.
 - `CONSTRUCTOR_FAILED` means creation failed in the local EVM. The diagnostic says how. `RUNTIME_MISMATCH` means the constructor installed different code from the compiled runtime. No passing test record was issued.

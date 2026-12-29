@@ -178,7 +178,7 @@ function server(grant: Grant) {
       ...describe(
         "run_tests",
         "Run isolated contract tests",
-        "Test separate calls sharing persistent contract state. Check typed arguments, callers, exact returns, custom errors, events, exceptions such as running out of gas, and execution gas budgets. Gas follows the current rules of the build’s testnet. Set eventArgs with emits or revertArgs with a named revertWith to check all scalar values. simulatedValueWei tests payable methods only inside the disposable EVM. A testId needs a passing suite that checks at least one result. No RPC or real funds.",
+        "Test up to 12 separate calls that share persistent contract state. A new call of this tool starts with a fresh contract. Check typed arguments, callers, exact returns, custom errors, events, exceptions such as running out of gas, and execution gas budgets. Gas follows the current rules of the build’s testnet. Set eventArgs with emits or revertArgs with a named revertWith to check all scalar values. simulatedValueWei tests payable methods only inside the disposable EVM. A testId needs a passing suite that checks at least one result. No RPC or real funds.",
         { readOnly: false, openWorld: false }
       ),
       inputSchema: tools.run_tests.input,
@@ -264,6 +264,23 @@ const renamed: Record<string, ToolName> = {
   request_verification: "verify_contract",
 }
 
+// Names each input that doesn’t fit and what W3GPT takes there, so that an assistant can
+// correct it. Paths, limits and wording come from the schema, never from the request.
+function misfits({ issues }: z.ZodError) {
+  const problems = issues.slice(0, 3).map((issue) => {
+    const field = issue.path.map((part) => (typeof part === "number" ? `[${part}]` : `.${String(part)}`)).join("")
+    let problem = issue.message
+    if (issue.code === "unrecognized_keys") {
+      problem = "Has a field that W3GPT doesn’t know"
+    } else if (issue.code === "invalid_union") {
+      const values = issue.errors.flat().flatMap((option) => (option.code === "invalid_value" ? option.values : []))
+      problem = `Expected ${values.map(String).join(" or ")}`
+    }
+    return `${field.slice(1) || "The request"}: ${problem}.`
+  })
+  return `The input doesn’t fit, so nothing was done. ${problems.join(" ")}`
+}
+
 // Bound and validate before the SDK. This also prevents validation errors from
 // echoing unknown property names, source, arbitrary method names or test data.
 function preflight(input: unknown, grant: Grant) {
@@ -295,11 +312,13 @@ function preflight(input: unknown, grant: Grant) {
   if (scope) {
     return authFailure({ scope, granted: grant.granted }, requestId)
   }
-  if (!schema.safeParse(params.arguments ?? {}).success) {
+  const { error } = schema.safeParse(params.arguments ?? {})
+  if (error) {
+    const refusal = { ...failure(new ConnectError("INVALID_REQUEST")), message: misfits(error) }
     return json({
       jsonrpc: "2.0",
       id: requestId,
-      result: { ...toolResult(failure(new ConnectError("INVALID_REQUEST")), true), resultType: "complete" },
+      result: { ...toolResult(refusal, true), resultType: "complete" },
     })
   }
 }
